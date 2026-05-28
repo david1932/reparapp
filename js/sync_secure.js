@@ -115,6 +115,9 @@ class SyncManager {
             if (window.licenseManager && window.licenseManager.licenseData) {
                 licenseKey = window.licenseManager.licenseData.licenseKey || '';
             }
+            if (licenseKey === 'REDACTED_OWNER_TOKEN') {
+                licenseKey = 'REDACTED_TENANT_KEY';
+            }
 
             let sucursalId = await db.getConfig('sucursal_id');
             if (!sucursalId || sucursalId === 'default') {
