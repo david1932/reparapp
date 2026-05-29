@@ -503,7 +503,7 @@ body::before {
 }
 
 .btn-primary:hover {
-    transform: translateY(-2px) scale(1.02);
+    transform: translateY(-1px);
     box-shadow: 0 8px 25px rgba(0, 168, 255, 0.4);
     filter: brightness(1.1);
 }
@@ -599,7 +599,7 @@ body::before {
 .card:hover {
     border-color: var(--electric-blue);
     background: rgba(255, 255, 255, 0.06);
-    transform: translateY(-5px) scale(1.01);
+    transform: translateY(-2px);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 168, 255, 0.1);
 }
 
@@ -2034,7 +2034,7 @@ body::before {
 }
 
 .inventory-folder-card:hover {
-    transform: translateY(-5px) scale(1.02);
+    transform: translateY(-2px);
     background: rgba(255, 255, 255, 0.08);
     border-color: var(--electric-cyan);
     box-shadow: 0 10px 30px rgba(0, 255, 198, 0.15);
