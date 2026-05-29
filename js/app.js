@@ -45,6 +45,9 @@ class App {
             // Aplicar Tema (Oscuro/Claro)
             await this.applyTheme();
 
+            // Cargar color de acento guardado
+            await this.loadAccentColor();
+
             // VERIFICACIÓN DE LICENCIA
             if (window.licenseManager) {
                 await licenseManager.init();
@@ -165,6 +168,21 @@ class App {
             btnDark.classList.toggle('active', theme === 'dark');
             btnLight.classList.toggle('active', theme === 'light');
         }
+    }
+
+    async setAccentColor(color) {
+        document.documentElement.style.setProperty('--theme-border', color);
+        document.documentElement.style.setProperty('--theme-border-glow', '0 0 8px ' + color.replace(')', ',0.15)').replace('rgb', 'rgba'));
+        document.documentElement.style.setProperty('--theme-bg', color.replace(')', ',0.05)').replace('rgb', 'rgba'));
+        document.documentElement.style.setProperty('--theme-hover', color.replace(')', ',0.1)').replace('rgb', 'rgba'));
+        await db.saveConfig('accent_color', color);
+        var sel = document.getElementById('theme-color-select');
+        if (sel) sel.value = color;
+    }
+
+    async loadAccentColor() {
+        var color = await db.getConfig('accent_color');
+        if (color) await this.setAccentColor(color);
     }
 
     /**
