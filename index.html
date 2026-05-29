@@ -2490,42 +2490,78 @@
 
             <!-- TAB 3: DATOS -->
             <div id="tab-datos" class="settings-tab-content">
-                <!-- Carpeta Local -->
-                <!-- Copias Locales Automáticas -->
+
+                <!-- GOOGLE DRIVE -->
+                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_drive_title">Google Drive</h4>
                 <div class="card settings-grid-full">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_backup_auto_title">Copias Locales Automáticas
-                            </h3>
-                            <p class="card-subtitle" data-i18n="set_backup_auto_subtitle">Sincronización PC</p>
+                    <div class="card-body">
+                        <div id="cloud-sync-status"
+                            style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
+                            <span id="drive-status-text"
+                                style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
+                                data-i18n="set_drive_status_unknown">Estado Desconocido</span>
+                        </div>
+                        <details style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
+                            <summary style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;" data-i18n="set_drive_advanced">⚙️ Configuración Avanzada (Opcional)</summary>
+                            <label style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google Client ID (Personalizado)</label>
+                            <input type="text" id="drive-client-id" class="form-input" placeholder="Introduce tu Client ID..." style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
+                                onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); })">
+                        </details>
+                        <button class="btn btn-warning" id="btn-drive-connect"
+                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                            onclick="window.settingsUI.handleConnectDrive()">
+                            ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
+                        </button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <button class="btn btn-secondary" id="btn-backup-drive"
+                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
+                                onclick="window.settingsUI.handleDriveBackup()">Guardar Copia</button>
+                            <button class="btn btn-secondary" id="btn-restore-drive"
+                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
+                                onclick="window.settingsUI.handleDriveRestore()">
+                                <span data-i18n="set_drive_btn_restore">Restaurar</span>
+                            </button>
                         </div>
                     </div>
-                    <div class="card-body">
-                        <p style="color: var(--text-secondary); margin-bottom: 10px; font-size: 0.85rem;">
-                            <span data-i18n="set_backup_auto_help">Selecciona una carpeta para guardar copias
-                                automáticamente al cerrar la app.</span>
-                        </p>
+                </div>
 
-                        <div class="setting-item" style="border: none; padding: 0;">
-                            <div style="display: flex; flex-direction: column; gap: 10px; width: 100%;">
-                                <div id="auto-backup-status"
-                                    style="display: flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--status-rejected); background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px; border: 1px solid var(--border-color);">
-                                    <span
-                                        style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
-                                    <span data-i18n="set_backup_status_none">Sin configurar</span>
-                                </div>
-                                <button class="btn btn-primary" id="btn-setup-autobackup"
-                                    data-i18n="set_backup_btn_setup"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--gradient-primary); color: white; font-weight: bold; border: none;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
-                                        fill="none" stroke="currentColor" stroke-width="2">
-                                        <path
-                                            d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">
-                                        </path>
-                                    </svg>
-                                    Guardar Copia
+                <!-- CARPETAS LOCALES -->
+                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_local_folders_title">Carpetas Locales</h4>
+                <div class="card settings-grid-full">
+                    <div class="card-body">
+                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_local_folders_desc">Selecciona las carpetas para guardar facturas y tickets</p>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                            <div>
+                                <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_invoice">Carpeta Facturas</label>
+                                <button class="btn btn-secondary btn-sm" id="btn-pick-invoice-folder"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                    onclick="window.settingsUI.pickInvoiceFolder()">
+                                    📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
                                 </button>
+                                <span id="invoice-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                             </div>
+                            <div>
+                                <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_ticket">Carpeta Tickets</label>
+                                <button class="btn btn-secondary btn-sm" id="btn-pick-ticket-folder"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                    onclick="window.settingsUI.pickTicketFolder()">
+                                    📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
+                                </button>
+                                <span id="ticket-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                            </div>
+                        </div>
+                        <div style="border-top: 1px dashed var(--border-color); padding-top: 12px;">
+                            <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="set_backup_auto_help">Copia de seguridad automática al cerrar la app</p>
+                            <div id="auto-backup-status"
+                                style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--status-rejected); background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 6px;">
+                                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
+                                <span data-i18n="set_backup_status_none">Sin configurar</span>
+                            </div>
+                            <button class="btn btn-primary btn-sm" id="btn-setup-autobackup"
+                                data-i18n="set_backup_btn_setup"
+                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                📂 <span>Configurar Backup Automático</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -2626,80 +2662,6 @@
                                     <span>CSV (Importador Universal)</span>
                                 </button>
                             </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Google Drive -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_drive_title">Google Drive</h3>
-                            <p class="card-subtitle" data-i18n="set_drive_subtitle">Copia en la nube</p>
-                        </div>
-                        <div>☁️</div>
-                    </div>
-                    <div class="card-body">
-                        <div id="cloud-sync-status"
-                            style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
-                            <span id="drive-status-text"
-                                style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
-                                data-i18n="set_drive_status_unknown">Estado
-                                Desconocido</span>
-                        </div>
-
-                        <details
-                            style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
-                            <summary
-                                style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;"
-                                data-i18n="set_drive_advanced">
-                                ⚙️ Configuración Avanzada (Opcional)</summary>
-                            <label
-                                style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google
-                                Client ID (Personalizado)</label>
-                            <input type="text" id="drive-client-id" class="form-input"
-                                placeholder="Introduce tu Client ID para activar Drive..."
-                                style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
-                                onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); window.location.reload(); })">
-                            <p style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;"
-                                data-i18n="set_drive_client_id_help">Deja
-                                vacío para usar la configuración por defecto.</p>
-                        </details>
-
-                        <button class="btn btn-warning" id="btn-drive-connect"
-                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
-                            onclick="window.settingsUI.handleConnectDrive()">
-                            <svg viewBox="0 0 87.3 78" width="20" height="20">
-                                <path
-                                    d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"
-                                    fill="#0066da" stroke="#1f2937" stroke-width="1.5" />
-                                <path
-                                    d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z"
-                                    fill="#00ac47" stroke="#1f2937" stroke-width="1.5" />
-                                <path
-                                    d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"
-                                    fill="#ea4335" stroke="#1f2937" stroke-width="1.5" />
-                                <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"
-                                    fill="#00832d" stroke="#1f2937" stroke-width="1.5" />
-                                <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"
-                                    fill="#2684fc" stroke="#1f2937" stroke-width="1.5" />
-                                <path
-                                    d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"
-                                    fill="#ffba00" stroke="#1f2937" stroke-width="1.5" />
-                            </svg>
-                            <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
-                        </button>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <button class="btn btn-secondary" id="btn-backup-drive"
-                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
-                                onclick="window.settingsUI.handleDriveBackup()">
-                                Guardar Copia
-                            </button>
-                            <button class="btn btn-secondary" id="btn-restore-drive"
-                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
-                                onclick="window.settingsUI.handleDriveRestore()">
-                                <span data-i18n="set_drive_btn_restore">Restaurar</span>
-                            </button>
                         </div>
                     </div>
                 </div>

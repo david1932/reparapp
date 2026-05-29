@@ -141,6 +141,7 @@ class SettingsUI {
         // Cargar configuración inicial
         await this.loadSettings();
         await this.loadTemplates(); // Cargar plantillas
+        await this.loadFolderPaths(); // Cargar rutas de carpetas
 
         // Inicializar selector de idioma
         const langSelector = document.getElementById('app-language-selector');
@@ -987,6 +988,47 @@ class SettingsUI {
                 app.showToast('Error al seleccionar carpeta: ' + error.message, 'error');
             }
         }
+    }
+
+    async pickInvoiceFolder() {
+        await this._pickFolder('invoice_folder_handle', 'invoice-folder-path', 'Carpeta de facturas configurada');
+    }
+
+    async pickTicketFolder() {
+        await this._pickFolder('ticket_folder_handle', 'ticket-folder-path', 'Carpeta de tickets configurada');
+    }
+
+    async _pickFolder(handleKey, pathElId, successMsg) {
+        if (!('showDirectoryPicker' in window)) {
+            app.showToast('Tu navegador no soporta esta función (usa Chrome/Edge)', 'error');
+            return;
+        }
+        try {
+            const handle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'documents' });
+            if (handle) {
+                await db.saveDirectoryHandle(handle, handleKey);
+                const el = document.getElementById(pathElId);
+                if (el) el.textContent = handle.name;
+                app.showToast(successMsg, 'success');
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Error picking folder:', error);
+                app.showToast('Error al seleccionar carpeta', 'error');
+            }
+        }
+    }
+
+    async loadFolderPaths() {
+        try {
+            const invHandle = await db.getDirectoryHandle('invoice_folder_handle');
+            const elInv = document.getElementById('invoice-folder-path');
+            if (elInv) elInv.textContent = invHandle ? invHandle.name : 'No configurado';
+
+            const tktHandle = await db.getDirectoryHandle('ticket_folder_handle');
+            const elTkt = document.getElementById('ticket-folder-path');
+            if (elTkt) elTkt.textContent = tktHandle ? tktHandle.name : 'No configurado';
+        } catch (e) { /* ignore */ }
     }
 
     /**

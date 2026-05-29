@@ -286,24 +286,23 @@ class Database {
     /**
      * File System Handles Support
      */
-    async saveDirectoryHandle(handle) {
+    async saveDirectoryHandle(handle, key = 'backup_dir') {
         if (!this.db) await this.init();
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['handles'], 'readwrite');
             const store = transaction.objectStore('handles');
-            // Serializamos lo que podamos, pero el handle en sí es el objeto clave
-            const request = store.put({ id: 'backup_dir', handle: handle });
+            const request = store.put({ id: key, handle: handle });
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
         });
     }
 
-    async getDirectoryHandle() {
+    async getDirectoryHandle(key = 'backup_dir') {
         if (!this.db) await this.init();
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['handles'], 'readonly');
             const store = transaction.objectStore('handles');
-            const request = store.get('backup_dir');
+            const request = store.get(key);
             request.onsuccess = () => resolve(request.result ? request.result.handle : null);
             request.onerror = () => reject(request.error);
         });
