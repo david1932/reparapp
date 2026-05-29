@@ -2147,11 +2147,17 @@ body::before {
 }
 
 /* Sidebar left border */
+.nav-item {
+    margin: 2px 4px !important;
+}
 .nav-item.active {
     border-left: 3px solid var(--theme-border) !important;
 }
 
 /* Settings tab buttons - active indicator */
+.settings-tab-btn {
+    margin: 2px !important;
+}
 .settings-tab-btn.active {
     color: var(--theme-border) !important;
     background: rgba(255,255,255,0.06) !important;
