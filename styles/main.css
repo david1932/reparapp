@@ -2152,10 +2152,12 @@ body::before {
     border-left: 3px solid var(--theme-border) !important;
 }
 
-/* Settings tab buttons - just the active underline/indicator, not bg */
+/* Settings tab buttons - active indicator */
 .settings-tab-btn.active {
     color: var(--theme-border) !important;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important;
+    background: rgba(255,255,255,0.06) !important;
+    border-bottom: 3px solid var(--theme-border) !important;
+    font-weight: 700 !important;
 }
 
 /* Form inputs - border glow on focus */
