@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'GestionAppDB';
-const DB_VERSION = 11;
+const DB_VERSION = 12;
 
 /**
  * Bidirectional status mapper: Local (lowercase) <-> Cloud/Android (UPPERCASE)

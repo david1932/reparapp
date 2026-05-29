@@ -1899,22 +1899,23 @@
             <!-- Menú de Pestañas -->
             <div class="settings-tabs">
                 <button class="settings-tab-btn active" data-tab="tab-empresa"
-                    onclick="window.settingsUI.switchTab('tab-empresa')">
+                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-empresa'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
                     🏢 <span data-i18n="set_tab_company">Empresa</span>
                 </button>
                 <button class="settings-tab-btn" data-tab="tab-plantillas"
-                    onclick="window.settingsUI.switchTab('tab-plantillas')">
+                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-plantillas'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
                     💬 <span data-i18n="set_tab_templates">Plantillas WhatsApp</span>
                 </button>
                 <button class="settings-tab-btn" data-tab="tab-security"
-                    onclick="window.settingsUI.switchTab('tab-security')">
+                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-security'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
                     🛡️ <span data-i18n="set_tab_security">Seguridad y Staff</span>
                 </button>
                 <button class="settings-tab-btn" data-tab="tab-backup"
-                    onclick="window.settingsUI.switchTab('tab-backup')">
+                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-backup'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
                     💾 <span data-i18n="set_tab_backup">Copias de Seguridad</span>
                 </button>
-                <button class="settings-tab-btn" data-tab="tab-help" onclick="window.settingsUI.switchTab('tab-help')">
+                <button class="settings-tab-btn" data-tab="tab-help"
+                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-help'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
                     📖 <span data-i18n="set_tab_help">Ayuda y FAQ</span>
                 </button>
             </div>
@@ -2191,8 +2192,9 @@
                                         <polyline points="6 9 6 2 18 2 18 9"></polyline>
                                     </svg>
                                     <h4 style="margin: 0; font-size: 1rem; color: var(--electric-cyan);"
-                                        data-i18n="set_printer_title">Impresora TPV y
-                                                                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
+                                        data-i18n="set_printer_title">Impresora TPV y</h4>
+                                </div>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
                                     <div>
                                         <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Tipo de Conexión</label>
                                         <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
