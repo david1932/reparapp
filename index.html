@@ -2227,57 +2227,63 @@
                 <!-- APARIENCIA -->
                 <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_appearance_title">Apariencia</h4>
 
-                <!-- Tema -->
                 <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_theme_title">Tema Visual</h3>
-                        </div>
-                    </div>
                     <div class="card-body">
-                        <div class="segmented-control">
-                            <button type="button" class="segmented-option active" id="btn-theme-dark"
-                                onclick="app.setTheme('dark')">
-                                <span class="icon">🌙</span>
-                                <span data-i18n="set_theme_dark">Oscuro</span>
-                            </button>
-                            <button type="button" class="segmented-option" id="btn-theme-light"
-                                onclick="app.setTheme('light')">
-                                <span class="icon">☀️</span>
-                                <span data-i18n="set_theme_light">Claro</span>
-                            </button>
-                        </div>
-                        <div class="form-group" style="margin-top: 12px;">
-                            <label class="form-label" style="font-size: 0.85rem;">Color de Acento</label>
-                            <select id="theme-color-select" class="form-select" style="padding: 8px;" onchange="app.setAccentColor(this.value)">
-                                <option value="#00A8FF">🔵 Azul Eléctrico</option>
-                                <option value="#00FFC6">🟢 Verde Neón</option>
-                                <option value="#9B4DFF">🟣 Púrpura</option>
-                                <option value="#FF6B35">🟠 Naranja</option>
-                                <option value="#FFD700">🟡 Dorado</option>
-                                <option value="#FF4757">🔴 Rojo</option>
-                                <option value="#FFFFFF">⚪ Blanco</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                            <!-- Tema Visual -->
+                            <div>
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_theme_title">Tema Visual</label>
+                                <div class="segmented-control" style="margin-top: 4px;">
+                                    <button type="button" class="segmented-option active" id="btn-theme-dark"
+                                        onclick="app.setTheme('dark')">
+                                        <span class="icon">🌙</span>
+                                        <span data-i18n="set_theme_dark">Oscuro</span>
+                                    </button>
+                                    <button type="button" class="segmented-option" id="btn-theme-light"
+                                        onclick="app.setTheme('light')">
+                                        <span class="icon">☀️</span>
+                                        <span data-i18n="set_theme_light">Claro</span>
+                                    </button>
+                                </div>
+                                <label class="form-label" style="font-size: 0.8rem; margin-top: 10px;">Color de Acento</label>
+                                <select id="theme-color-select" class="form-select" style="padding: 6px; margin-top: 4px;" onchange="app.setAccentColor(this.value)">
+                                    <option value="#00A8FF">🔵 Azul Eléctrico</option>
+                                    <option value="#00FFC6">🟢 Verde Neón</option>
+                                    <option value="#9B4DFF">🟣 Púrpura</option>
+                                    <option value="#FF6B35">🟠 Naranja</option>
+                                    <option value="#FFD700">🟡 Dorado</option>
+                                    <option value="#FF4757">🔴 Rojo</option>
+                                    <option value="#FFFFFF">⚪ Blanco</option>
+                                </select>
+                            </div>
 
-                <!-- Idioma -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="settings_language">Idioma de la aplicación</h3>
+                            <!-- Idioma -->
+                            <div>
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_language">Idioma de la aplicación</label>
+                                <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
+                                    style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif; padding: 8px; margin-top: 4px;">
+                                    <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
+                                    <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
+                                    <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
+                                    <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
+                                    <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
+                                </select>
+                            </div>
                         </div>
-                    </div>
-                    <div class="card-body">
-                        <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
-                            style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
-                            <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
-                            <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
-                            <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
-                            <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
-                            <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
-                        </select>
+
+                        <!-- Sonidos del Sistema -->
+                        <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <div>
+                                    <span style="font-size: 0.85rem; font-weight: 500;" data-i18n="system_sounds_label">Sonidos del Sistema</span>
+                                    <p style="font-size: 0.75rem; color: var(--text-secondary); margin: 2px 0 0 0;" data-i18n="system_sounds_desc">Activa sonidos de caja, escaneo y avisos</p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="system-sounds-toggle" onchange="window.settingsUI.toggleSystemSounds(this.checked)">
+                                    <span class="slider round"></span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -4399,6 +4405,12 @@
 .settings-tab-btn.active { border-bottom-color: var(--theme-border) !important; }
 .nav-item.active { border-left-color: var(--theme-border) !important; }
 .settings-tabs { gap: 12px !important; }
+.switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--bg-secondary); transition: 0.3s; border-radius: 24px; border: 1px solid var(--border-color); }
+.slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: var(--text-secondary); transition: 0.3s; border-radius: 50%; }
+input:checked + .slider { background-color: var(--accent-color); border-color: var(--accent-color); }
+input:checked + .slider:before { transform: translateX(18px); background-color: white; }
 </style>
 <script>
 window.refreshLicenseCard = async function() {

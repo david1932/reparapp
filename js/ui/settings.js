@@ -439,6 +439,12 @@ class SettingsUI {
         const lockCheck = document.getElementById('check-app-lock');
         if (lockCheck) lockCheck.checked = appLockEnabled;
 
+        // Cargar Sonidos del Sistema
+        const soundsEnabled = await db.getConfig('system_sounds_enabled');
+        window.systemSoundsEnabled = soundsEnabled === true || soundsEnabled === 'true';
+        const soundsToggle = document.getElementById('system-sounds-toggle');
+        if (soundsToggle) soundsToggle.checked = window.systemSoundsEnabled;
+
         // Cargar Google Client ID
         const googleId = await db.getConfig('google_client_id');
         const elGoogleId = document.getElementById('drive-client-id');
@@ -490,6 +496,12 @@ class SettingsUI {
     async toggleAppLock(enabled) {
         localStorage.setItem('app_locked_enabled', enabled);
         app.showToast(enabled ? 'Bloqueo de app activado' : 'Bloqueo de app desactivado', 'info');
+    }
+
+    async toggleSystemSounds(enabled) {
+        await db.saveConfig('system_sounds_enabled', enabled);
+        window.systemSoundsEnabled = enabled;
+        app.showToast(enabled ? 'Sonidos activados' : 'Sonidos desactivados', 'info');
     }
 
     /**
