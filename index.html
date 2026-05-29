@@ -1978,58 +1978,67 @@
                     </div>
                 </div>
 
-                <!-- Datos Empresa -->
+                <!-- Datos del Negocio -->
                 <div class="card settings-grid-full">
                     <div class="card-header">
                         <div>
-                            <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos Fiscales</h3>
-                            <p class="card-subtitle" data-i18n="set_fiscal_data_subtitle">Información para
-                                facturas
-                            </p>
+                            <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos del Negocio</h3>
+                            <p class="card-subtitle" data-i18n="set_fiscal_data_subtitle">Información para facturas</p>
                         </div>
                     </div>
                     <div class="card-body">
+                        <!-- Selector Régimen -->
+                        <div class="segmented-control" style="margin-bottom: 16px;">
+                            <button type="button" class="segmented-option active" id="btn-entity-autonomo"
+                                onclick="window.settingsUI.setEntityMode('autonomo')">
+                                👤 <span>Autónomo</span>
+                            </button>
+                            <button type="button" class="segmented-option" id="btn-entity-sociedad"
+                                onclick="window.settingsUI.setEntityMode('sociedad')">
+                                🏛️ <span>Sociedad</span>
+                            </button>
+                        </div>
+
                         <form id="form-company-data">
+                            <!-- Nombre Tienda / Sucursal (siempre visible) -->
                             <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_name">Nombre
-                                    / Razón
-                                    Social</label>
-                                <input type="text" class="form-input" id="company-name" placeholder="Mi Empresa S.L."
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="store_name_label">Nombre Tienda / Sucursal</label>
+                                <input type="text" class="form-input" id="company-name" placeholder="Mi Tienda"
                                     data-i18n-placeholder="set_field_name_placeholder" style="padding: 8px;">
                             </div>
-                            <div
-                                style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
-                                <div class="form-group" style="margin-bottom: 0;">
-                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_nif">NIF
-                                        / CIF</label>
-                                    <input type="text" class="form-input" id="company-dni" placeholder="B12345678"
-                                        data-i18n-placeholder="set_field_nif_placeholder" style="padding: 8px;">
-                                </div>
-                                <div class="form-group" style="margin-bottom: 0;">
-                                    <label class="form-label" style="font-size: 0.85rem;"
-                                        data-i18n="set_field_phone">Teléfono</label>
-                                    <input type="tel" class="form-input" id="company-phone" placeholder="+34 600..."
-                                        data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
-                                </div>
-                            </div>
+
+                            <!-- Campo dinámico: Nombre y Apellidos / Razón Social -->
                             <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;"
-                                    data-i18n="set_field_address">Dirección</label>
-                                <input type="text" class="form-input" id="company-address" placeholder="C/ Ejemplo..."
-                                    data-i18n-placeholder="set_field_address_placeholder" style="padding: 8px;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;"
-                                    data-i18n="set_field_email">Email</label>
-                                <input type="email" class="form-input" id="company-email" placeholder="contacto@..."
-                                    data-i18n-placeholder="set_field_email_placeholder" style="padding: 8px;">
+                                <label class="form-label" id="label-legal-name" style="font-size: 0.85rem;">Nombre y Apellidos</label>
+                                <input type="text" class="form-input" id="company-legal-name" placeholder="Nombre y apellidos del titular"
+                                    style="padding: 8px;">
                             </div>
 
-                            <div style="text-align: center;">
-                                <button type="submit" class="btn btn-primary btn-sm" id="btn-save-company"
+                            <!-- Campo dinámico: NIF/DNI/NIE / CIF/NIF -->
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" id="label-tax-id" style="font-size: 0.85rem;">NIF / DNI / NIE</label>
+                                <input type="text" class="form-input" id="company-tax-id" placeholder="12345678A"
+                                    style="padding: 8px;">
+                            </div>
+
+                            <!-- Dirección -->
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_address">Dirección</label>
+                                <input type="text" class="form-input" id="company-address" placeholder="C/ Ejemplo, 123"
+                                    data-i18n-placeholder="set_field_address_placeholder" style="padding: 8px;">
+                            </div>
+
+                            <!-- Teléfono -->
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_phone">Teléfono</label>
+                                <input type="tel" class="form-input" id="company-phone" placeholder="+34 600 000 000"
+                                    data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
+                            </div>
+
+                            <div style="text-align: center; margin-top: 12px;">
+                                <button type="submit" class="btn btn-primary" id="btn-save-company"
                                     style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
-                                    data-i18n="set_btn_save">Guardar
-                                    Datos</button>
+                                    data-i18n="set_btn_save">Guardar Datos</button>
                             </div>
                         </form>
                     </div>

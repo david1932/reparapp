@@ -13,12 +13,12 @@ class SettingsUI {
      * Guarda datos de empresa y configuración fiscal
      */
     async saveCompanyData() {
-        const companyName = document.getElementById('company-name').value;
-        const companyDni = document.getElementById('company-dni').value;
-        const companyAddress = document.getElementById('company-address').value;
-        const companyPhone = document.getElementById('company-phone').value;
-        const companyEmail = document.getElementById('company-email').value;
-        const trackingUrl = document.getElementById('company-tracking-url').value;
+        const companyName = document.getElementById('company-name')?.value || '';
+        const companyLegalName = document.getElementById('company-legal-name')?.value || '';
+        const companyTaxId = document.getElementById('company-tax-id')?.value || '';
+        const companyAddress = document.getElementById('company-address')?.value || '';
+        const companyPhone = document.getElementById('company-phone')?.value || '';
+        const trackingUrl = document.getElementById('company-tracking-url')?.value || '';
         const posPrinterName = document.getElementById('pos-printer-name')?.value || '';
         const posPrinterType = document.getElementById('pos-printer-type')?.value || '58mm';
         const labelPrinterName = document.getElementById('label-printer-name')?.value || '';
@@ -28,23 +28,24 @@ class SettingsUI {
         const posPrinterCom = document.getElementById('pos-printer-com')?.value || '';
 
         // Tax values
-        const taxIva = document.getElementById('company-tax-iva').value;
-        const taxIrpf = document.getElementById('company-tax-irpf').value;
+        const taxIva = document.getElementById('company-tax-iva')?.value || '21';
+        const taxIrpf = document.getElementById('company-tax-irpf')?.value || '0';
 
         // Accounting Mode & International config
-        const accountingMode = document.getElementById('company-accounting-mode').value;
-        const intlTaxLabel = document.getElementById('intl-tax-label').value;
-        const intlTaxRates = document.getElementById('intl-tax-rates').value;
-        const intlRetLabel = document.getElementById('intl-ret-label').value;
-        const intlRetRates = document.getElementById('intl-ret-rates').value;
+        const accountingMode = document.getElementById('company-accounting-mode')?.value || 'spain';
+        const intlTaxLabel = document.getElementById('intl-tax-label')?.value || '';
+        const intlTaxRates = document.getElementById('intl-tax-rates')?.value || '';
+        const intlRetLabel = document.getElementById('intl-ret-label')?.value || '';
+        const intlRetRates = document.getElementById('intl-ret-rates')?.value || '';
 
         try {
             await db.saveConfig('company_name', companyName);
-            await db.saveConfig('company_dni', companyDni);
+            await db.saveConfig('company_dni', companyTaxId);
+            await db.saveConfig('company_legal_name', companyLegalName);
             await db.saveConfig('company_address', companyAddress);
             await db.saveConfig('company_phone', companyPhone);
+            await db.saveConfig('company_email', '');
 
-            await db.saveConfig('company_email', companyEmail);
             await db.saveConfig('tracking_url', trackingUrl);
             await db.saveConfig('pos_printer_name', posPrinterName);
             await db.saveConfig('pos_printer_type', posPrinterType);
@@ -95,6 +96,39 @@ class SettingsUI {
         } catch (e) {
             console.error(e);
             app.showToast(i18n.t('toast_error'), 'error');
+        }
+    }
+
+    /**
+     * Cambia el modo de entidad (Autónomo / Sociedad) en la UI
+     */
+    setEntityMode(mode) {
+        const btnAuto = document.getElementById('btn-entity-autonomo');
+        const btnSoc = document.getElementById('btn-entity-sociedad');
+        const labelLegal = document.getElementById('label-legal-name');
+        const labelTax = document.getElementById('label-tax-id');
+        const inputLegal = document.getElementById('company-legal-name');
+        const inputTax = document.getElementById('company-tax-id');
+        const entitySelect = document.getElementById('company-tax-entity');
+
+        if (btnAuto) { btnAuto.classList.toggle('active', mode === 'autonomo'); btnAuto.classList.toggle('inactive', mode !== 'autonomo'); }
+        if (btnSoc) { btnSoc.classList.toggle('active', mode === 'sociedad'); btnSoc.classList.toggle('inactive', mode !== 'sociedad'); }
+
+        if (mode === 'autonomo') {
+            if (labelLegal) labelLegal.textContent = 'Nombre y Apellidos';
+            if (labelTax) labelTax.textContent = 'NIF / DNI / NIE';
+            if (inputLegal) inputLegal.placeholder = 'Nombre y apellidos del titular';
+            if (inputTax) inputTax.placeholder = '12345678A';
+        } else {
+            if (labelLegal) labelLegal.textContent = 'Razón Social (Empresa)';
+            if (labelTax) labelTax.textContent = 'CIF / NIF';
+            if (inputLegal) inputLegal.placeholder = 'Nombre de la empresa S.L.';
+            if (inputTax) inputTax.placeholder = 'B12345678';
+        }
+
+        if (entitySelect) {
+            entitySelect.value = mode;
+            this.handleEntityChange(mode);
         }
     }
 
@@ -317,22 +351,26 @@ class SettingsUI {
 
         // Cargar Datos Empresa
         const companyName = await db.getConfig('company_name');
-        const companyDni = await db.getConfig('company_dni');
+        const companyLegalName = await db.getConfig('company_legal_name');
+        const companyTaxId = await db.getConfig('company_dni');
         const companyAddress = await db.getConfig('company_address');
         const companyPhone = await db.getConfig('company_phone');
-        const companyEmail = await db.getConfig('company_email');
+        const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
 
         const elName = document.getElementById('company-name');
-        const elDni = document.getElementById('company-dni');
+        const elLegalName = document.getElementById('company-legal-name');
+        const elTaxId = document.getElementById('company-tax-id');
         const elAddress = document.getElementById('company-address');
         const elPhone = document.getElementById('company-phone');
-        const elEmail = document.getElementById('company-email');
 
         if (elName) elName.value = companyName || '';
-        if (elDni) elDni.value = companyDni || '';
+        if (elLegalName) elLegalName.value = companyLegalName || '';
+        if (elTaxId) elTaxId.value = companyTaxId || '';
         if (elAddress) elAddress.value = companyAddress || '';
         if (elPhone) elPhone.value = companyPhone || '';
-        if (elEmail) elEmail.value = companyEmail || '';
+
+        // Aplicar modo entidad
+        this.setEntityMode(taxEntity);
 
         // Cargar Impuestos
         const taxIva = await db.getConfig('tax_iva');
@@ -389,13 +427,6 @@ class SettingsUI {
             document.getElementById('supabase-url').value = url;
             document.getElementById('supabase-key').value = key;
         }
-
-        if (companyName) document.getElementById('company-name').value = companyName;
-        if (companyDni) document.getElementById('company-dni').value = companyDni;
-        if (companyAddress) document.getElementById('company-address').value = companyAddress;
-        if (companyPhone) document.getElementById('company-phone').value = companyPhone;
-        if (companyPhone) document.getElementById('company-phone').value = companyPhone;
-        if (companyEmail) document.getElementById('company-email').value = companyEmail;
 
         // Cargar Tracking URL
         let trackingUrl = await db.getConfig('tracking_url');
