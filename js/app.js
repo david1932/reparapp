@@ -94,11 +94,6 @@ class App {
             try { if (window.appointmentsUI) window.appointmentsUI.init(); } catch (e) { console.error('Error init appointmentsUI', e); }
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
 
-            // Reforzar márgenes de menú y pestañas
-            var allTabs = document.querySelectorAll('.settings-tab-btn');
-            for (var i = 0; i < allTabs.length; i++) { allTabs[i].style.margin = '3px'; }
-            var allNav = document.querySelectorAll('.nav-item');
-            for (var i = 0; i < allNav.length; i++) { allNav[i].style.margin = '2px 4px'; }
 
             // Renderizar dashboard inicial
             await this.renderDashboard();

@@ -2156,7 +2156,21 @@ body::before {
 
 /* Settings tab buttons - active indicator */
 .settings-tab-btn {
-    margin: 2px !important;
+    border: 3px solid transparent !important;
+}
+.settings-tab-btn.active {
+    color: var(--theme-border) !important;
+    background: rgba(255,255,255,0.06) !important;
+    border-bottom: 4px solid var(--theme-border) !important;
+    font-weight: 700 !important;
+}
+
+/* Nav items */
+.nav-item {
+    border: 2px solid transparent !important;
+}
+.nav-item.active {
+    border-left: 4px solid var(--theme-border) !important;
 }
 .settings-tab-btn.active {
     color: var(--theme-border) !important;
