@@ -1,0 +1,1002 @@
+<div class="view" id="view-settings">
+        <header class="content-header">
+            <h1 class="page-title" data-i18n="nav_ajustes">Ajustes y Seguridad</h1>
+        </header>
+        <div class="content-body" style="width: 100%; max-width: none; margin: 0; padding: 0;">
+
+            <!-- CONFIGURACIÓN -->
+            <style>
+                /* Estilos Pestañas Pro */
+                .settings-tabs {
+                    display: flex;
+                    gap: var(--spacing-sm);
+                    margin-bottom: var(--spacing-md);
+                    background: var(--bg-secondary);
+                    padding: 4px;
+                    border-radius: 12px;
+                    border: 1px solid var(--border-color);
+                    overflow-x: auto;
+                }
+
+                .settings-tab-btn {
+                    flex: 1;
+                    padding: 10px 16px;
+                    border: none;
+                    background: transparent;
+                    color: var(--text-secondary);
+                    border-radius: 8px;
+                    cursor: pointer;
+                    font-weight: 500;
+                    transition: all 0.2s ease;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    white-space: nowrap;
+                }
+
+                .settings-tab-btn:hover {
+                    background: rgba(255, 255, 255, 0.05);
+                    color: var(--text-primary);
+                }
+
+                /* WhatsApp Template Textareas */
+                #form-templates textarea {
+                    min-height: 180px;
+                    font-family: var(--font-mono, 'Consolas', 'Monaco', monospace) !important;
+                    line-height: 1.6;
+                    padding: 15px;
+                    resize: vertical;
+                    font-size: 0.95rem;
+                }
+
+                .settings-tab-btn.active {
+                    background: var(--bg-primary);
+                    color: var(--accent-color);
+                    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+                }
+
+                .settings-tab-content {
+                    display: none;
+                    animation: fadeIn 0.3s ease;
+                }
+
+                .settings-tab-content.active {
+                    display: flex;
+                    flex-direction: column;
+                    gap: var(--spacing-md);
+                }
+
+                @keyframes fadeIn {
+                    from {
+                        opacity: 0;
+                        transform: translateY(10px);
+                    }
+
+                    to {
+                        opacity: 1;
+                        transform: translateY(0);
+                    }
+                }
+            </style>
+
+            <!-- Menú de Pestañas -->
+            <div class="settings-tabs">
+                <button class="settings-tab-btn active" data-tab="tab-empresa"
+                    onclick="window.settingsUI.switchTab('tab-empresa')">
+                    🏢 <span data-i18n="set_tab_company">Empresa</span>
+                </button>
+                <button class="settings-tab-btn" data-tab="tab-plantillas"
+                    onclick="window.settingsUI.switchTab('tab-plantillas')">
+                    💬 <span data-i18n="set_tab_templates">Plantillas WhatsApp</span>
+                </button>
+                <button class="settings-tab-btn" data-tab="tab-security"
+                    onclick="window.settingsUI.switchTab('tab-security')">
+                    🛡️ <span data-i18n="set_tab_security">Seguridad y Staff</span>
+                </button>
+                <button class="settings-tab-btn" data-tab="tab-backup"
+                    onclick="window.settingsUI.switchTab('tab-backup')">
+                    💾 <span data-i18n="set_tab_backup">Copias de Seguridad</span>
+                </button>
+                <button class="settings-tab-btn" data-tab="tab-help" onclick="window.settingsUI.switchTab('tab-help')">
+                    📖 <span data-i18n="set_tab_help">Ayuda y FAQ</span>
+                </button>
+            </div>
+
+            <!-- CONTENIDO PESTAÑAS -->
+
+            <!-- TAB 1: EMPRESA -->
+            <div id="tab-empresa" class="settings-tab-content active">
+                <!-- Tema -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_theme_title">Tema Visual</h3>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="segmented-control">
+                            <button type="button" class="segmented-option active" id="btn-theme-dark"
+                                onclick="app.setTheme('dark')">
+                                <span class="icon">🌙</span>
+                                <span data-i18n="set_theme_dark">Oscuro</span>
+                            </button>
+                            <button type="button" class="segmented-option" id="btn-theme-light"
+                                onclick="app.setTheme('light')">
+                                <span class="icon">☀️</span>
+                                <span data-i18n="set_theme_light">Claro</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Idioma -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="settings_language">Idioma de la aplicación</h3>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
+                            style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
+                            <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
+                            <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
+                            <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
+                            <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
+                            <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Logo Upload -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_company_logo_title">Logo de Empresa</h3>
+                            <p class="card-subtitle" data-i18n="set_company_logo_subtitle">Personaliza tu marca
+                            </p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div style="display: flex; align-items: center; gap: var(--spacing-md);">
+                            <div style="width: 80px; height: 80px; background: var(--bg-primary); border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); overflow: hidden; position: relative;"
+                                id="logo-preview-container">
+                                <span style="font-size: 2rem; color: var(--text-secondary);">📷</span>
+                                <img id="logo-preview" src="" alt="Logo"
+                                    style="width: 100%; height: 100%; object-fit: contain; display: none;">
+                            </div>
+                            <div style="flex: 1;">
+                                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
+                                    data-i18n="set_company_logo_help">
+                                    Sube tu logo (PNG/JPG). Se usará en facturas.
+                                </p>
+                                <div style="display: flex; gap: 8px; justify-content: center;">
+                                    <input type="file" id="logo-input" accept="image/*" style="display: none;">
+                                    <button class="btn btn-secondary btn-sm" id="btn-upload-logo"
+                                        data-i18n="set_company_btn_upload"
+                                        style="display: flex; align-items: center; justify-content: center;">
+                                        Subir Logo
+                                    </button>
+                                    <button class="btn btn-danger btn-sm" id="btn-delete-logo"
+                                        style="display: none; align-items: center; justify-content: center;"
+                                        data-i18n="set_company_btn_delete">
+                                        Eliminar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Datos Empresa -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos Fiscales</h3>
+                            <p class="card-subtitle" data-i18n="set_fiscal_data_subtitle">Información para
+                                facturas
+                            </p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <form id="form-company-data">
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_name">Nombre
+                                    / Razón
+                                    Social</label>
+                                <input type="text" class="form-input" id="company-name" placeholder="Mi Empresa S.L."
+                                    data-i18n-placeholder="set_field_name_placeholder" style="padding: 8px;">
+                            </div>
+                            <div
+                                style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_nif">NIF
+                                        / CIF</label>
+                                    <input type="text" class="form-input" id="company-dni" placeholder="B12345678"
+                                        data-i18n-placeholder="set_field_nif_placeholder" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;"
+                                        data-i18n="set_field_phone">Teléfono</label>
+                                    <input type="tel" class="form-input" id="company-phone" placeholder="+34 600..."
+                                        data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;"
+                                    data-i18n="set_field_address">Dirección</label>
+                                <input type="text" class="form-input" id="company-address" placeholder="C/ Ejemplo..."
+                                    data-i18n-placeholder="set_field_address_placeholder" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;"
+                                    data-i18n="set_field_email">Email</label>
+                                <input type="email" class="form-input" id="company-email" placeholder="contacto@..."
+                                    data-i18n-placeholder="set_field_email_placeholder" style="padding: 8px;">
+                            </div>
+
+                            <!-- Sistema de Impuestos (Segmentado: España vs Internacional) -->
+                            <div
+                                style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed var(--border-color);">
+                                <h4 style="font-size: 0.9rem; margin-bottom: 15px; color: var(--accent-color);"
+                                    data-i18n="set_accounting_config_title">Sistema de impuestos</h4>
+
+                                <!-- Segmented Control Switches -->
+                                <div class="segmented-control">
+                                    <button type="button" class="segmented-option active" id="btn-mode-spain"
+                                        onclick="window.settingsUI.handleAccountingModeChange('spain')">
+                                        <span class="icon">🇪🇸</span>
+                                        <span data-i18n="set_acc_mode_spain">España</span>
+                                    </button>
+                                    <button type="button" class="segmented-option" id="btn-mode-intl"
+                                        onclick="window.settingsUI.handleAccountingModeChange('international')">
+                                        <span class="icon">🌐</span>
+                                        <span data-i18n="set_acc_mode_intl">Internacional</span>
+                                    </button>
+                                </div>
+
+                                <!-- Hidden input to store state -->
+                                <input type="hidden" id="company-accounting-mode" value="spain">
+
+                                <!-- Spain Config Block -->
+                                <div id="spain-tax-config">
+                                    <div
+                                        style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label class="form-label" style="font-size: 0.85rem;"
+                                                data-i18n="set_field_entity_type">Tipo de Entidad</label>
+                                            <select class="form-select" id="company-tax-entity" style="padding: 8px;"
+                                                onchange="window.settingsUI.handleEntityChange(this.value)">
+                                                <option value="autonomo" data-i18n="set_tax_entity_autonomo">
+                                                    Autónomo (Estimación Directa)</option>
+                                                <option value="sociedad" data-i18n="set_tax_entity_sociedad">
+                                                    Empresa (S.L.)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label class="form-label" style="font-size: 0.85rem;"
+                                                data-i18n="set_field_tax_iva">IVA Aplicable (%)</label>
+                                            <select id="company-tax-iva" class="form-input" style="padding: 8px;">
+                                                <option value="21" data-i18n="set_tax_iva_gen">21% (General)
+                                                </option>
+                                                <option value="10" data-i18n="set_tax_iva_red">10% (Reducido)
+                                                </option>
+                                                <option value="4" data-i18n="set_tax_iva_sup">4% (Superreducido)
+                                                </option>
+                                                <option value="0" data-i18n="set_tax_iva_exe">0% (Exento)
+                                                </option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label class="form-label" id="label-tax-irpf" style="font-size: 0.85rem;"
+                                            data-i18n="set_field_tax_irpf">IRPF
+                                            (Retención / Pagos)</label>
+                                        <select id="company-tax-irpf" class="form-input" style="padding: 8px;">
+                                            <option value="0" data-i18n="set_tax_irpf_none">0% (Sin Retención)
+                                            </option>
+                                            <option value="15" data-i18n="set_tax_irpf_gen">15% (General
+                                                Autónomos)</option>
+                                            <option value="7" data-i18n="set_tax_irpf_new">7% (Nuevos Autónomos)
+                                            </option>
+                                            <option value="1" data-i18n="set_tax_irpf_mod">1% (Módulos)</option>
+                                            <option value="25" data-i18n="set_tax_irpf_corp">25% (Impuesto
+                                                Sociedades)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- International Config Block -->
+                                <div id="intl-tax-config"
+                                    style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                        <label class="form-label" style="font-size: 0.85rem;"
+                                            data-i18n="set_field_tax_label">Nombre del Impuesto (ej: IVA, VAT,
+                                            GST)</label>
+                                        <input type="text" class="form-input" id="intl-tax-label" placeholder="Impuesto"
+                                            style="padding: 8px;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                        <label class="form-label" style="font-size: 0.85rem;"
+                                            data-i18n="set_field_tax_rates">Tasas de Impuesto (% separadas por
+                                            comas)</label>
+                                        <input type="text" class="form-input" id="intl-tax-rates"
+                                            placeholder="21, 10, 4, 0" style="padding: 8px;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                        <label class="form-label" style="font-size: 0.85rem;"
+                                            data-i18n="set_field_ret_label">Nombre de Retención (ej: IRPF,
+                                            Withholding)</label>
+                                        <input type="text" class="form-input" id="intl-ret-label"
+                                            placeholder="Retención" style="padding: 8px;">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label class="form-label" style="font-size: 0.85rem;"
+                                            data-i18n="set_field_ret_rates">Tasas de Retención (% separadas por
+                                            comas)</label>
+                                        <input type="text" class="form-input" id="intl-ret-rates" placeholder="15, 7, 0"
+                                            style="padding: 8px;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-top: 15px; margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;"
+                                    data-i18n="set_field_currency">Moneda del Negocio</label>
+                                <select id="company-currency" class="form-select"
+                                    style="padding: 8px; font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
+                                    <option value="EUR" data-i18n="set_curr_eur">🇪🇺 Euro (€)</option>
+                                    <option value="USD" data-i18n="set_curr_usd">🇺🇸 Dólar ($)</option>
+                                    <option value="GBP" data-i18n="set_curr_gbp">🇬🇧 Libra (£)</option>
+                                    <option value="MXN" data-i18n="set_curr_mxn">🇲🇽 Peso Mexicano (MXN)</option>
+                                    <option value="BRL" data-i18n="set_curr_brl">🇧🇷 Real Brasileño (R$)</option>
+                                    <option value="CLP" data-i18n="set_curr_clp">🇨🇱 Peso Chileno (CLP)</option>
+                                    <option value="COP" data-i18n="set_curr_cop">🇨🇴 Peso Colombiano (COP)</option>
+                                    <option value="ARS" data-i18n="set_curr_ars">🇦🇷 Peso Argentino (ARS)</option>
+                                    <option value="PEN" data-i18n="set_curr_pen">🇵🇪 Sol Peruano (PEN)</option>
+                                    <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
+                                </select>
+                                <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;"
+                                    data-i18n="set_field_currency_help">Selecciona la moneda para tus precios.
+                                </p>
+                            </div>
+
+                            <!-- Cash Drawer Settings -->
+                            <div class="form-group"
+                                style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color); margin-bottom: 20px;">
+                                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 0.5rem;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+                                        fill="none" stroke="currentColor" stroke-width="2">
+                                        <path
+                                            d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2">
+                                        </path>
+                                        <rect x="6" y="14" width="12" height="8"></rect>
+                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                    </svg>
+                                    <h4 style="margin: 0; font-size: 1rem; color: var(--electric-cyan);"
+                                        data-i18n="set_printer_title">Impresora TPV y
+                                                                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
+                                    <div>
+                                        <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Tipo de Conexión</label>
+                                        <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
+                                            <option value="system">Predeterminado Sistema (OS)</option>
+                                            <option value="wifi">Red / WiFi (TCP/IP)</option>
+                                            <option value="bluetooth">Bluetooth (Puerto COM)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="pos-printer-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Formato de Impresora</label>
+                                        <select id="pos-printer-type" class="form-select" style="padding: 8px; width: 100%;">
+                                            <option value="58mm">Térmica 58mm (Recibo)</option>
+                                            <option value="80mm">Térmica 80mm (Recibo grande)</option>
+                                            <option value="57mm">Mini (57mm)</option>
+                                            <option value="label">Etiquetas (Label)</option>
+                                            <option value="a4">Estándar (A4)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Dynamic Connection Fields -->
+                                <div id="printer-field-system" class="printer-conn-field">
+                                    <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
+                                    <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
+                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
+                                </div>
+
+                                <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
+                                    <div>
+                                        <label for="pos-printer-ip" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Dirección IP de Impresora</label>
+                                        <input type="text" id="pos-printer-ip" class="form-input" placeholder="Ej: 192.168.1.100" style="padding: 8px; width: 100%;">
+                                    </div>
+                                    <div>
+                                        <label for="pos-printer-port" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto</label>
+                                        <input type="number" id="pos-printer-port" class="form-input" placeholder="9100" value="9100" style="padding: 8px; width: 100%;">
+                                    </div>
+                                </div>
+
+                                <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
+                                    <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
+                                    <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
+                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
+                                </div>
+
+                                <!-- Label Printer Config -->
+                                <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
+                                    <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>
+                                    <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
+                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
+                                </div>
+                            </div>
+
+                            <div style="text-align: center;">
+                                <button type="submit" class="btn btn-primary btn-sm" id="btn-save-company"
+                                    style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
+                                    data-i18n="set_btn_save">Guardar
+                                    Datos</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Configuración de Seguimiento (Tracking URL) -->
+
+            </div>
+
+            <!-- TAB 2: PLANTILLAS (NUEVO) -->
+            <div id="tab-plantillas" class="settings-tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title" data-i18n="set_tpl_title">Plantillas de Mensajes (WhatsApp)</h2>
+                    </div>
+                    <div class="card-body">
+                        <p style="margin-bottom: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
+                            <span data-i18n="set_tpl_help">Personaliza los mensajes que se envían
+                                automáticamente al cliente.
+                                Usa estas variables:</span>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CLIENTE}</code>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{DISPOSITIVO}</code>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{PRECIO}</code>
+                            <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{URL}</code>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{IMEI}</code>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{REPUESTOS}</code>
+                            <code
+                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CHECKLIST}</code>
+                        </p>
+
+                        <form id="form-templates">
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="set_tpl_label_pending">Estado: Recibido /
+                                    Pendiente</label>
+                                <textarea id="tpl-pendiente" class="form-input" rows="6"
+                                    placeholder="Hola {CLIENTE}, hemos recibido tu {DISPOSITIVO}..."
+                                    data-i18n-placeholder="set_tpl_pending_placeholder"></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="set_tpl_label_budget">Estado: Presupuesto
+                                    Disponible</label>
+                                <textarea id="tpl-presupuesto" class="form-input" rows="6"
+                                    placeholder="Hola {CLIENTE}, ya tenemos el presupuesto..."
+                                    data-i18n-placeholder="set_tpl_budget_placeholder"></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="set_tpl_label_ready">Estado: Reparado /
+                                    Listo</label>
+                                <textarea id="tpl-reparado" class="form-input" rows="6"
+                                    style="border-color: var(--status-completed);"
+                                    placeholder="Hola {CLIENTE}, tu equipo está listo..."
+                                    data-i18n-placeholder="set_tpl_ready_placeholder"></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="set_tpl_label_delivered">Estado:
+                                    Entregado</label>
+                                <textarea id="tpl-entregado" class="form-input" rows="6"
+                                    placeholder="Gracias por confiar en nosotros..."
+                                    data-i18n-placeholder="set_tpl_delivered_placeholder"></textarea>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+                                        fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v13a2 2 0 0 1-2 2z">
+                                        </path>
+                                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                        <polyline points="7 3 7 8 15 8"></polyline>
+                                    </svg>
+                                    <span data-i18n="set_btn_save_tpl">Guardar Plantillas</span>
+                                </button>
+                                <button type="button" class="btn btn-secondary" id="btn-reset-templates"
+                                    style="display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                    title="Restaurar valores por defecto" data-i18n-title="title_restore">
+                                    <span data-i18n="set_btn_restore_tpl">Restaurar</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: SINCRONIZACIÓN -->
+            <div id="tab-backup" class="settings-tab-content">
+                <!-- Carpeta Local -->
+                <!-- Copias Locales Automáticas -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_backup_auto_title">Copias Locales Automáticas
+                            </h3>
+                            <p class="card-subtitle" data-i18n="set_backup_auto_subtitle">Sincronización PC</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p style="color: var(--text-secondary); margin-bottom: 10px; font-size: 0.85rem;">
+                            <span data-i18n="set_backup_auto_help">Selecciona una carpeta para guardar copias
+                                automáticamente al cerrar la app.</span>
+                        </p>
+
+                        <div class="setting-item" style="border: none; padding: 0;">
+                            <div style="display: flex; flex-direction: column; gap: 10px; width: 100%;">
+                                <div id="auto-backup-status"
+                                    style="display: flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--status-rejected); background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                    <span
+                                        style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
+                                    <span data-i18n="set_backup_status_none">Sin configurar</span>
+                                </div>
+                                <button class="btn btn-primary" id="btn-setup-autobackup"
+                                    data-i18n="set_backup_btn_setup"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--gradient-primary); color: white; font-weight: bold; border: none;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                                        fill="none" stroke="currentColor" stroke-width="2">
+                                        <path
+                                            d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">
+                                        </path>
+                                    </svg>
+                                    Guardar Copia
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Copias de Seguridad (Importar/Exportar) -->
+                <div class="card">
+                    <div class="card-header" style="margin-bottom: var(--spacing-sm);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                            <div>
+                                <h3 class="card-title" data-i18n="set_tab_backup">Backups</h3>
+                            </div>
+                            <div title="Importar sobrescribe datos" data-i18n-title="set_backup_warn_overwrite"
+                                style="cursor:help;">⚠️</div>
+                        </div>
+                    </div>
+                    <div class="card-body" style="margin-bottom: 0;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm);">
+                            <!-- Exportar -->
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <span
+                                    style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;"
+                                    data-i18n="ges_movements">Exportar</span>
+                                <button class="btn btn-secondary btn-sm" id="btn-export-backup"
+                                    title="Formato PC Nativo" data-i18n-title="set_backup_pc_format"
+                                    style="justify-content: center; background: linear-gradient(135deg, rgba(0, 120, 215, 0.25), rgba(0, 168, 243, 0.2)); border: 1px solid rgba(0, 168, 243, 0.5); color: #00a8f3; font-weight: 600;">
+                                    <svg width="16" height="16" viewBox="0 0 88 88"
+                                        style="margin-right: 6px; vertical-align: middle;">
+                                        <path fill="#00adef"
+                                            d="M0 12.5l35.7-4.9v34.5H0zM40 6.9l47.5-6.5v43.2H40zM87.5 48.3v43.2L40 84.6V48.3zM35.7 80.9L0 76v-28h35.7z" />
+                                    </svg>
+                                    <span data-i18n="set_backup_pc_title">PC Nativo</span>
+                                </button>
+                                <button class="btn btn-primary btn-sm" id="btn-export-universal"
+                                    title="Compatible con Android (ReparApp)"
+                                    data-i18n-title="set_backup_android_compat"
+                                    style="justify-content: center; background: #28a745; border-color: #28a745;">
+                                    <span data-i18n="set_backup_android_title">ANDROID / UNIVERSAL
+                                        (Recomendado)</span>
+                                </button>
+                            </div>
+                            <!-- Importar -->
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <span
+                                    style="font-size: 0.75rem; color: var(--status-in-progress); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;"
+                                    data-i18n="ges_btn_sync_income">Importar</span>
+                                <input type="file" id="backup-input-json" accept=".json" style="display: none;">
+                                <button class="btn btn-secondary btn-sm"
+                                    onclick="document.getElementById('backup-input-json').click()" title="Importar JSON"
+                                    data-i18n-title="set_backup_import_json_title"
+                                    style="justify-content: center; background: rgba(255, 255, 255, 0.95); border: 1px solid #e5e7eb; color: #1f2937; font-weight: 700;">
+                                    <svg width="18" height="18" viewBox="0 0 24 28"
+                                        style="margin-right: 6px; vertical-align: middle;">
+                                        <!-- Document outline with folded corner -->
+                                        <path d="M2 2h14l6 6v18H2z" fill="white" stroke="#1f2937" stroke-width="1.5" />
+                                        <path d="M16 2v6h6" fill="none" stroke="#1f2937" stroke-width="1.5" />
+                                        <!-- Curly braces with colon { : } -->
+                                        <text x="5" y="18" font-family="Arial, sans-serif" font-size="9"
+                                            font-weight="bold" fill="#1f2937">{:}</text>
+                                    </svg>
+                                    <span data-i18n="set_backup_import_json">JSON</span>
+                                </button>
+                                <input type="file" id="backup-input-zip" accept=".zip" style="display: none;">
+                                <button class="btn btn-secondary btn-sm"
+                                    onclick="document.getElementById('backup-input-zip').click()" title="Importar ZIP"
+                                    data-i18n-title="set_backup_import_zip_title"
+                                    style="justify-content: center; background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(168, 85, 247, 0.2)); border: 1px solid rgba(139, 92, 246, 0.5); color: #a78bfa; font-weight: 600;">
+                                    <svg width="18" height="18" viewBox="0 0 24 24"
+                                        style="margin-right: 6px; vertical-align: middle;">
+                                        <!-- Yellow file cabinet -->
+                                        <rect x="3" y="3" width="12" height="18" rx="1" fill="#d4a017" stroke="#8b6914"
+                                            stroke-width="0.5" />
+                                        <!-- Top drawer -->
+                                        <rect x="4" y="4" width="10" height="7" fill="#f0c030" stroke="#8b6914"
+                                            stroke-width="0.5" />
+                                        <rect x="6" y="6" width="6" height="2" fill="white" rx="0.5" />
+                                        <!-- Bottom drawer -->
+                                        <rect x="4" y="12" width="10" height="7" fill="#f0c030" stroke="#8b6914"
+                                            stroke-width="0.5" />
+                                        <rect x="6" y="14" width="6" height="2" fill="white" rx="0.5" />
+                                        <!-- Grey clamp/zipper -->
+                                        <rect x="14" y="5" width="3" height="14" fill="#6b7280" />
+                                        <rect x="16" y="3" width="5" height="4" rx="1" fill="#9ca3af" />
+                                        <rect x="16" y="17" width="5" height="4" rx="1" fill="#9ca3af" />
+                                        <!-- Zipper teeth -->
+                                        <line x1="17" y1="8" x2="19" y2="8" stroke="#4b5563" stroke-width="1" />
+                                        <line x1="17" y1="10" x2="19" y2="10" stroke="#4b5563" stroke-width="1" />
+                                        <line x1="17" y1="12" x2="19" y2="12" stroke="#4b5563" stroke-width="1" />
+                                        <line x1="17" y1="14" x2="19" y2="14" stroke="#4b5563" stroke-width="1" />
+                                        <line x1="17" y1="16" x2="19" y2="16" stroke="#4b5563" stroke-width="1" />
+                                    </svg>
+                                    <span data-i18n="set_backup_import_zip">ZIP</span>
+                                </button>
+                                <input type="file" id="import-input-csv" accept=".csv" style="display: none;">
+                                <button class="btn btn-secondary btn-sm"
+                                    id="btn-trigger-import-csv"
+                                    title="Importador Universal CSV"
+                                    style="justify-content: center; background: rgba(0, 255, 204, 0.15); border: 1px solid rgba(0, 255, 204, 0.4); color: #00ffcc; font-weight: 600;">
+                                    <span>CSV (Importador Universal)</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Google Drive -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_drive_title">Google Drive</h3>
+                            <p class="card-subtitle" data-i18n="set_drive_subtitle">Copia en la nube</p>
+                        </div>
+                        <div>☁️</div>
+                    </div>
+                    <div class="card-body">
+                        <div id="cloud-sync-status"
+                            style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
+                            <span id="drive-status-text"
+                                style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
+                                data-i18n="set_drive_status_unknown">Estado
+                                Desconocido</span>
+                        </div>
+
+                        <details
+                            style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
+                            <summary
+                                style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;"
+                                data-i18n="set_drive_advanced">
+                                ⚙️ Configuración Avanzada (Opcional)</summary>
+                            <label
+                                style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google
+                                Client ID (Personalizado)</label>
+                            <input type="text" id="drive-client-id" class="form-input"
+                                placeholder="Introduce tu Client ID para activar Drive..."
+                                style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
+                                onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); window.location.reload(); })">
+                            <p style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;"
+                                data-i18n="set_drive_client_id_help">Deja
+                                vacío para usar la configuración por defecto.</p>
+                        </details>
+
+                        <button class="btn btn-warning" id="btn-drive-connect"
+                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                            onclick="window.settingsUI.handleConnectDrive()">
+                            <svg viewBox="0 0 87.3 78" width="20" height="20">
+                                <path
+                                    d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"
+                                    fill="#0066da" stroke="#1f2937" stroke-width="1.5" />
+                                <path
+                                    d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z"
+                                    fill="#00ac47" stroke="#1f2937" stroke-width="1.5" />
+                                <path
+                                    d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"
+                                    fill="#ea4335" stroke="#1f2937" stroke-width="1.5" />
+                                <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"
+                                    fill="#00832d" stroke="#1f2937" stroke-width="1.5" />
+                                <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"
+                                    fill="#2684fc" stroke="#1f2937" stroke-width="1.5" />
+                                <path
+                                    d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"
+                                    fill="#ffba00" stroke="#1f2937" stroke-width="1.5" />
+                            </svg>
+                            <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
+                        </button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <button class="btn btn-secondary" id="btn-backup-drive"
+                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
+                                onclick="window.settingsUI.handleDriveBackup()">
+                                Guardar Copia
+                            </button>
+                            <button class="btn btn-secondary" id="btn-restore-drive"
+                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
+                                onclick="window.settingsUI.handleDriveRestore()">
+                                <span data-i18n="set_drive_btn_restore">Restaurar</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Configuración de Seguimiento (Hidden) -->
+                <div class="card hidden-config">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_tracking_title">Configuración de Seguimiento
+                            </h3>
+                            <p class="card-subtitle" data-i18n="set_tracking_subtitle">Enlace público para
+                                clientes</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="set_tracking_url_label">URL de Seguimiento
+                                (Tracking)</label>
+                            <input type="url" class="form-input" id="company-tracking-url"
+                                placeholder="https://reparapp.pages.dev/tracking"
+                                data-i18n-placeholder="set_tracking_url_placeholder">
+                            <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;"
+                                data-i18n="set_tracking_url_help">
+                                Esta es la URL que se enviará a los clientes para consultar el estado.
+                                Si usas la app en local, puedes poner
+                                <code>http://localhost:3000/tracking.html</code> o dejarlo vacío para desactivar
+                                el enlace.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Supabase -->
+                <div class="card hidden-config">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_supabase_title">Supabase Cloud</h3>
+                            <p class="card-subtitle" data-i18n="set_supabase_subtitle">Sincronización Avanzada
+                            </p>
+                        </div>
+                        <div title="Sincronización multi-dispositivo en tiempo real"
+                            data-i18n-title="set_supabase_sync_title" style="cursor:help;">⚡
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="set_field_supabase_url">Supabase URL</label>
+                            <input type="text" class="form-input" id="supabase-url"
+                                placeholder="https://xyz.supabase.co">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="set_field_supabase_key">Supabase Key</label>
+                            <input type="password" class="form-input" id="supabase-key" placeholder="eyJ...">
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-primary" id="btn-save-supabase"
+                                style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                onclick="window.manualSupabaseSave()">
+                                <span data-i18n="set_supabase_btn_save">Guardar</span>
+                            </button>
+                            <button class="btn btn-secondary" id="btn-test-supabase"
+                                style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                onclick="window.manualSupabaseTest()">
+                                <span data-i18n="set_supabase_btn_test">Test</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: SEGURIDAD (Mantenimiento y PIN) -->
+            <div id="tab-security" class="settings-tab-content">
+                <!-- Mantenimiento -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_sec_maint_title">Mantenimiento</h3>
+                            <p class="card-subtitle" data-i18n="set_sec_maint_subtitle">Limpieza de datos</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;">
+                            <span data-i18n="set_sec_maint_help">Elimina clientes duplicados por Nombre o
+                                DNI.</span>
+                        </p>
+                        <button class="btn btn-secondary" id="btn-deduplicate"
+                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                            <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Gestión de Personal -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_sec_staff_title">Gestión de Personal</h3>
+                            <p class="card-subtitle" data-i18n="set_sec_staff_subtitle">Administrar accesos de
+                                Jefe
+                                y Empleados</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div
+                            style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;"
+                                    data-i18n="set_sec_staff_name">Nombre</label>
+                                <input type="text" id="staff-name" class="form-input" placeholder="Nombre">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;"
+                                    data-i18n="set_sec_staff_role">Rol</label>
+                                <select id="staff-role" class="form-input">
+                                    <option value="admin">👑 Jefe</option>
+                                    <option value="employee">🛠️ Técnico
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;"
+                                    data-i18n="set_sec_staff_pin">PIN</label>
+                                <input type="password" id="staff-pin" class="form-input" placeholder="****"
+                                    maxlength="4" style="text-align: center;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;">&nbsp;</label>
+                                <button class="btn btn-primary" id="btn-add-staff"
+                                    onclick="window.settingsUI.handleAddStaff()"
+                                    style="height: 40px; width: 100%; margin-bottom: 0; padding: 0; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; justify-content: center;">
+                                    <span data-i18n="set_sec_btn_create">CREAR</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="staff-list-container"
+                            style="margin-top: 20px; max-height: 200px; overflow-y: auto; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                            <!-- Usuarios dinámicos -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Diagnóstico de Datos -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_sec_diag_title">Diagnóstico de Datos</h3>
+                            <p class="card-subtitle" data-i18n="set_sec_diag_subtitle">Reparar vínculos rotos
+                            </p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                            data-i18n="set_sec_diag_help">
+                            Herramienta de emergencia para reconectar reparaciones y facturas que han
+                            perdido a
+                            su cliente (huérfanas).
+                        </p>
+                        <button id="btn-diagnose-data" class="btn btn-warning"
+                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                            <span style="font-size: 1.2rem;">🩺</span> <span
+                                data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Danger Zone -->
+                <div class="card"
+                    style="border: 1px solid rgba(255, 71, 87, 0.3); background: rgba(255, 71, 87, 0.05);">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" style="color: var(--status-error);" data-i18n="set_sec_danger_title">
+                                Zona
+                                de
+                                Peligro</h3>
+                            <p class="card-subtitle" data-i18n="set_sec_danger_subtitle">Acciones destructivas
+                            </p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                            data-i18n="set_sec_danger_help">
+                            Esta acción eliminará permanentemente todos los
+                            clientes, reparaciones y facturas.
+                        </p>
+                        <button class="btn btn-danger" id="btn-clear-data"
+                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
+                            onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
+                            🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Cerrar Sesión (Fallback) -->
+                <div class="card"
+                    style="margin-top: 30px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
+                    <div
+                        style="padding: var(--spacing-md); display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-md); flex-wrap: wrap;">
+                        <div>
+                            <h4 style="margin: 0; color: var(--danger); font-size: 1.1rem;"
+                                data-i18n="auth_logout_confirm_title">Cerrar Sesión</h4>
+                            <p style="margin: 5px 0 0 0; font-size: 0.85rem; color: var(--text-secondary);">Finaliza tu
+                                sesión actual y vuelve a la pantalla de acceso.</p>
+                        </div>
+                        <button class="btn btn-danger" onclick="authUI.handleLogout()" style="font-weight: 600;">
+                            <span data-i18n="nav_logout">Cerrar Sesión</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 5: AYUDA Y FAQ -->
+            <div id="tab-help" class="settings-tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_help_title">Ayuda y Guía de Uso</h3>
+                            <p class="card-subtitle" data-i18n="set_help_subtitle">Entiende cómo funciona
+                                ReparApp PRO</p>
+                        </div>
+                        <div>📖</div>
+                    </div>
+                    <div class="card-body">
+                        <div id="help-content-guide" class="help-section">
+                            <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_faq_title">Preguntas Frecuentes (FAQ)</h3>
+                            <p class="card-subtitle" data-i18n="set_faq_subtitle">Soluciones rápidas a dudas
+                                comunes</p>
+                        </div>
+                        <div>❓</div>
+                    </div>
+                    <div class="card-body">
+                        <div id="help-content-faq" class="help-section">
+                            <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...
+                            </p>
+                        </div>
+
+                        <div
+                            style="margin-top: 30px; padding-top: 20px; border-top: 1px dashed var(--border-color); text-align: center;">
+                            <p style="color: var(--text-secondary); margin-bottom: 15px;" data-i18n="set_help_contact">
+                                ¿No has encontrado la
+                                respuesta? Contacta con el desarrollador</p>
+                            <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
+                                style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
+                                📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Auth Screen Overlay -->
+    

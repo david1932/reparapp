@@ -111,8 +111,8 @@ class SettingsUI {
         const inputTax = document.getElementById('company-tax-id');
         const entitySelect = document.getElementById('company-tax-entity');
 
-        if (btnAuto) { btnAuto.classList.toggle('active', mode === 'autonomo'); btnAuto.classList.toggle('inactive', mode !== 'autonomo'); }
-        if (btnSoc) { btnSoc.classList.toggle('active', mode === 'sociedad'); btnSoc.classList.toggle('inactive', mode !== 'sociedad'); }
+        if (btnAuto) { btnAuto.classList.remove('active'); if (mode === 'autonomo') btnAuto.classList.add('active'); }
+        if (btnSoc) { btnSoc.classList.remove('active'); if (mode === 'sociedad') btnSoc.classList.add('active'); }
 
         if (mode === 'autonomo') {
             if (labelLegal) labelLegal.textContent = 'Nombre y Apellidos';
@@ -128,7 +128,7 @@ class SettingsUI {
 
         if (entitySelect) {
             entitySelect.value = mode;
-            this.handleEntityChange(mode);
+            try { this.handleEntityChange(mode); } catch(e) { console.log('entity change error:', e); }
         }
     }
 
@@ -191,6 +191,10 @@ class SettingsUI {
         document.getElementById('btn-upload-invoice-logo')?.addEventListener('click', () => document.getElementById('invoice-logo-input')?.click());
         document.getElementById('invoice-logo-input')?.addEventListener('change', (e) => this.handleLogoUpload(e, 'invoice'));
         document.getElementById('btn-delete-invoice-logo')?.addEventListener('click', () => this.deleteLogo('invoice'));
+
+        // Listeners Régimen Entidad
+        document.getElementById('btn-entity-autonomo')?.addEventListener('click', () => this.setEntityMode('autonomo'));
+        document.getElementById('btn-entity-sociedad')?.addEventListener('click', () => this.setEntityMode('sociedad'));
 
         // Listeners Backup
         document.getElementById('btn-export-backup')?.addEventListener('click', () => this.handleExportBackup());
