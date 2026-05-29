@@ -151,8 +151,12 @@ class SettingsUI {
         }
 
         // Listeners Logo
-        document.getElementById('logo-input')?.addEventListener('change', (e) => this.handleLogoUpload(e));
-        document.getElementById('btn-delete-logo')?.addEventListener('click', () => this.deleteLogo());
+        document.getElementById('btn-upload-logo')?.addEventListener('click', () => document.getElementById('logo-input')?.click());
+        document.getElementById('logo-input')?.addEventListener('change', (e) => this.handleLogoUpload(e, 'app'));
+        document.getElementById('btn-delete-logo')?.addEventListener('click', () => this.deleteLogo('app'));
+        document.getElementById('btn-upload-invoice-logo')?.addEventListener('click', () => document.getElementById('invoice-logo-input')?.click());
+        document.getElementById('invoice-logo-input')?.addEventListener('change', (e) => this.handleLogoUpload(e, 'invoice'));
+        document.getElementById('btn-delete-invoice-logo')?.addEventListener('click', () => this.deleteLogo('invoice'));
 
         // Listeners Backup
         document.getElementById('btn-export-backup')?.addEventListener('click', () => this.handleExportBackup());
@@ -301,10 +305,14 @@ class SettingsUI {
             document.getElementById('settings-pin').placeholder = '****';
         }
 
-        // Cargar Logo
+        // Cargar Logos
         const logoConfig = await db.getConfig('app_logo');
         if (logoConfig) {
-            this.showLogo(logoConfig);
+            this.showLogo(logoConfig, 'app');
+        }
+        const invoiceLogoConfig = await db.getConfig('invoice_logo');
+        if (invoiceLogoConfig) {
+            this.showLogo(invoiceLogoConfig, 'invoice');
         }
 
         // Cargar Datos Empresa
@@ -792,7 +800,11 @@ class SettingsUI {
     /**
      * Gestiona subida de logo
      */
-    handleLogoUpload(event) {
+    handleLogoUpload(event, type = 'app') {
+        const configKey = type === 'invoice' ? 'invoice_logo' : 'app_logo';
+        const previewImgId = type === 'invoice' ? 'invoice-logo-preview' : 'logo-preview';
+        const previewCtnId = type === 'invoice' ? 'invoice-logo-preview-container' : 'logo-preview-container';
+        const deleteBtnId = type === 'invoice' ? 'btn-delete-invoice-logo' : 'btn-delete-logo';
         const file = event.target.files[0];
         if (!file) return;
 
@@ -820,8 +832,8 @@ class SettingsUI {
                 }
 
                 try {
-                    await db.setConfig('app_logo', base64);
-                    this.showLogo(base64);
+                    await db.setConfig(configKey, base64);
+                    this.showLogo(base64, type);
                     app.showToast(i18n.t('set_logo_updated'), 'success');
                 } catch (error) {
                     console.error('Error saving logo:', error);
@@ -839,11 +851,14 @@ class SettingsUI {
     /**
      * Muestra el logo en la UI
      */
-    showLogo(base64) {
-        const img = document.getElementById('logo-preview');
-        const container = document.getElementById('logo-preview-container');
+    showLogo(base64, type = 'app') {
+        const imgId = type === 'invoice' ? 'invoice-logo-preview' : 'logo-preview';
+        const ctnId = type === 'invoice' ? 'invoice-logo-preview-container' : 'logo-preview-container';
+        const btnId = type === 'invoice' ? 'btn-delete-invoice-logo' : 'btn-delete-logo';
+        const img = document.getElementById(imgId);
+        const container = document.getElementById(ctnId);
         const icon = container ? container.querySelector('span') : null;
-        const removeBtn = document.getElementById('btn-delete-logo');
+        const removeBtn = document.getElementById(btnId);
 
         if (img) {
             img.src = base64;
@@ -856,18 +871,23 @@ class SettingsUI {
     /**
      * Elimina el logo
      */
-    async deleteLogo() {
+    async deleteLogo(type = 'app') {
+        const configKey = type === 'invoice' ? 'invoice_logo' : 'app_logo';
+        const imgId = type === 'invoice' ? 'invoice-logo-preview' : 'logo-preview';
+        const ctnId = type === 'invoice' ? 'invoice-logo-preview-container' : 'logo-preview-container';
+        const btnId = type === 'invoice' ? 'btn-delete-invoice-logo' : 'btn-delete-logo';
+        const inputId = type === 'invoice' ? 'invoice-logo-input' : 'logo-input';
         app.showConfirm(
             i18n.t('set_confirm_delete_logo'),
             i18n.t('set_confirm_delete_logo_msg'),
             async () => {
                 try {
-                    await db.setConfig('app_logo', null);
+                    await db.setConfig(configKey, null);
 
-                    const img = document.getElementById('logo-preview');
-                    const container = document.getElementById('logo-preview-container');
+                    const img = document.getElementById(imgId);
+                    const container = document.getElementById(ctnId);
                     const icon = container ? container.querySelector('span') : null;
-                    const removeBtn = document.getElementById('btn-delete-logo');
+                    const removeBtn = document.getElementById(btnId);
 
                     if (img) {
                         img.src = '';
@@ -876,7 +896,7 @@ class SettingsUI {
                     if (icon) icon.style.display = 'block';
                     if (removeBtn) removeBtn.style.display = 'none';
 
-                    const input = document.getElementById('logo-input');
+                    const input = document.getElementById(inputId);
                     if (input) input.value = '';
 
                     app.showToast(i18n.t('toast_deleted'), 'success');
