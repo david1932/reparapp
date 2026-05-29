@@ -1878,9 +1878,14 @@
                 }
 
                 .settings-tab-content.active {
-                    display: flex;
-                    flex-direction: column;
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
                     gap: var(--spacing-md);
+                    align-items: start;
+                }
+
+                .settings-grid-full {
+                    grid-column: 1 / -1;
                 }
 
                 @keyframes fadeIn {
@@ -1915,10 +1920,10 @@
             <div id="tab-empresa" class="settings-tab-content active">
 
                 <!-- Sección: DATOS DEL NEGOCIO -->
-                <h4 style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_company_info">Datos del Negocio</h4>
+                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_company_info">Datos del Negocio</h4>
 
                 <!-- Logo Upload -->
-                <div class="card">
+                <div class="card settings-grid-full">
                     <div class="card-header">
                         <div>
                             <h3 class="card-title" data-i18n="set_company_logo_title">Logo de Empresa</h3>
@@ -1958,7 +1963,7 @@
                 </div>
 
                 <!-- Datos Empresa -->
-                <div class="card">
+                <div class="card settings-grid-full">
                     <div class="card-header">
                         <div>
                             <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos Fiscales</h3>
@@ -2141,8 +2146,8 @@
                 </div>
 
                 <!-- Configuración de Facturación y Numeración -->
-                <h4 style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_billing_customization">Diseño de Factura</h4>
-                <div class="card">
+                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_billing_customization">Diseño de Factura</h4>
+                <div class="card settings-grid-full">
                     <div class="card-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                             <div class="form-group" style="margin-bottom: 0;">
@@ -2183,7 +2188,7 @@
             <div id="tab-sistema" class="settings-tab-content">
 
                 <!-- APARIENCIA -->
-                <h4 style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_appearance_title">Apariencia</h4>
+                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_appearance_title">Apariencia</h4>
 
                 <!-- Tema -->
                 <div class="card">
@@ -2240,8 +2245,8 @@
                 </div>
 
                 <!-- IMPRESORA -->
-                <h4 style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_printer_title">Etiqueta e Impresora</h4>
-                <div class="card">
+                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_printer_title">Etiqueta e Impresora</h4>
+                <div class="card settings-grid-full">
                     <div class="card-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
                             <div>
@@ -2292,8 +2297,8 @@
                 </div>
 
                 <!-- PLANTILLAS WHATSAPP -->
-                <h4 style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_whatsapp_templates">Plantillas WhatsApp</h4>
-                <div class="card">
+                <h4 class="settings-grid-full" style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_whatsapp_templates">Plantillas WhatsApp</h4>
+                <div class="card settings-grid-full">
                     <div class="card-header">
                         <h2 class="card-title" data-i18n="set_tpl_title">Plantillas de Mensajes (WhatsApp)</h2>
                     </div>
@@ -2373,7 +2378,7 @@
                 </div>
 
                 <!-- DATOS LEGALES -->
-                <h4 style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_legal_data">Datos Legales</h4>
+                <h4 class="settings-grid-full" style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_legal_data">Datos Legales</h4>
                 <div class="card">
                     <div class="card-body">
                         <div class="form-group">
@@ -2392,8 +2397,8 @@
                 </div>
 
                 <!-- SEGURIDAD Y STAFF -->
-                <h4 style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="admin_users_title">Seguridad y Staff</h4>
-                <div class="card">
+                <h4 class="settings-grid-full" style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="admin_users_title">Seguridad y Staff</h4>
+                <div class="card settings-grid-full">
                     <div class="card-body">
                         <div style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
                             <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
@@ -2427,7 +2432,7 @@
                 </div>
 
                 <!-- Cerrar Sesión -->
-                <div class="card" style="margin-top: 10px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
+                <div class="card settings-grid-full" style="margin-top: 10px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
                     <div style="padding: var(--spacing-md); display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-md); flex-wrap: wrap;">
                         <div>
                             <h4 style="margin: 0; color: var(--danger); font-size: 1.1rem;" data-i18n="auth_logout_confirm_title">Cerrar Sesión</h4>
@@ -2444,7 +2449,7 @@
             <div id="tab-datos" class="settings-tab-content">
                 <!-- Carpeta Local -->
                 <!-- Copias Locales Automáticas -->
-                <div class="card">
+                <div class="card settings-grid-full">
                     <div class="card-header">
                         <div>
                             <h3 class="card-title" data-i18n="set_backup_auto_title">Copias Locales Automáticas
@@ -2483,7 +2488,7 @@
                 </div>
 
                 <!-- Copias de Seguridad (Importar/Exportar) -->
-                <div class="card">
+                <div class="card settings-grid-full">
                     <div class="card-header" style="margin-bottom: var(--spacing-sm);">
                         <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
                             <div>
@@ -2722,8 +2727,8 @@
                 </div>
 
                 <!-- MANTENIMIENTO -->
-                <h4 style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_title">Mantenimiento</h4>
-                <div class="card">
+                <h4 class="settings-grid-full" style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_title">Mantenimiento</h4>
+                <div class="card settings-grid-full">
                     <div class="card-body">
                         <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;" data-i18n="settings_maintenance_desc">
                             Herramientas avanzadas para limpieza de base de datos.
@@ -2743,27 +2748,25 @@
                                 <span style="font-size: 1.2rem;">🩺</span> <span data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
                             </button>
                         </div>
-                    </div>
-                </div>
 
-                <!-- ZONA DE PELIGRO -->
-                <h4 style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
-                <div class="card" style="border: 1px solid rgba(255, 71, 87, 0.3); background: rgba(255, 71, 87, 0.05);">
-                    <div class="card-body">
-                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
-                            data-i18n="set_sec_danger_help">
-                            Esta acción eliminará permanentemente todos los clientes, reparaciones y facturas.
-                        </p>
-                        <button class="btn btn-danger" id="btn-clear-data"
-                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
-                            onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
-                            🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
-                        </button>
+                        <!-- Zona de Peligro dentro de Mantenimiento -->
+                        <div style="margin-top: 20px; padding-top: 15px; border-top: 2px solid rgba(255, 71, 87, 0.3);">
+                            <h4 style="color: var(--danger); margin: 0 0 8px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
+                            <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                                data-i18n="set_sec_danger_help">
+                                Esta acción eliminará permanentemente todos los clientes, reparaciones y facturas.
+                            </p>
+                            <button class="btn btn-danger" id="btn-clear-data"
+                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
+                                onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
+                                🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
                 <!-- AYUDA Y FAQ -->
-                <h4 style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="set_help_title">Ayuda y FAQ</h4>
+                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="set_help_title">Ayuda y FAQ</h4>
                 <div class="card">
                     <div class="card-body">
                         <div id="help-content-guide" class="help-section">
