@@ -230,6 +230,14 @@ class SettingsUI {
         const activeContent = document.getElementById(tabId);
         if (activeContent) activeContent.classList.add('active');
 
+        // 4. Reforzar márgenes para que nunca se pierdan
+        document.querySelectorAll('.settings-tab-btn').forEach(function(btn) {
+            btn.style.margin = '3px';
+        });
+        document.querySelectorAll('.nav-item').forEach(function(item) {
+            item.style.margin = '2px 4px';
+        });
+
         // PERF: Carga bajo demanda (Lazy Load)
         if (!this.loadedTabs.has(tabId)) {
             console.log(`🚀 Lazy Loading tab: ${tabId}`);
