@@ -2009,132 +2009,6 @@
                                     data-i18n-placeholder="set_field_email_placeholder" style="padding: 8px;">
                             </div>
 
-                            <!-- Sistema de Impuestos (Segmentado: España vs Internacional) -->
-                            <div
-                                style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed var(--border-color);">
-                                <h4 style="font-size: 0.9rem; margin-bottom: 15px; color: var(--accent-color);"
-                                    data-i18n="set_accounting_config_title">Sistema de impuestos</h4>
-
-                                <!-- Segmented Control Switches -->
-                                <div class="segmented-control">
-                                    <button type="button" class="segmented-option active" id="btn-mode-spain"
-                                        onclick="window.settingsUI.handleAccountingModeChange('spain')">
-                                        <span class="icon">🇪🇸</span>
-                                        <span data-i18n="set_acc_mode_spain">España</span>
-                                    </button>
-                                    <button type="button" class="segmented-option" id="btn-mode-intl"
-                                        onclick="window.settingsUI.handleAccountingModeChange('international')">
-                                        <span class="icon">🌐</span>
-                                        <span data-i18n="set_acc_mode_intl">Internacional</span>
-                                    </button>
-                                </div>
-
-                                <!-- Hidden input to store state -->
-                                <input type="hidden" id="company-accounting-mode" value="spain">
-
-                                <!-- Spain Config Block -->
-                                <div id="spain-tax-config">
-                                    <div
-                                        style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
-                                        <div class="form-group" style="margin-bottom: 0;">
-                                            <label class="form-label" style="font-size: 0.85rem;"
-                                                data-i18n="set_field_entity_type">Tipo de Entidad</label>
-                                            <select class="form-select" id="company-tax-entity" style="padding: 8px;"
-                                                onchange="window.settingsUI.handleEntityChange(this.value)">
-                                                <option value="autonomo" data-i18n="set_tax_entity_autonomo">
-                                                    Autónomo (Estimación Directa)</option>
-                                                <option value="sociedad" data-i18n="set_tax_entity_sociedad">
-                                                    Empresa (S.L.)</option>
-                                            </select>
-                                        </div>
-                                        <div class="form-group" style="margin-bottom: 0;">
-                                            <label class="form-label" style="font-size: 0.85rem;"
-                                                data-i18n="set_field_tax_iva">IVA Aplicable (%)</label>
-                                            <select id="company-tax-iva" class="form-input" style="padding: 8px;">
-                                                <option value="21" data-i18n="set_tax_iva_gen">21% (General)
-                                                </option>
-                                                <option value="10" data-i18n="set_tax_iva_red">10% (Reducido)
-                                                </option>
-                                                <option value="4" data-i18n="set_tax_iva_sup">4% (Superreducido)
-                                                </option>
-                                                <option value="0" data-i18n="set_tax_iva_exe">0% (Exento)
-                                                </option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <label class="form-label" id="label-tax-irpf" style="font-size: 0.85rem;"
-                                            data-i18n="set_field_tax_irpf">IRPF
-                                            (Retención / Pagos)</label>
-                                        <select id="company-tax-irpf" class="form-input" style="padding: 8px;">
-                                            <option value="0" data-i18n="set_tax_irpf_none">0% (Sin Retención)
-                                            </option>
-                                            <option value="15" data-i18n="set_tax_irpf_gen">15% (General
-                                                Autónomos)</option>
-                                            <option value="7" data-i18n="set_tax_irpf_new">7% (Nuevos Autónomos)
-                                            </option>
-                                            <option value="1" data-i18n="set_tax_irpf_mod">1% (Módulos)</option>
-                                            <option value="25" data-i18n="set_tax_irpf_corp">25% (Impuesto
-                                                Sociedades)</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <!-- International Config Block -->
-                                <div id="intl-tax-config"
-                                    style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                        <label class="form-label" style="font-size: 0.85rem;"
-                                            data-i18n="set_field_tax_label">Nombre del Impuesto (ej: IVA, VAT,
-                                            GST)</label>
-                                        <input type="text" class="form-input" id="intl-tax-label" placeholder="Impuesto"
-                                            style="padding: 8px;">
-                                    </div>
-                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                        <label class="form-label" style="font-size: 0.85rem;"
-                                            data-i18n="set_field_tax_rates">Tasas de Impuesto (% separadas por
-                                            comas)</label>
-                                        <input type="text" class="form-input" id="intl-tax-rates"
-                                            placeholder="21, 10, 4, 0" style="padding: 8px;">
-                                    </div>
-                                    <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                        <label class="form-label" style="font-size: 0.85rem;"
-                                            data-i18n="set_field_ret_label">Nombre de Retención (ej: IRPF,
-                                            Withholding)</label>
-                                        <input type="text" class="form-input" id="intl-ret-label"
-                                            placeholder="Retención" style="padding: 8px;">
-                                    </div>
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <label class="form-label" style="font-size: 0.85rem;"
-                                            data-i18n="set_field_ret_rates">Tasas de Retención (% separadas por
-                                            comas)</label>
-                                        <input type="text" class="form-input" id="intl-ret-rates" placeholder="15, 7, 0"
-                                            style="padding: 8px;">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group" style="margin-top: 15px; margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;"
-                                    data-i18n="set_field_currency">Moneda del Negocio</label>
-                                <select id="company-currency" class="form-select"
-                                    style="padding: 8px; font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
-                                    <option value="EUR" data-i18n="set_curr_eur">🇪🇺 Euro (€)</option>
-                                    <option value="USD" data-i18n="set_curr_usd">🇺🇸 Dólar ($)</option>
-                                    <option value="GBP" data-i18n="set_curr_gbp">🇬🇧 Libra (£)</option>
-                                    <option value="MXN" data-i18n="set_curr_mxn">🇲🇽 Peso Mexicano (MXN)</option>
-                                    <option value="BRL" data-i18n="set_curr_brl">🇧🇷 Real Brasileño (R$)</option>
-                                    <option value="CLP" data-i18n="set_curr_clp">🇨🇱 Peso Chileno (CLP)</option>
-                                    <option value="COP" data-i18n="set_curr_cop">🇨🇴 Peso Colombiano (COP)</option>
-                                    <option value="ARS" data-i18n="set_curr_ars">🇦🇷 Peso Argentino (ARS)</option>
-                                    <option value="PEN" data-i18n="set_curr_pen">🇵🇪 Sol Peruano (PEN)</option>
-                                    <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
-                                </select>
-                                <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;"
-                                    data-i18n="set_field_currency_help">Selecciona la moneda para tus precios.
-                                </p>
-                            </div>
-
                             <div style="text-align: center;">
                                 <button type="submit" class="btn btn-primary btn-sm" id="btn-save-company"
                                     style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
@@ -2142,6 +2016,169 @@
                                     Datos</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+
+                <!-- GESTIÓN DE EMPRESA -->
+                <h4 class="settings-grid-full" style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_branch_mgmt_title">Gestión de Empresa</h4>
+                <div class="card settings-grid-full">
+                    <div class="card-body">
+                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_branch_mgmt_desc">Administra sucursales y roles de acceso</p>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <button class="btn btn-secondary" id="btn-manage-sucursales"
+                                style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
+                                onclick="if(window.sucursalesUI) window.sucursalesUI.renderSucursalesList()">
+                                🏪 <span data-i18n="settings_branch_mgmt_btn">Sucursales</span>
+                            </button>
+                            <button class="btn btn-secondary" id="btn-manage-roles"
+                                style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
+                                onclick="document.querySelector('.settings-tab-btn[data-tab=tab-sistema]').click()">
+                                👥 <span data-i18n="admin_users_title">Roles (Staff)</span>
+                            </button>
+                        </div>
+                        <div id="sucursales-list" style="margin-top: 12px;"></div>
+                    </div>
+                </div>
+
+                <!-- CONFIGURACIÓN FISCAL -->
+                <h4 class="settings-grid-full" style="color: var(--accent-color); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_fiscal_config">Configuración Fiscal</h4>
+                <div class="card settings-grid-full">
+                    <div class="card-body">
+                        <!-- Sistema de Impuestos -->
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_accounting_config_title">Sistema de impuestos</label>
+                            <div class="segmented-control">
+                                <button type="button" class="segmented-option active" id="btn-mode-spain"
+                                    onclick="window.settingsUI.handleAccountingModeChange('spain')">
+                                    <span class="icon">🇪🇸</span>
+                                    <span data-i18n="set_acc_mode_spain">España</span>
+                                </button>
+                                <button type="button" class="segmented-option" id="btn-mode-intl"
+                                    onclick="window.settingsUI.handleAccountingModeChange('international')">
+                                    <span class="icon">🌐</span>
+                                    <span data-i18n="set_acc_mode_intl">Internacional</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <input type="hidden" id="company-accounting-mode" value="spain">
+
+                        <!-- Spain Config Block -->
+                        <div id="spain-tax-config">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_entity_type">Tipo de Entidad</label>
+                                    <select class="form-select" id="company-tax-entity" style="padding: 8px;"
+                                        onchange="window.settingsUI.handleEntityChange(this.value)">
+                                        <option value="autonomo" data-i18n="set_tax_entity_autonomo">Autónomo (Estimación Directa)</option>
+                                        <option value="sociedad" data-i18n="set_tax_entity_sociedad">Empresa (S.L.)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_iva">IVA Aplicable (%)</label>
+                                    <select id="company-tax-iva" class="form-input" style="padding: 8px;">
+                                        <option value="21" data-i18n="set_tax_iva_gen">21% (General)</option>
+                                        <option value="10" data-i18n="set_tax_iva_red">10% (Reducido)</option>
+                                        <option value="4" data-i18n="set_tax_iva_sup">4% (Superreducido)</option>
+                                        <option value="0" data-i18n="set_tax_iva_exe">0% (Exento)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" id="label-tax-irpf" style="font-size: 0.85rem;" data-i18n="set_field_tax_irpf">IRPF (Retención / Pagos)</label>
+                                <select id="company-tax-irpf" class="form-input" style="padding: 8px;">
+                                    <option value="0" data-i18n="set_tax_irpf_none">0% (Sin Retención)</option>
+                                    <option value="15" data-i18n="set_tax_irpf_gen">15% (General Autónomos)</option>
+                                    <option value="7" data-i18n="set_tax_irpf_new">7% (Nuevos Autónomos)</option>
+                                    <option value="1" data-i18n="set_tax_irpf_mod">1% (Módulos)</option>
+                                    <option value="25" data-i18n="set_tax_irpf_corp">25% (Impuesto Sociedades)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- International Config Block -->
+                        <div id="intl-tax-config" style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); margin-top: 10px;">
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_label">Nombre del Impuesto (ej: IVA, VAT, GST)</label>
+                                <input type="text" class="form-input" id="intl-tax-label" placeholder="Impuesto" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_rates">Tasas de Impuesto (% separadas por comas)</label>
+                                <input type="text" class="form-input" id="intl-tax-rates" placeholder="21, 10, 4, 0" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_label">Nombre de Retención (ej: IRPF, Withholding)</label>
+                                <input type="text" class="form-input" id="intl-ret-label" placeholder="Retención" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_rates">Tasas de Retención (% separadas por comas)</label>
+                                <input type="text" class="form-input" id="intl-ret-rates" placeholder="15, 7, 0" style="padding: 8px;">
+                            </div>
+                        </div>
+
+                        <!-- Moneda -->
+                        <div class="form-group" style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color); margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_currency">Moneda del Negocio</label>
+                            <select id="company-currency" class="form-select" style="padding: 8px; font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
+                                <option value="EUR" data-i18n="set_curr_eur">🇪🇺 Euro (€)</option>
+                                <option value="USD" data-i18n="set_curr_usd">🇺🇸 Dólar ($)</option>
+                                <option value="GBP" data-i18n="set_curr_gbp">🇬🇧 Libra (£)</option>
+                                <option value="MXN" data-i18n="set_curr_mxn">🇲🇽 Peso Mexicano (MXN)</option>
+                                <option value="BRL" data-i18n="set_curr_brl">🇧🇷 Real Brasileño (R$)</option>
+                                <option value="CLP" data-i18n="set_curr_clp">🇨🇱 Peso Chileno (CLP)</option>
+                                <option value="COP" data-i18n="set_curr_cop">🇨🇴 Peso Colombiano (COP)</option>
+                                <option value="ARS" data-i18n="set_curr_ars">🇦🇷 Peso Argentino (ARS)</option>
+                                <option value="PEN" data-i18n="set_curr_pen">🇵🇪 Sol Peruano (PEN)</option>
+                                <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LICENCIA -->
+                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_license_title">Licencia</h4>
+                <div class="card settings-grid-full" id="license-info-card">
+                    <div class="card-body">
+                        <div id="lic-status-line" style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                            <span id="lic-status-icon" style="font-size: 1.5rem;">🔒</span>
+                            <span id="lic-status-text" style="font-weight: 600; color: var(--text-secondary);">Cargando estado de licencia...</span>
+                        </div>
+                        <div id="lic-details" style="display: none; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
+                            <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem;"></code></div>
+                            <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem;"></code></div>
+                            <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry"></span></div>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="btn btn-primary btn-sm" id="btn-verify-license"
+                                onclick="if(window.licenseManager) window.licenseManager.checkLicense().then(() => window.refreshLicenseCard())">
+                                <span data-i18n="settings_license_verify">Verificar</span>
+                            </button>
+                            <button class="btn btn-secondary btn-sm" id="btn-activate-license"
+                                onclick="document.getElementById('license-overlay').style.display = 'flex'">
+                                <span data-i18n="settings_license_activate">Activar</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AYUDA Y SOPORTE -->
+                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="help_support_title">Ayuda y Soporte</h4>
+                <div class="card settings-grid-full">
+                    <div class="card-body">
+                        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px;">
+                            <a href="#" class="btn btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;"
+                                onclick="document.querySelector('.settings-tab-btn[data-tab=tab-datos]').click(); return false;">
+                                📖 <span data-i18n="user_manual_button">Manual de Usuario</span>
+                            </a>
+                            <a href="mailto:soporte@reparapp.com" class="btn btn-secondary"
+                                style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
+                                ✉️ <span>Email</span>
+                            </a>
+                            <a href="https://wa.me/34747488897" target="_blank" class="btn btn-secondary"
+                                style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; background: rgba(37, 211, 102, 0.2); border-color: rgba(37, 211, 102, 0.4); color: #25d366;">
+                                💬 <span>WhatsApp</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
 
@@ -4363,6 +4400,39 @@
 .nav-item.active { border-left-color: var(--theme-border) !important; }
 .settings-tabs { gap: 12px !important; }
 </style>
+<script>
+window.refreshLicenseCard = async function() {
+    try {
+        const hwid = window.licenseManager?.fingerprint || (await window.api?.license?.getHwid()) || '---';
+        const licensed = window.licenseManager?.isLicensed || false;
+        const key = localStorage.getItem('lic_key') || '';
+        const expiry = localStorage.getItem('lic_expiry') || '';
+        const elIcon = document.getElementById('lic-status-icon');
+        const elText = document.getElementById('lic-status-text');
+        const elDetails = document.getElementById('lic-details');
+        const elHwid = document.getElementById('lic-hwid');
+        const elKey  = document.getElementById('lic-key-display');
+        const elExpiry = document.getElementById('lic-expiry');
+        const elExpiryLine = document.getElementById('lic-expiry-line');
+
+        if (licensed) {
+            if (elIcon) elIcon.textContent = '✅';
+            if (elText) { elText.textContent = 'Sistema Activado'; elText.style.color = 'var(--status-completed)'; }
+            if (elDetails) elDetails.style.display = 'block';
+            if (elHwid) elHwid.textContent = hwid;
+            if (elKey) elKey.textContent = key || '---';
+            if (expiry && elExpiry) { elExpiry.textContent = new Date(expiry).toLocaleDateString(); elExpiryLine.style.display = 'block'; }
+        } else {
+            if (elIcon) elIcon.textContent = '🔒';
+            if (elText) { elText.textContent = 'Sistema No Activado'; elText.style.color = 'var(--status-error)'; }
+            if (elDetails) elDetails.style.display = 'block';
+            if (elHwid) elHwid.textContent = hwid;
+            if (elKey) elKey.textContent = '---';
+        }
+    } catch(e) { console.log('License card refresh:', e); }
+};
+setTimeout(() => window.refreshLicenseCard?.(), 2000);
+</script>
 </body>
 
 </html>
