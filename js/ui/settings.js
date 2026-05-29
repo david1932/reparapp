@@ -72,6 +72,18 @@ class SettingsUI {
             await db.saveConfig('app_currency', currency);
             window.app_currency = currency;
 
+            // Save Billing / Numbering Config
+            const invoiceDigits = document.getElementById('company-invoice-digits')?.value || '4';
+            const numberingModel = document.getElementById('company-numbering-model')?.value || 'prefix-num';
+            const invoicePrefix = document.getElementById('company-invoice-prefix')?.value || '';
+            const ticketPrefix = document.getElementById('company-ticket-prefix')?.value || '';
+            const budgetPrefix = document.getElementById('company-budget-prefix')?.value || '';
+            await db.saveConfig('invoice_digits', invoiceDigits);
+            await db.saveConfig('numbering_model', numberingModel);
+            await db.saveConfig('invoice_prefix', invoicePrefix);
+            await db.saveConfig('ticket_prefix', ticketPrefix);
+            await db.saveConfig('budget_prefix', budgetPrefix);
+
             app.showToast(i18n.t('toast_saved'), 'success');
 
             // Refresh UIs that use currency
@@ -209,8 +221,23 @@ class SettingsUI {
         // Listener Diagnóstico (Emergency)
         document.getElementById('btn-diagnose-data')?.addEventListener('click', () => this.handleDiagnoseData());
 
+        // Listeners Datos Legales
+        document.getElementById('btn-save-legal')?.addEventListener('click', () => this.saveLegalData());
+        document.getElementById('btn-reset-legal')?.addEventListener('click', () => this.resetLegalData());
+
         // Listeners Import/Export (btn-export-backup and backup-input-json already registered above)
         document.getElementById('btn-export-universal')?.addEventListener('click', () => this.handleExportUniversal());
+
+        // Delegación de clicks en pestañas de settings
+        const tabsBar = document.getElementById('settings-tabs-bar');
+        if (tabsBar) {
+            tabsBar.addEventListener('click', (e) => {
+                const btn = e.target.closest('.settings-tab-btn');
+                if (!btn) return;
+                const tabId = btn.dataset.tab;
+                if (tabId) this.switchTab(tabId);
+            });
+        }
     }
 
     /**
@@ -220,7 +247,10 @@ class SettingsUI {
     switchTab(tabId) {
         // 1. Quitar 'active' de todos los botones y contenidos
         document.querySelectorAll('.settings-tab-btn').forEach(btn => btn.classList.remove('active'));
-        document.querySelectorAll('.settings-tab-content').forEach(content => content.classList.remove('active'));
+        document.querySelectorAll('.settings-tab-content').forEach(content => {
+            content.classList.remove('active');
+            content.style.display = ''; // Limpiar residuos de onclick inline antiguos
+        });
 
         // 2. Activar el botón clickado
         const activeBtn = document.querySelector(`.settings-tab-btn[data-tab="${tabId}"]`);
@@ -230,19 +260,31 @@ class SettingsUI {
         const activeContent = document.getElementById(tabId);
         if (activeContent) activeContent.classList.add('active');
 
+        // 4. Preservar márgenes y bordes en todas las pestañas
+        requestAnimationFrame(() => {
+            document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+                btn.style.setProperty('margin', '6px', 'important');
+                btn.style.setProperty('border', '3px solid transparent', 'important');
+            });
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.style.setProperty('margin', '4px 6px', 'important');
+                item.style.setProperty('border', '2px solid transparent', 'important');
+            });
+        });
+
         // PERF: Carga bajo demanda (Lazy Load)
         if (!this.loadedTabs.has(tabId)) {
             console.log(`🚀 Lazy Loading tab: ${tabId}`);
-            if (tabId === 'tab-security') {
+            if (tabId === 'tab-sistema') {
                 this.renderStaffList();
             }
-            if (tabId === 'tab-help') {
+            if (tabId === 'tab-datos') {
                 if (window.helpUI) window.helpUI.init();
             }
             this.loadedTabs.add(tabId);
         } else {
             // Refresh fast but avoid full re-init if possible
-            if (tabId === 'tab-security') this.renderStaffList(); // Security always refresh for PIN safety
+            if (tabId === 'tab-sistema') this.renderStaffList(); // Security always refresh for PIN safety
         }
     }
 
@@ -401,6 +443,26 @@ class SettingsUI {
         const googleId = await db.getConfig('google_client_id');
         const elGoogleId = document.getElementById('drive-client-id');
         if (elGoogleId) elGoogleId.value = googleId || '';
+
+        // Cargar Datos Legales
+        const gdprText = await db.getConfig('legal_gdpr_text');
+        const warrantyText = await db.getConfig('legal_warranty_text');
+        const elGdpr = document.getElementById('legal-gdpr-text');
+        const elWarranty = document.getElementById('legal-warranty-text');
+        if (elGdpr) elGdpr.value = gdprText || '';
+        if (elWarranty) elWarranty.value = warrantyText || '';
+
+        // Cargar Config Numeración
+        const invoiceDigits = await db.getConfig('invoice_digits') || '4';
+        const numberingModel = await db.getConfig('numbering_model') || 'prefix-num';
+        const invoicePrefix = await db.getConfig('invoice_prefix') || '';
+        const ticketPrefix = await db.getConfig('ticket_prefix') || '';
+        const budgetPrefix = await db.getConfig('budget_prefix') || '';
+        if (document.getElementById('company-invoice-digits')) document.getElementById('company-invoice-digits').value = invoiceDigits;
+        if (document.getElementById('company-numbering-model')) document.getElementById('company-numbering-model').value = numberingModel;
+        if (document.getElementById('company-invoice-prefix')) document.getElementById('company-invoice-prefix').value = invoicePrefix;
+        if (document.getElementById('company-ticket-prefix')) document.getElementById('company-ticket-prefix').value = ticketPrefix;
+        if (document.getElementById('company-budget-prefix')) document.getElementById('company-budget-prefix').value = budgetPrefix;
     }
 
 
@@ -2568,6 +2630,33 @@ class SettingsUI {
                 }
             }
         );
+    }
+
+    async saveLegalData() {
+        try {
+            const gdpr = document.getElementById('legal-gdpr-text')?.value || '';
+            const warranty = document.getElementById('legal-warranty-text')?.value || '';
+            await db.setConfig('legal_gdpr_text', gdpr);
+            await db.setConfig('legal_warranty_text', warranty);
+            app.showToast('Datos legales guardados', 'success');
+        } catch (e) {
+            console.error('Error saving legal data:', e);
+            app.showToast('Error al guardar', 'error');
+        }
+    }
+
+    async resetLegalData() {
+        const defaultGdpr = 'De conformidad con lo dispuesto en el Reglamento General de Protección de Datos (RGPD), le informamos que sus datos personales serán tratados con la finalidad de gestionar la reparación de su dispositivo. Puede ejercer sus derechos de acceso, rectificación y supresión en nuestra tienda.';
+        const defaultWarranty = 'Este dispositivo tiene una garantía de 3 meses por defectos de fabricación en los repuestos sustituidos. La garantía no cubre daños por mal uso, golpes, líquidos o manipulación por terceros.';
+        try {
+            document.getElementById('legal-gdpr-text').value = defaultGdpr;
+            document.getElementById('legal-warranty-text').value = defaultWarranty;
+            await db.setConfig('legal_gdpr_text', defaultGdpr);
+            await db.setConfig('legal_warranty_text', defaultWarranty);
+            app.showToast('Valores restaurados', 'success');
+        } catch (e) {
+            console.error('Error resetting legal data:', e);
+        }
     }
 }
 

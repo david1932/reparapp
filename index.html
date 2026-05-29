@@ -1825,7 +1825,7 @@
                 /* Estilos Pestañas Pro */
                 .settings-tabs {
                     display: flex;
-                    gap: 10px !important;
+                    gap: 12px !important;
                     margin-bottom: var(--spacing-md);
                     background: var(--bg-secondary);
                     padding: 6px !important;
@@ -1897,26 +1897,15 @@
             </style>
 
             <!-- Menú de Pestañas -->
-            <div class="settings-tabs">
-                <button class="settings-tab-btn active" data-tab="tab-empresa"
-                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-empresa'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
+            <div class="settings-tabs" id="settings-tabs-bar">
+                <button class="settings-tab-btn active" data-tab="tab-empresa">
                     🏢 <span data-i18n="set_tab_company">Empresa</span>
                 </button>
-                <button class="settings-tab-btn" data-tab="tab-plantillas"
-                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-plantillas'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
-                    💬 <span data-i18n="set_tab_templates">Plantillas WhatsApp</span>
+                <button class="settings-tab-btn" data-tab="tab-sistema">
+                    ⚙️ <span data-i18n="set_tab_system">Sistema</span>
                 </button>
-                <button class="settings-tab-btn" data-tab="tab-security"
-                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-security'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
-                    🛡️ <span data-i18n="set_tab_security">Seguridad y Staff</span>
-                </button>
-                <button class="settings-tab-btn" data-tab="tab-backup"
-                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-backup'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
-                    💾 <span data-i18n="set_tab_backup">Copias de Seguridad</span>
-                </button>
-                <button class="settings-tab-btn" data-tab="tab-help"
-                    onclick="var ids=['tab-empresa','tab-plantillas','tab-security','tab-backup','tab-help'];for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)el.style.display=ids[i]==='tab-help'?'block':'none'};var b=document.querySelectorAll('.settings-tab-btn');for(var i=0;i<b.length;i++)b[i].classList.remove('active');this.classList.add('active')">
-                    📖 <span data-i18n="set_tab_help">Ayuda y FAQ</span>
+                <button class="settings-tab-btn" data-tab="tab-datos">
+                    💾 <span data-i18n="set_tab_data">Datos</span>
                 </button>
             </div>
 
@@ -1924,59 +1913,9 @@
 
             <!-- TAB 1: EMPRESA -->
             <div id="tab-empresa" class="settings-tab-content active">
-                <!-- Tema -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_theme_title">Tema Visual</h3>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="segmented-control">
-                            <button type="button" class="segmented-option active" id="btn-theme-dark"
-                                onclick="app.setTheme('dark')">
-                                <span class="icon">🌙</span>
-                                <span data-i18n="set_theme_dark">Oscuro</span>
-                            </button>
-                            <button type="button" class="segmented-option" id="btn-theme-light"
-                                onclick="app.setTheme('light')">
-                                <span class="icon">☀️</span>
-                                <span data-i18n="set_theme_light">Claro</span>
-                            </button>
-                        </div>
-                        <div class="form-group" style="margin-top: 12px;">
-                            <label class="form-label" style="font-size: 0.85rem;">Color de Acento</label>
-                            <select id="theme-color-select" class="form-select" style="padding: 8px;" onchange="app.setAccentColor(this.value)">
-                                <option value="#00A8FF">🔵 Azul Eléctrico</option>
-                                <option value="#00FFC6">🟢 Verde Neón</option>
-                                <option value="#9B4DFF">🟣 Púrpura</option>
-                                <option value="#FF6B35">🟠 Naranja</option>
-                                <option value="#FFD700">🟡 Dorado</option>
-                                <option value="#FF4757">🔴 Rojo</option>
-                                <option value="#FFFFFF">⚪ Blanco</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- Idioma -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="settings_language">Idioma de la aplicación</h3>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
-                            style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
-                            <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
-                            <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
-                            <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
-                            <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
-                            <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
-                        </select>
-                    </div>
-                </div>
+                <!-- Sección: DATOS DEL NEGOCIO -->
+                <h4 style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_company_info">Datos del Negocio</h4>
 
                 <!-- Logo Upload -->
                 <div class="card">
@@ -2191,74 +2130,6 @@
                                 </p>
                             </div>
 
-                            <!-- Cash Drawer Settings -->
-                            <div class="form-group"
-                                style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color); margin-bottom: 20px;">
-                                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 0.5rem;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
-                                        fill="none" stroke="currentColor" stroke-width="2">
-                                        <path
-                                            d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2">
-                                        </path>
-                                        <rect x="6" y="14" width="12" height="8"></rect>
-                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                                    </svg>
-                                    <h4 style="margin: 0; font-size: 1rem; color: var(--electric-cyan);"
-                                        data-i18n="set_printer_title">Impresora TPV y</h4>
-                                </div>
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
-                                    <div>
-                                        <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Tipo de Conexión</label>
-                                        <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
-                                            <option value="system">Predeterminado Sistema (OS)</option>
-                                            <option value="wifi">Red / WiFi (TCP/IP)</option>
-                                            <option value="bluetooth">Bluetooth (Puerto COM)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label for="pos-printer-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Formato de Impresora</label>
-                                        <select id="pos-printer-type" class="form-select" style="padding: 8px; width: 100%;">
-                                            <option value="58mm">Térmica 58mm (Recibo)</option>
-                                            <option value="80mm">Térmica 80mm (Recibo grande)</option>
-                                            <option value="57mm">Mini (57mm)</option>
-                                            <option value="label">Etiquetas (Label)</option>
-                                            <option value="a4">Estándar (A4)</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <!-- Dynamic Connection Fields -->
-                                <div id="printer-field-system" class="printer-conn-field">
-                                    <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
-                                    <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
-                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
-                                </div>
-
-                                <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
-                                    <div>
-                                        <label for="pos-printer-ip" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Dirección IP de Impresora</label>
-                                        <input type="text" id="pos-printer-ip" class="form-input" placeholder="Ej: 192.168.1.100" style="padding: 8px; width: 100%;">
-                                    </div>
-                                    <div>
-                                        <label for="pos-printer-port" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto</label>
-                                        <input type="number" id="pos-printer-port" class="form-input" placeholder="9100" value="9100" style="padding: 8px; width: 100%;">
-                                    </div>
-                                </div>
-
-                                <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
-                                    <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
-                                    <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
-                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
-                                </div>
-
-                                <!-- Label Printer Config -->
-                                <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
-                                    <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>
-                                    <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
-                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
-                                </div>
-                            </div>
-
                             <div style="text-align: center;">
                                 <button type="submit" class="btn btn-primary btn-sm" id="btn-save-company"
                                     style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
@@ -2269,12 +2140,159 @@
                     </div>
                 </div>
 
+                <!-- Configuración de Facturación y Numeración -->
+                <h4 style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_billing_customization">Diseño de Factura</h4>
+                <div class="card">
+                    <div class="card-body">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_numbering_label">Numeración</label>
+                                <input type="number" id="company-invoice-digits" class="form-input" placeholder="4" value="4" min="2" max="8" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_model_label">Modelo</label>
+                                <select id="company-numbering-model" class="form-select" style="padding: 8px;">
+                                    <option value="prefix-num">Prefijo-Num</option>
+                                    <option value="prefix-year-num">Prefijo-Año-Num</option>
+                                    <option value="prefix-year-month-num">Prefijo-Año-Mes-Num</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_prefix_label">Prefijo Fact.</label>
+                                <input type="text" id="company-invoice-prefix" class="form-input" placeholder="F-" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="ticket_prefix_label">Prefijo Tick.</label>
+                                <input type="text" id="company-ticket-prefix" class="form-input" placeholder="T-" style="padding: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="budget_prefix_label">Prefijo Presup.</label>
+                                <input type="text" id="company-budget-prefix" class="form-input" placeholder="P-" style="padding: 8px;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Configuración de Seguimiento (Tracking URL) -->
 
             </div>
 
-            <!-- TAB 2: PLANTILLAS (NUEVO) -->
-            <div id="tab-plantillas" class="settings-tab-content">
+            <!-- TAB 2: SISTEMA -->
+            <div id="tab-sistema" class="settings-tab-content">
+
+                <!-- APARIENCIA -->
+                <h4 style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_appearance_title">Apariencia</h4>
+
+                <!-- Tema -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="set_theme_title">Tema Visual</h3>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="segmented-control">
+                            <button type="button" class="segmented-option active" id="btn-theme-dark"
+                                onclick="app.setTheme('dark')">
+                                <span class="icon">🌙</span>
+                                <span data-i18n="set_theme_dark">Oscuro</span>
+                            </button>
+                            <button type="button" class="segmented-option" id="btn-theme-light"
+                                onclick="app.setTheme('light')">
+                                <span class="icon">☀️</span>
+                                <span data-i18n="set_theme_light">Claro</span>
+                            </button>
+                        </div>
+                        <div class="form-group" style="margin-top: 12px;">
+                            <label class="form-label" style="font-size: 0.85rem;">Color de Acento</label>
+                            <select id="theme-color-select" class="form-select" style="padding: 8px;" onchange="app.setAccentColor(this.value)">
+                                <option value="#00A8FF">🔵 Azul Eléctrico</option>
+                                <option value="#00FFC6">🟢 Verde Neón</option>
+                                <option value="#9B4DFF">🟣 Púrpura</option>
+                                <option value="#FF6B35">🟠 Naranja</option>
+                                <option value="#FFD700">🟡 Dorado</option>
+                                <option value="#FF4757">🔴 Rojo</option>
+                                <option value="#FFFFFF">⚪ Blanco</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Idioma -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title" data-i18n="settings_language">Idioma de la aplicación</h3>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
+                            style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
+                            <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
+                            <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
+                            <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
+                            <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
+                            <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- IMPRESORA -->
+                <h4 style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_printer_title">Etiqueta e Impresora</h4>
+                <div class="card">
+                    <div class="card-body">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
+                            <div>
+                                <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_conn_label">Tipo de Conexión</label>
+                                <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
+                                    <option value="system">Predeterminado Sistema (OS)</option>
+                                    <option value="wifi">Red / WiFi (TCP/IP)</option>
+                                    <option value="bluetooth">Bluetooth (Puerto COM)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="pos-printer-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="paper_size_label">Tamaño de Papel</label>
+                                <select id="pos-printer-type" class="form-select" style="padding: 8px; width: 100%;">
+                                    <option value="58mm">Térmica 58mm (Recibo)</option>
+                                    <option value="80mm">Térmica 80mm (Recibo grande)</option>
+                                    <option value="57mm">Mini (57mm)</option>
+                                    <option value="label">Etiquetas (Label)</option>
+                                    <option value="a4">Estándar (A4)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="printer-field-system" class="printer-conn-field">
+                            <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
+                            <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
+                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
+                        </div>
+                        <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
+                            <div>
+                                <label for="pos-printer-ip" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_ip">Dirección IP de Impresora</label>
+                                <input type="text" id="pos-printer-ip" class="form-input" placeholder="Ej: 192.168.1.100" style="padding: 8px; width: 100%;">
+                            </div>
+                            <div>
+                                <label for="pos-printer-port" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_port">Puerto</label>
+                                <input type="number" id="pos-printer-port" class="form-input" placeholder="9100" value="9100" style="padding: 8px; width: 100%;">
+                            </div>
+                        </div>
+                        <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
+                            <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
+                            <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
+                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
+                        </div>
+                        <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
+                            <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>
+                            <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
+                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PLANTILLAS WHATSAPP -->
+                <h4 style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_whatsapp_templates">Plantillas WhatsApp</h4>
                 <div class="card">
                     <div class="card-header">
                         <h2 class="card-title" data-i18n="set_tpl_title">Plantillas de Mensajes (WhatsApp)</h2>
@@ -2353,10 +2371,77 @@
                         </form>
                     </div>
                 </div>
+
+                <!-- DATOS LEGALES -->
+                <h4 style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_legal_data">Datos Legales</h4>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_legal_gdpr_label">Texto RGPD / Protección de Datos</label>
+                            <textarea id="legal-gdpr-text" class="form-input" rows="4" style="font-size:0.85rem;" placeholder="De conformidad con el Reglamento General de Protección de Datos..."></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_legal_warranty_label">Texto de Garantía</label>
+                            <textarea id="legal-warranty-text" class="form-input" rows="4" style="font-size:0.85rem;" placeholder="Este dispositivo tiene una garantía de 3 meses..."></textarea>
+                        </div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px;">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-legal" data-i18n="btn_reset">Restaurar</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="btn-save-legal" data-i18n="set_btn_save">Guardar</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEGURIDAD Y STAFF -->
+                <h4 style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="admin_users_title">Seguridad y Staff</h4>
+                <div class="card">
+                    <div class="card-body">
+                        <div style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_name">Nombre</label>
+                                <input type="text" id="staff-name" class="form-input" placeholder="Nombre">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_role">Rol</label>
+                                <select id="staff-role" class="form-input">
+                                    <option value="admin">👑 Jefe</option>
+                                    <option value="employee">🛠️ Técnico</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_pin">PIN</label>
+                                <input type="password" id="staff-pin" class="form-input" placeholder="****" maxlength="4" style="text-align: center;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                                <label class="form-label" style="font-size: 0.75rem;">&nbsp;</label>
+                                <button class="btn btn-primary" id="btn-add-staff"
+                                    onclick="window.settingsUI.handleAddStaff()"
+                                    style="height: 40px; width: 100%; margin-bottom: 0; padding: 0; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; justify-content: center;">
+                                    <span data-i18n="set_sec_btn_create">CREAR</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="staff-list-container"
+                            style="margin-top: 20px; max-height: 200px; overflow-y: auto; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cerrar Sesión -->
+                <div class="card" style="margin-top: 10px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
+                    <div style="padding: var(--spacing-md); display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-md); flex-wrap: wrap;">
+                        <div>
+                            <h4 style="margin: 0; color: var(--danger); font-size: 1.1rem;" data-i18n="auth_logout_confirm_title">Cerrar Sesión</h4>
+                            <p style="margin: 5px 0 0 0; font-size: 0.85rem; color: var(--text-secondary);">Finaliza tu sesión actual y vuelve a la pantalla de acceso.</p>
+                        </div>
+                        <button class="btn btn-danger" onclick="authUI.handleLogout()" style="font-weight: 600;">
+                            <span data-i18n="nav_logout">Cerrar Sesión</span>
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            <!-- TAB 2: SINCRONIZACIÓN -->
-            <div id="tab-backup" class="settings-tab-content">
+            <!-- TAB 3: DATOS -->
+            <div id="tab-datos" class="settings-tab-content">
                 <!-- Carpeta Local -->
                 <!-- Copias Locales Automáticas -->
                 <div class="card">
@@ -2635,122 +2720,39 @@
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- TAB 4: SEGURIDAD (Mantenimiento y PIN) -->
-            <div id="tab-security" class="settings-tab-content">
-                <!-- Mantenimiento -->
+                <!-- MANTENIMIENTO -->
+                <h4 style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_title">Mantenimiento</h4>
                 <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_sec_maint_title">Mantenimiento</h3>
-                            <p class="card-subtitle" data-i18n="set_sec_maint_subtitle">Limpieza de datos</p>
-                        </div>
-                    </div>
                     <div class="card-body">
-                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;">
-                            <span data-i18n="set_sec_maint_help">Elimina clientes duplicados por Nombre o
-                                DNI.</span>
+                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;" data-i18n="settings_maintenance_desc">
+                            Herramientas avanzadas para limpieza de base de datos.
                         </p>
                         <button class="btn btn-secondary" id="btn-deduplicate"
                             style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
                             <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
                         </button>
-                    </div>
-                </div>
 
-                <!-- Gestión de Personal -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_sec_staff_title">Gestión de Personal</h3>
-                            <p class="card-subtitle" data-i18n="set_sec_staff_subtitle">Administrar accesos de
-                                Jefe
-                                y Empleados</p>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div
-                            style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;"
-                                    data-i18n="set_sec_staff_name">Nombre</label>
-                                <input type="text" id="staff-name" class="form-input" placeholder="Nombre">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;"
-                                    data-i18n="set_sec_staff_role">Rol</label>
-                                <select id="staff-role" class="form-input">
-                                    <option value="admin">👑 Jefe</option>
-                                    <option value="employee">🛠️ Técnico
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;"
-                                    data-i18n="set_sec_staff_pin">PIN</label>
-                                <input type="password" id="staff-pin" class="form-input" placeholder="****"
-                                    maxlength="4" style="text-align: center;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;">&nbsp;</label>
-                                <button class="btn btn-primary" id="btn-add-staff"
-                                    onclick="window.settingsUI.handleAddStaff()"
-                                    style="height: 40px; width: 100%; margin-bottom: 0; padding: 0; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; justify-content: center;">
-                                    <span data-i18n="set_sec_btn_create">CREAR</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div id="staff-list-container"
-                            style="margin-top: 20px; max-height: 200px; overflow-y: auto; border-top: 1px solid var(--border-color); padding-top: 15px;">
-                            <!-- Usuarios dinámicos -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Diagnóstico de Datos -->
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_sec_diag_title">Diagnóstico de Datos</h3>
-                            <p class="card-subtitle" data-i18n="set_sec_diag_subtitle">Reparar vínculos rotos
+                        <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
+                            <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                                data-i18n="set_sec_diag_help">
+                                Herramienta de emergencia para reconectar reparaciones y facturas huérfanas.
                             </p>
+                            <button id="btn-diagnose-data" class="btn btn-warning"
+                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.2rem;">🩺</span> <span data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
+                            </button>
                         </div>
-                    </div>
-                    <div class="card-body">
-                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
-                            data-i18n="set_sec_diag_help">
-                            Herramienta de emergencia para reconectar reparaciones y facturas que han
-                            perdido a
-                            su cliente (huérfanas).
-                        </p>
-                        <button id="btn-diagnose-data" class="btn btn-warning"
-                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                            <span style="font-size: 1.2rem;">🩺</span> <span
-                                data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
-                        </button>
                     </div>
                 </div>
 
-                <!-- Danger Zone -->
-                <div class="card"
-                    style="border: 1px solid rgba(255, 71, 87, 0.3); background: rgba(255, 71, 87, 0.05);">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" style="color: var(--status-error);" data-i18n="set_sec_danger_title">
-                                Zona
-                                de
-                                Peligro</h3>
-                            <p class="card-subtitle" data-i18n="set_sec_danger_subtitle">Acciones destructivas
-                            </p>
-                        </div>
-                    </div>
+                <!-- ZONA DE PELIGRO -->
+                <h4 style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
+                <div class="card" style="border: 1px solid rgba(255, 71, 87, 0.3); background: rgba(255, 71, 87, 0.05);">
                     <div class="card-body">
                         <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
                             data-i18n="set_sec_danger_help">
-                            Esta acción eliminará permanentemente todos los
-                            clientes, reparaciones y facturas.
+                            Esta acción eliminará permanentemente todos los clientes, reparaciones y facturas.
                         </p>
                         <button class="btn btn-danger" id="btn-clear-data"
                             style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
@@ -2760,62 +2762,22 @@
                     </div>
                 </div>
 
-                <!-- Cerrar Sesión (Fallback) -->
-                <div class="card"
-                    style="margin-top: 30px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
-                    <div
-                        style="padding: var(--spacing-md); display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-md); flex-wrap: wrap;">
-                        <div>
-                            <h4 style="margin: 0; color: var(--danger); font-size: 1.1rem;"
-                                data-i18n="auth_logout_confirm_title">Cerrar Sesión</h4>
-                            <p style="margin: 5px 0 0 0; font-size: 0.85rem; color: var(--text-secondary);">Finaliza tu
-                                sesión actual y vuelve a la pantalla de acceso.</p>
-                        </div>
-                        <button class="btn btn-danger" onclick="authUI.handleLogout()" style="font-weight: 600;">
-                            <span data-i18n="nav_logout">Cerrar Sesión</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- TAB 5: AYUDA Y FAQ -->
-            <div id="tab-help" class="settings-tab-content">
+                <!-- AYUDA Y FAQ -->
+                <h4 style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="set_help_title">Ayuda y FAQ</h4>
                 <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_help_title">Ayuda y Guía de Uso</h3>
-                            <p class="card-subtitle" data-i18n="set_help_subtitle">Entiende cómo funciona
-                                ReparApp PRO</p>
-                        </div>
-                        <div>📖</div>
-                    </div>
                     <div class="card-body">
                         <div id="help-content-guide" class="help-section">
                             <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
                         </div>
                     </div>
                 </div>
-
                 <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_faq_title">Preguntas Frecuentes (FAQ)</h3>
-                            <p class="card-subtitle" data-i18n="set_faq_subtitle">Soluciones rápidas a dudas
-                                comunes</p>
-                        </div>
-                        <div>❓</div>
-                    </div>
                     <div class="card-body">
                         <div id="help-content-faq" class="help-section">
-                            <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...
-                            </p>
+                            <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...</p>
                         </div>
-
-                        <div
-                            style="margin-top: 30px; padding-top: 20px; border-top: 1px dashed var(--border-color); text-align: center;">
-                            <p style="color: var(--text-secondary); margin-bottom: 15px;" data-i18n="set_help_contact">
-                                ¿No has encontrado la
-                                respuesta? Contacta con el desarrollador</p>
+                        <div style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed var(--border-color); text-align: center;">
+                            <p style="color: var(--text-secondary); margin-bottom: 12px;" data-i18n="set_help_contact">¿No has encontrado la respuesta? Contacta con el desarrollador</p>
                             <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
                                 style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
                                 📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
@@ -4392,10 +4354,11 @@
     <script src="js/ui/debug-console.js"></script>
     <script src="js/app.js?v=1.1.2"></script>
 <style>
-.settings-tab-btn { border: 3px solid transparent !important; }
-.nav-item { border: 2px solid transparent !important; padding: 8px 12px !important; }
+.settings-tab-btn { border: 3px solid transparent !important; margin: 6px !important; }
+.nav-item { border: 2px solid transparent !important; padding: 8px 12px !important; margin: 4px 6px !important; }
 .settings-tab-btn.active { border-bottom-color: var(--theme-border) !important; }
 .nav-item.active { border-left-color: var(--theme-border) !important; }
+.settings-tabs { gap: 12px !important; }
 </style>
 </body>
 
