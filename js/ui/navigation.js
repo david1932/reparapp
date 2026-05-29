@@ -126,6 +126,20 @@ class Navigation {
 
         // Refrescar datos de la vista
         this.refreshView(viewName, params);
+
+        // Forzar espaciado siempre
+        requestAnimationFrame(function() {
+            var btns = document.querySelectorAll('.settings-tab-btn');
+            for (var i = 0; i < btns.length; i++) {
+                btns[i].style.setProperty('margin', '4px', 'important');
+                btns[i].style.setProperty('border', '3px solid transparent', 'important');
+            }
+            var navs = document.querySelectorAll('.nav-item');
+            for (var i = 0; i < navs.length; i++) {
+                navs[i].style.setProperty('margin', '3px 4px', 'important');
+                navs[i].style.setProperty('border', '2px solid transparent', 'important');
+            }
+        });
     }
 
     /**
