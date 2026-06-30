@@ -163,8 +163,6 @@ class RepairsUI {
             try {
                 this.templates = {
                     pendiente: await db.getConfig('tpl_pendiente'),
-                    presupuesto: await db.getConfig('tpl_presupuesto'),
-                    reparado: await db.getConfig('tpl_reparado'),
                     entregado: await db.getConfig('tpl_entregado')
                 };
 
@@ -411,23 +409,16 @@ class RepairsUI {
 
             // Defaults (fallback)
             const defaults = {
-                pendiente: i18n.t('tpl_default_pending'),
-                presupuesto: i18n.t('tpl_default_budget'),
-                reparado: i18n.t('tpl_default_ready'),
-                entregado: i18n.t('tpl_default_delivered')
+                pendiente: i18n.t('tpl_default_reception'),
+                entregado: i18n.t('tpl_default_delivery')
             };
 
-            // Select template
+            // Select template: reception for received/pending, delivery for all other statuses
             let template = '';
             if (['recibido', 'pendiente'].includes(status)) {
                 template = this.templates?.pendiente || defaults.pendiente;
-            } else if (['diagnostico', 'reparando', 'esperando_pieza'].includes(status)) {
-                // Use "reparando" as general in-progress template if exists, or fallback to pending
-                template = this.templates?.reparado || defaults.pendiente;
-            } else if (['listo', 'reparado', 'entregado'].includes(status)) {
-                template = this.templates?.reparado || defaults.reparado;
             } else {
-                template = defaults.pendiente; // Fallback
+                template = this.templates?.entregado || defaults.entregado;
             }
 
             // NEW: Prepare Advanced Variables
@@ -448,18 +439,35 @@ class RepairsUI {
                 checklistSummary = [checked, failed].filter(s => s).join('\n');
             }
 
+            // Android-compatible variables
+            const modelo = reparacion.modelo || reparacion.dispositivo || '';
+            const problema = reparacion.problema || reparacion.descripcion || '';
+            const solucion = reparacion.solucion || '';
+            const fechaAdmision = reparacion.fecha_creacion ? new Date(reparacion.fecha_creacion).toLocaleDateString() : '';
+            const fechaEntrega = reparacion.fecha_entrega ? new Date(reparacion.fecha_entrega).toLocaleDateString() : '';
+            const notas = reparacion.notas || '';
+            const contrasena = reparacion.contrasena || reparacion.pin || '';
+
             // Replace variables
             message = template
                 .replace(/{CLIENTE}/g, clienteName)
                 .replace(/{DISPOSITIVO}/g, dispositivo)
+                .replace(/{MODELO}/g, modelo)
                 .replace(/{PRECIO}/g, price)
                 .replace(/{TOTAL}/g, price)
                 .replace(/{URL}/g, trackUrl)
+                .replace(/{TRACKING_LINK}/g, trackUrl)
                 .replace(/{IMEI}/g, imei)
                 .replace(/{SN}/g, imei)
                 .replace(/{REPUESTOS}/g, repuestosNum)
                 .replace(/{PIEZAS}/g, repuestosNum)
-                .replace(/{CHECKLIST}/g, checklistSummary);
+                .replace(/{CHECKLIST}/g, checklistSummary)
+                .replace(/{PROBLEMA}/g, problema)
+                .replace(/{SOLUCION}/g, solucion)
+                .replace(/{FECHA_ADMISION}/g, fechaAdmision)
+                .replace(/{FECHA_ENTREGA}/g, fechaEntrega)
+                .replace(/{NOTAS}/g, notas)
+                .replace(/{CONTRASENA}/g, contrasena);
 
             // FINAL SAFETY CHECK: FORCE REPLACE LOCALHOST IF IT SLIPPED THROUGH
             if (message.includes('127.0.0.1') || message.includes('localhost')) {
@@ -1202,9 +1210,11 @@ class RepairsUI {
             await this.render();
 
             app.showToast(id ? i18n.t('toast_updated') : i18n.t('toast_saved'), 'success');
+            if (window.SoundManager) SoundManager.playRepair();
         } catch (error) {
             console.error('Error saving repair:', error);
             app.showToast(i18n.t('toast_err_save_repair', { error: error.message }), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 
@@ -1219,6 +1229,7 @@ class RepairsUI {
         } catch (error) {
             console.error('Error deleting repair:', error);
             app.showToast(i18n.t('toast_err_delete_repair'), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 
@@ -2470,7 +2481,7 @@ class RepairsUI {
                     const nextNum = await db.generateNextInvoiceNumber();
                     const parts = rep.parts || [];
                     const precioPiezas = parts.reduce((acc, curr) => acc + (curr.cantidad * curr.precio), 0);
-                    const total = rep.precio_final || rep.precio || 0;
+                    const total = parseFloat(rep.precio_final) || (parseFloat(rep.precio) || 0) + precioPiezas || precioPiezas || 0;
                     const manoDeObra = Math.max(0, total - precioPiezas);
 
                     const lineas = [];

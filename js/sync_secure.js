@@ -122,7 +122,7 @@ class SyncManager {
             let sucursalId = await db.getConfig('sucursal_id');
             if (!sucursalId || sucursalId === 'default') {
                 try {
-                    const sucursales = await supabaseClient.request('sucursales?select=*');
+                    const sucursales = await supabaseClient.getSucursales(licenseKey);
                     if (sucursales && sucursales.length > 0) {
                         sucursalId = sucursales[0].id;
                         await db.setConfig('sucursal_id', sucursalId);
@@ -184,15 +184,117 @@ class SyncManager {
     async pullFromServer(licenseKey = '', sucursalId = '') {
 
         // Obtener datos modificados después de la última sincronización
+        // NOTA: No filtramos por sucursal_id para asegurar que bajamos TODO el
+        // data de esta licencia, incluyendo registros creados desde Android
+        // que puedan tener sucursal_id = null
         const [serverClientes, serverReparaciones, serverFacturas] = await Promise.all([
-            supabaseClient.getClientesModifiedAfter(this.lastSyncTimestamp, licenseKey, sucursalId),
-            supabaseClient.getReparacionesModifiedAfter(this.lastSyncTimestamp, licenseKey, sucursalId),
-            supabaseClient.getFacturasModifiedAfter(this.lastSyncTimestamp, licenseKey, sucursalId)
+            supabaseClient.getClientesModifiedAfter(this.lastSyncTimestamp, licenseKey),
+            supabaseClient.getReparacionesModifiedAfter(this.lastSyncTimestamp, licenseKey),
+            supabaseClient.getFacturasModifiedAfter(this.lastSyncTimestamp, licenseKey)
         ]);
 
 
         // Importar con resolución de conflictos
         await db.importFromServer(serverClientes, serverReparaciones, serverFacturas);
+
+        // ONE-TIME MIGRATION: Asignar sucursal_id a registros que tienen NULL
+        // (provenientes de Android o versiones anteriores sin soporte multisucursal)
+        try {
+            if (licenseKey && sucursalId && this.lastSyncTimestamp === 0) {
+                console.log('Sync: Asignando sucursal_id a registros huérfanos (sin sucursal)...');
+
+                // Clientes sin sucursal
+                const clientesOrphan = await supabaseClient.request(
+                    `clientes?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                );
+                if (clientesOrphan && clientesOrphan.length > 0) {
+                    const ids = clientesOrphan.map(c => c.id);
+                    console.log(`Sync: Reparando ${ids.length} clientes sin sucursal`);
+                    await supabaseClient.request(`clientes?id=in.(${ids.join(',')})`, {
+                        method: 'PATCH',
+                        headers: { 'Prefer': 'return=minimal' },
+                        body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                    });
+                }
+
+                // Reparaciones sin sucursal
+                const reparacionesOrphan = await supabaseClient.request(
+                    `reparaciones?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                );
+                if (reparacionesOrphan && reparacionesOrphan.length > 0) {
+                    const ids = reparacionesOrphan.map(r => r.id);
+                    console.log(`Sync: Reparando ${ids.length} reparaciones sin sucursal`);
+                    await supabaseClient.request(`reparaciones?id=in.(${ids.join(',')})`, {
+                        method: 'PATCH',
+                        headers: { 'Prefer': 'return=minimal' },
+                        body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                    });
+                }
+
+                // Facturas sin sucursal
+                const facturasOrphan = await supabaseClient.request(
+                    `facturas?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                );
+                if (facturasOrphan && facturasOrphan.length > 0) {
+                    const ids = facturasOrphan.map(f => f.id);
+                    console.log(`Sync: Reparando ${ids.length} facturas sin sucursal`);
+                    await supabaseClient.request(`facturas?id=in.(${ids.join(',')})`, {
+                        method: 'PATCH',
+                        headers: { 'Prefer': 'return=minimal' },
+                        body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                    });
+                }
+            }
+        } catch (e) {
+            console.warn('Sync: Error en migración de sucursal_id (no crítico):', e);
+        }
+
+        // Descargar sucursales de la nube
+        try {
+            if (licenseKey) {
+                const serverSucursales = await supabaseClient.getSucursales(licenseKey);
+                console.log('Sync: Sucursales descargadas de la nube:', serverSucursales.length);
+                const serverIds = new Set(serverSucursales.map(s => s.id));
+
+                // Guardar/Actualizar locales
+                for (const s of serverSucursales) {
+                    const local = await db.getSucursal(s.id);
+                    if (!local || local.nombre !== s.nombre || local.direccion !== s.direccion || local.telefono !== s.telefono) {
+                        await db.saveSucursal({
+                            id: s.id,
+                            nombre: s.nombre,
+                            direccion: s.direccion || '',
+                            telefono: s.telefono || '',
+                            esCentral: local ? local.esCentral : (s.id === 'default'),
+                            deleted: 0
+                        });
+                    }
+                }
+
+                // Eliminar sucursales locales que no pertenecen a esta licencia (huérfanas)
+                const localSucursales = await db.getAllActive('sucursales');
+                for (const local of localSucursales) {
+                    if (local.id !== 'default' && !serverIds.has(local.id) && local.ultima_modificacion <= this.lastSyncTimestamp) {
+                        console.log(`Sync: Eliminando sucursal huérfana de otra licencia: ${local.nombre} (${local.id})`);
+                        await new Promise((resolve, reject) => {
+                            const transaction = db.db.transaction(['sucursales'], 'readwrite');
+                            const store = transaction.objectStore('sucursales');
+                            const request = store.delete(local.id);
+                            request.onsuccess = () => resolve();
+                            request.onerror = () => reject(request.error);
+                        });
+                    }
+                }
+
+                // Refrescar selector en barra lateral
+                if (window.sucursalesUI) {
+                    await window.sucursalesUI.renderBranchSwitcher();
+                    await window.sucursalesUI.renderSucursalesList();
+                }
+            }
+        } catch (e) {
+            console.warn('Sync: Error al sincronizar sucursales:', e);
+        }
 
         return {
             clientes: serverClientes.length,
@@ -215,6 +317,32 @@ class SyncManager {
 
         if (!userId) {
             return { clientes: 0, reparaciones: 0, facturas: 0, errors: 0, skipped: 0 };
+        }
+
+        // Subir sucursales locales
+        try {
+            const localSucursales = await db.getAllSucursales();
+            const sucursalTasks = localSucursales.map(async (sucursal) => {
+                try {
+                    if (sucursal.deleted) {
+                        await supabaseClient.deleteSucursal(sucursal.id);
+                    } else {
+                        const payload = {
+                            id: sucursal.id,
+                            nombre: sucursal.nombre,
+                            direccion: sucursal.direccion || '',
+                            telefono: sucursal.telefono || '',
+                            licencia_key: licenseKey
+                        };
+                        await supabaseClient.upsertSucursal(payload);
+                    }
+                } catch (e) {
+                    console.error('Sync: Error al subir sucursal:', e);
+                }
+            });
+            await Promise.all(sucursalTasks);
+        } catch (e) {
+            console.warn('Sync: Error en subida de sucursales:', e);
         }
 
         // Obtener datos modificados localmente (incluye eliminados soft-delete)
@@ -432,10 +560,23 @@ class SyncManager {
         if (btnSyncMobile) {
             if (syncing) {
                 btnSyncMobile.classList.add('syncing');
-                // Optional: Show toast if starting
                 if (window.app && window.app.showToast) window.app.showToast('Sincronizando...', 'info');
             } else {
                 btnSyncMobile.classList.remove('syncing');
+            }
+        }
+
+        // Dashboard toolbar button
+        const btnSyncDashboard = document.getElementById('btn-sync-dashboard');
+        if (btnSyncDashboard) {
+            if (syncing) {
+                btnSyncDashboard.classList.add('syncing');
+                const span = btnSyncDashboard.querySelector('span');
+                if (span) span.textContent = 'Sincronizando...';
+            } else {
+                btnSyncDashboard.classList.remove('syncing');
+                const span = btnSyncDashboard.querySelector('span');
+                if (span) span.textContent = 'Sincronizar';
             }
         }
     }

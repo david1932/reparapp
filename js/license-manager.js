@@ -191,7 +191,18 @@ class LicenseManager {
         }
     }
 
-    lockApp() {
+    async lockApp() {
+        try {
+            const users = await db.getAllUsers();
+            const hasRealAdmin = users.some(u => u.role === 'admin' && u.nombre !== 'Jefe (Rescate)');
+            if (!hasRealAdmin) {
+                console.log('LicenseManager: Instalación limpia detectada, omitiendo bloqueo para mostrar Asistente de Configuración.');
+                return;
+            }
+        } catch (e) {
+            console.warn('Error checking users in lockApp:', e);
+        }
+
         // Show activation modal
         const lockScreen = document.getElementById('license-overlay');
         if (lockScreen) {

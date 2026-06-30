@@ -132,6 +132,10 @@
                     <span data-i18n="nav_gestor">Gestor</span>
                     <span style="font-size: 10px; margin-left: 5px;">🔒</span>
                 </a>
+                                <a href="#" class="nav-item" data-view="proveedores">
+                    <span class="nav-icon">🤝</span>
+                    <span>Proveedores</span>
+                </a>
                 <a href="#" class="nav-item" data-view="settings">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -149,18 +153,6 @@
                 <div id="current-user-display" class="user-sidebar-info">
                     <!-- Injected by AuthUI -->
                 </div>
-
-                <button class="btn-sync" id="btn-sync">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="23 4 23 10 17 10"></polyline>
-                        <polyline points="1 20 1 14 7 14"></polyline>
-                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                    </svg>
-                    <span data-i18n="nav_sync">Sincronizar</span>
-                </button>
-                <p style="text-align: center; margin-top: 6px; font-size: 0.7rem; color: var(--text-muted);"
-                    id="sync-status" data-i18n="nav_sync_status">Sin sincronizar</p>
 
                 <button class="btn-logout-sidebar" id="btn-logout">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
@@ -183,12 +175,17 @@
             <!-- Dashboard View -->
             <div class="view active" id="view-dashboard">
                 <header class="content-header">
-                    <div>
-                        <h1 class="page-title" data-i18n="dash_title">Dashboard</h1>
-                        <p class="text-subtitle" style="color: var(--text-secondary); margin-top: 4px;">Bienvenido de
-                            nuevo</p>
-                    </div>
+                    <h1 class="page-title" data-i18n="dash_title">Dashboard</h1>
+                    <div id="branch-switcher" style="display:inline-block;"></div>
                     <div class="header-actions animate-enter animate-delay-1">
+                        <button class="btn-sync" id="btn-sync-dashboard" title="Sincronizar con Supabase">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;">
+                                <polyline points="23 4 23 10 17 10"></polyline>
+                                <polyline points="1 20 1 14 7 14"></polyline>
+                                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                            </svg>
+                            <span data-i18n="nav_sync">Sincronizar</span>
+                        </button>
                         <div class="date-display" id="header-date"
                             style="font-size: 0.9rem; color: var(--text-secondary); background: var(--bg-card); padding: 8px 16px; border-radius: 20px; border: 1px solid var(--border-color);">
                             <!-- Date Injected by JS -->
@@ -1813,6 +1810,37 @@
         </div>
     </div>
 
+    <!-- Proveedores View -->
+    <div class="view" id="view-proveedores">
+        <header class="content-header">
+            <h1 class="page-title">Proveedores</h1>
+            <div class="header-actions">
+                <div class="search-container">
+                    <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="M21 21l-4.35-4.35"></path>
+                    </svg>
+                    <input type="text" class="search-input" id="search-proveedores" autocomplete="off"
+                        placeholder="Buscar por nombre, contacto o teléfono...">
+                </div>
+                <button class="btn btn-primary" id="btn-add-proveedor">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Nuevo Proveedor</span>
+                </button>
+            </div>
+        </header>
+        <div class="content-body">
+            <div class="cards-grid" id="proveedores-grid">
+                <!-- Proveedores se cargan aquí -->
+            </div>
+        </div>
+    </div>
+
     <!-- Settings View -->
     <div class="view" id="view-settings">
         <header class="content-header">
@@ -1888,6 +1916,19 @@
                     grid-column: 1 / -1;
                 }
 
+                .settings-column {
+                    display: flex;
+                    flex-direction: column;
+                    gap: var(--spacing-md);
+                    min-width: 0;
+                }
+
+                @media (max-width: 1024px) {
+                    .settings-tab-content.active {
+                        grid-template-columns: 1fr;
+                    }
+                }
+
                 @keyframes fadeIn {
                     from {
                         opacity: 0;
@@ -1919,823 +1960,894 @@
             <!-- TAB 1: EMPRESA -->
             <div id="tab-empresa" class="settings-tab-content active">
 
-                <!-- Sección: DATOS DEL NEGOCIO -->
-                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_company_info">Datos del Negocio</h4>
+                <div class="settings-column">
 
-                <!-- Logo Upload -->
-                <div class="card settings-grid-full">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_company_logo_title">Logos</h3>
-                            <p class="card-subtitle" data-i18n="settings_logos">Personaliza tu marca</p>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
-                            <!-- Logo App -->
-                            <div style="background: var(--bg-primary); padding: 12px; border-radius: 8px;">
-                                <label style="font-size: 0.85rem; font-weight: 500; display: block; margin-bottom: 8px;" data-i18n="settings_logo_app">Logo App</label>
-                                <div style="display: flex; align-items: center; gap: 12px;">
-                                    <div style="width: 64px; height: 64px; background: var(--bg-secondary); border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); overflow: hidden; flex-shrink: 0;"
-                                        id="logo-preview-container">
-                                        <span style="font-size: 1.5rem; color: var(--text-secondary);">📱</span>
-                                        <img id="logo-preview" src="" alt="Logo App"
-                                            style="width: 100%; height: 100%; object-fit: contain; display: none;">
-                                    </div>
-                                    <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
-                                        <input type="file" id="logo-input" accept="image/*" style="display: none;">
-                                        <button class="btn btn-secondary btn-sm" id="btn-upload-logo"
-                                            style="display: flex; align-items: center; justify-content: center; width: 100%;"
-                                            data-i18n="set_company_btn_upload">Subir</button>
-                                        <button class="btn btn-danger btn-sm" id="btn-delete-logo"
-                                            style="display: none; align-items: center; justify-content: center; width: 100%;"
-                                            data-i18n="set_company_btn_delete">Eliminar</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- Logo Factura -->
-                            <div style="background: var(--bg-primary); padding: 12px; border-radius: 8px;">
-                                <label style="font-size: 0.85rem; font-weight: 500; display: block; margin-bottom: 8px;" data-i18n="settings_logo_invoice">Logo Factura</label>
-                                <div style="display: flex; align-items: center; gap: 12px;">
-                                    <div style="width: 64px; height: 64px; background: var(--bg-secondary); border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); overflow: hidden; flex-shrink: 0;"
-                                        id="invoice-logo-preview-container">
-                                        <span style="font-size: 1.5rem; color: var(--text-secondary);">🧾</span>
-                                        <img id="invoice-logo-preview" src="" alt="Logo Factura"
-                                            style="width: 100%; height: 100%; object-fit: contain; display: none;">
-                                    </div>
-                                    <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
-                                        <input type="file" id="invoice-logo-input" accept="image/*" style="display: none;">
-                                        <button class="btn btn-secondary btn-sm" id="btn-upload-invoice-logo"
-                                            style="display: flex; align-items: center; justify-content: center; width: 100%;"
-                                            data-i18n="set_company_btn_upload">Subir</button>
-                                        <button class="btn btn-danger btn-sm" id="btn-delete-invoice-logo"
-                                            style="display: none; align-items: center; justify-content: center; width: 100%;"
-                                            data-i18n="set_company_btn_delete">Eliminar</button>
-                                    </div>
-                                </div>
+                    <!-- DATOS DEL NEGOCIO -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos del Negocio</h3>
+                                <p class="card-subtitle" data-i18n="set_fiscal_data_subtitle">Información para facturas</p>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                <!-- Datos del Negocio -->
-                <div class="card settings-grid-full">
-                    <div class="card-header">
-                        <div>
-                            <h3 class="card-title" data-i18n="set_fiscal_data_title">Datos del Negocio</h3>
-                            <p class="card-subtitle" data-i18n="set_fiscal_data_subtitle">Información para facturas</p>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <!-- Selector Régimen -->
-                        <div class="segmented-control" style="margin-bottom: 16px;">
-                            <button type="button" class="segmented-option active" id="btn-entity-autonomo"
-                                onclick="window.settingsUI.setEntityMode('autonomo')">
-                                👤 <span>Autónomo</span>
-                            </button>
-                            <button type="button" class="segmented-option" id="btn-entity-sociedad"
-                                onclick="window.settingsUI.setEntityMode('sociedad')">
-                                🏛️ <span>Sociedad</span>
-                            </button>
-                        </div>
-
-                        <form id="form-company-data">
-                            <!-- Nombre Tienda / Sucursal (siempre visible) -->
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="store_name_label">Nombre Tienda / Sucursal</label>
-                                <input type="text" class="form-input" id="company-name" placeholder="Mi Tienda"
-                                    data-i18n-placeholder="set_field_name_placeholder" style="padding: 8px;">
-                            </div>
-
-                            <!-- Campo dinámico: Nombre y Apellidos / Razón Social -->
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" id="label-legal-name" style="font-size: 0.85rem;">Nombre y Apellidos</label>
-                                <input type="text" class="form-input" id="company-legal-name" placeholder="Nombre y apellidos del titular"
-                                    style="padding: 8px;">
-                            </div>
-
-                            <!-- Campo dinámico: NIF/DNI/NIE / CIF/NIF -->
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" id="label-tax-id" style="font-size: 0.85rem;">NIF / DNI / NIE</label>
-                                <input type="text" class="form-input" id="company-tax-id" placeholder="12345678A"
-                                    style="padding: 8px;">
-                            </div>
-
-                            <!-- Dirección -->
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_address">Dirección</label>
-                                <input type="text" class="form-input" id="company-address" placeholder="C/ Ejemplo, 123"
-                                    data-i18n-placeholder="set_field_address_placeholder" style="padding: 8px;">
-                            </div>
-
-                            <!-- Teléfono -->
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_phone">Teléfono</label>
-                                <input type="tel" class="form-input" id="company-phone" placeholder="+34 600 000 000"
-                                    data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
-                            </div>
-
-                            <div style="text-align: center; margin-top: 12px;">
-                                <button type="submit" class="btn btn-primary" id="btn-save-company"
-                                    style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
-                                    data-i18n="set_btn_save">Guardar Datos</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- GESTIÓN DE EMPRESA -->
-                <h4 class="settings-grid-full" style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_branch_mgmt_title">Gestión de Empresa</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_branch_mgmt_desc">Administra sucursales y roles de acceso</p>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                            <button class="btn btn-secondary" id="btn-manage-sucursales"
-                                style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
-                                onclick="if(window.sucursalesUI) window.sucursalesUI.renderSucursalesList()">
-                                🏪 <span data-i18n="settings_branch_mgmt_btn">Sucursales</span>
-                            </button>
-                            <button class="btn btn-secondary" id="btn-manage-roles"
-                                style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
-                                onclick="document.querySelector('.settings-tab-btn[data-tab=tab-sistema]').click()">
-                                👥 <span data-i18n="admin_users_title">Roles (Staff)</span>
-                            </button>
-                        </div>
-                        <div id="sucursales-list" style="margin-top: 12px;"></div>
-                    </div>
-                </div>
-
-                <!-- CONFIGURACIÓN FISCAL -->
-                <h4 class="settings-grid-full" style="color: var(--accent-color); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_fiscal_config">Configuración Fiscal</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <!-- Sistema de Impuestos -->
-                        <div class="form-group">
-                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_accounting_config_title">Sistema de impuestos</label>
-                            <div class="segmented-control">
-                                <button type="button" class="segmented-option active" id="btn-mode-spain"
-                                    onclick="window.settingsUI.handleAccountingModeChange('spain')">
-                                    <span class="icon">🇪🇸</span>
-                                    <span data-i18n="set_acc_mode_spain">España</span>
+                        <div class="card-body">
+                            <div class="segmented-control" style="margin-bottom: 16px;">
+                                <button type="button" class="segmented-option active" id="btn-entity-autonomo"
+                                    onclick="window.settingsUI.setEntityMode('autonomo')">
+                                    👤 <span>Autónomo</span>
                                 </button>
-                                <button type="button" class="segmented-option" id="btn-mode-intl"
-                                    onclick="window.settingsUI.handleAccountingModeChange('international')">
-                                    <span class="icon">🌐</span>
-                                    <span data-i18n="set_acc_mode_intl">Internacional</span>
+                                <button type="button" class="segmented-option" id="btn-entity-sociedad"
+                                    onclick="window.settingsUI.setEntityMode('sociedad')">
+                                    🏛️ <span>Sociedad</span>
+                                </button>
+                            </div>
+
+                            <form id="form-company-data">
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="store_name_label">Nombre Tienda / Sucursal</label>
+                                    <input type="text" class="form-input" id="company-name" placeholder="Mi Tienda"
+                                        data-i18n-placeholder="set_field_name_placeholder" style="padding: 8px;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" id="label-legal-name" style="font-size: 0.85rem;">Nombre y Apellidos</label>
+                                    <input type="text" class="form-input" id="company-legal-name" placeholder="Nombre y apellidos del titular"
+                                        style="padding: 8px;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" id="label-tax-id" style="font-size: 0.85rem;">NIF / DNI / NIE</label>
+                                    <input type="text" class="form-input" id="company-tax-id" placeholder="12345678A"
+                                        style="padding: 8px;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_address">Dirección</label>
+                                    <input type="text" class="form-input" id="company-address" placeholder="C/ Ejemplo, 123"
+                                        data-i18n-placeholder="set_field_address_placeholder" style="padding: 8px;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_phone">Teléfono</label>
+                                    <input type="tel" class="form-input" id="company-phone" placeholder="+34 600 000 000"
+                                        data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
+                                </div>
+
+                                <div style="text-align: center; margin-top: 12px;">
+                                    <button type="submit" class="btn btn-primary" id="btn-save-company"
+                                        style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 300px; margin: 0 auto;"
+                                        data-i18n="set_btn_save">Guardar Datos</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- LOGOS -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="set_company_logo_title">Logos</h3>
+                                <p class="card-subtitle" data-i18n="settings_logos">Personaliza tu marca</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                                <div style="background: var(--bg-primary); padding: 12px; border-radius: 8px;">
+                                    <label style="font-size: 0.85rem; font-weight: 500; display: block; margin-bottom: 8px;" data-i18n="settings_logo_app">Logo App</label>
+                                    <div style="display: flex; align-items: center; gap: 12px;">
+                                        <div style="width: 64px; height: 64px; background: var(--bg-secondary); border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); overflow: hidden; flex-shrink: 0;"
+                                            id="logo-preview-container">
+                                            <span style="font-size: 1.5rem; color: var(--text-secondary);">📱</span>
+                                            <img id="logo-preview" src="" alt="Logo App"
+                                                style="width: 100%; height: 100%; object-fit: contain; display: none;">
+                                        </div>
+                                        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
+                                            <input type="file" id="logo-input" accept="image/*" style="display: none;">
+                                            <button class="btn btn-secondary btn-sm" id="btn-upload-logo"
+                                                style="display: flex; align-items: center; justify-content: center; width: 100%;"
+                                                data-i18n="set_company_btn_upload">Subir</button>
+                                            <button class="btn btn-danger btn-sm" id="btn-delete-logo"
+                                                style="display: none; align-items: center; justify-content: center; width: 100%;"
+                                                data-i18n="set_company_btn_delete">Eliminar</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style="background: var(--bg-primary); padding: 12px; border-radius: 8px;">
+                                    <label style="font-size: 0.85rem; font-weight: 500; display: block; margin-bottom: 8px;" data-i18n="settings_logo_invoice">Logo Factura</label>
+                                    <div style="display: flex; align-items: center; gap: 12px;">
+                                        <div style="width: 64px; height: 64px; background: var(--bg-secondary); border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); overflow: hidden; flex-shrink: 0;"
+                                            id="invoice-logo-preview-container">
+                                            <span style="font-size: 1.5rem; color: var(--text-secondary);">🧾</span>
+                                            <img id="invoice-logo-preview" src="" alt="Logo Factura"
+                                                style="width: 100%; height: 100%; object-fit: contain; display: none;">
+                                        </div>
+                                        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
+                                            <input type="file" id="invoice-logo-input" accept="image/*" style="display: none;">
+                                            <button class="btn btn-secondary btn-sm" id="btn-upload-invoice-logo"
+                                                style="display: flex; align-items: center; justify-content: center; width: 100%;"
+                                                data-i18n="set_company_btn_upload">Subir</button>
+                                            <button class="btn btn-danger btn-sm" id="btn-delete-invoice-logo"
+                                                style="display: none; align-items: center; justify-content: center; width: 100%;"
+                                                data-i18n="set_company_btn_delete">Eliminar</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- GESTIÓN DE EMPRESA -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_branch_mgmt_title">Gestión de Empresa</h3>
+                                <p class="card-subtitle" data-i18n="settings_branch_mgmt_desc">Administra sucursales y roles de acceso</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                <button class="btn btn-secondary" id="btn-manage-sucursales"
+                                    style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
+                                    onclick="if(window.sucursalesUI) window.sucursalesUI.openModal()">
+                                    🏪 <span data-i18n="settings_branch_mgmt_btn">Sucursales</span>
+                                </button>
+                                <button class="btn btn-secondary" id="btn-manage-roles"
+                                    style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px;"
+                                    onclick="if(window.settingsUI) window.settingsUI.openStaffModal()">
+                                    👥 <span data-i18n="admin_users_title">Roles (Staff)</span>
                                 </button>
                             </div>
                         </div>
+                    </div>
 
-                        <input type="hidden" id="company-accounting-mode" value="spain">
+                    <!-- LICENCIA -->
+                    <div class="card" id="license-info-card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_license_title">Licencia</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="lic-status-line" style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                                <span id="lic-status-icon" style="font-size: 1.5rem;">🔒</span>
+                                <span id="lic-status-text" style="font-weight: 600; color: var(--text-secondary);">Cargando estado de licencia...</span>
+                            </div>
+                            <div id="lic-details" style="display: none; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
+                                <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem;"></code></div>
+                                <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem;"></code></div>
+                                <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry"></span></div>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button class="btn btn-primary btn-sm" id="btn-verify-license"
+                                    onclick="if(window.licenseManager) window.licenseManager.checkLicense().then(() => window.refreshLicenseCard())">
+                                    <span data-i18n="settings_license_verify">Verificar</span>
+                                </button>
+                                <button class="btn btn-secondary btn-sm" id="btn-activate-license"
+                                    onclick="document.getElementById('license-overlay').style.display = 'flex'">
+                                    <span data-i18n="settings_license_activate">Activar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
-                        <!-- Spain Config Block -->
-                        <div id="spain-tax-config">
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
-                                <div class="form-group" style="margin-bottom: 0;">
-                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_entity_type">Tipo de Entidad</label>
-                                    <select class="form-select" id="company-tax-entity" style="padding: 8px;"
-                                        onchange="window.settingsUI.handleEntityChange(this.value)">
-                                        <option value="autonomo" data-i18n="set_tax_entity_autonomo">Autónomo (Estimación Directa)</option>
-                                        <option value="sociedad" data-i18n="set_tax_entity_sociedad">Empresa (S.L.)</option>
-                                    </select>
+                </div>
+
+                <div class="settings-column">
+
+                    <!-- CONFIGURACIÓN FISCAL -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_fiscal_config">Configuración Fiscal</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_accounting_config_title">Sistema de impuestos</label>
+                                <div class="segmented-control">
+                                    <button type="button" class="segmented-option active" id="btn-mode-spain"
+                                        onclick="window.settingsUI.handleAccountingModeChange('spain')">
+                                        <span class="icon">🇪🇸</span>
+                                        <span data-i18n="set_acc_mode_spain">España</span>
+                                    </button>
+                                    <button type="button" class="segmented-option" id="btn-mode-intl"
+                                        onclick="window.settingsUI.handleAccountingModeChange('international')">
+                                        <span class="icon">🌐</span>
+                                        <span data-i18n="set_acc_mode_intl">Internacional</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <input type="hidden" id="company-accounting-mode" value="spain">
+
+                            <div id="spain-tax-config">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);">
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_entity_type">Tipo de Entidad</label>
+                                        <select class="form-select" id="company-tax-entity" style="padding: 8px;"
+                                            onchange="window.settingsUI.handleEntityChange(this.value)">
+                                            <option value="autonomo" data-i18n="set_tax_entity_autonomo">Autónomo (Estimación Directa)</option>
+                                            <option value="sociedad" data-i18n="set_tax_entity_sociedad">Empresa (S.L.)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" style="margin-bottom: 0;">
+                                        <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_iva">IVA Aplicable (%)</label>
+                                        <select id="company-tax-iva" class="form-input" style="padding: 8px;">
+                                            <option value="21" data-i18n="set_tax_iva_gen">21% (General)</option>
+                                            <option value="10" data-i18n="set_tax_iva_red">10% (Reducido)</option>
+                                            <option value="4" data-i18n="set_tax_iva_sup">4% (Superreducido)</option>
+                                            <option value="0" data-i18n="set_tax_iva_exe">0% (Exento)</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_iva">IVA Aplicable (%)</label>
-                                    <select id="company-tax-iva" class="form-input" style="padding: 8px;">
-                                        <option value="21" data-i18n="set_tax_iva_gen">21% (General)</option>
-                                        <option value="10" data-i18n="set_tax_iva_red">10% (Reducido)</option>
-                                        <option value="4" data-i18n="set_tax_iva_sup">4% (Superreducido)</option>
-                                        <option value="0" data-i18n="set_tax_iva_exe">0% (Exento)</option>
+                                    <label class="form-label" id="label-tax-irpf" style="font-size: 0.85rem;" data-i18n="set_field_tax_irpf">IRPF (Retención / Pagos)</label>
+                                    <select id="company-tax-irpf" class="form-input" style="padding: 8px;">
+                                        <option value="0" data-i18n="set_tax_irpf_none">0% (Sin Retención)</option>
+                                        <option value="15" data-i18n="set_tax_irpf_gen">15% (General Autónomos)</option>
+                                        <option value="7" data-i18n="set_tax_irpf_new">7% (Nuevos Autónomos)</option>
+                                        <option value="1" data-i18n="set_tax_irpf_mod">1% (Módulos)</option>
+                                        <option value="25" data-i18n="set_tax_irpf_corp">25% (Impuesto Sociedades)</option>
                                     </select>
                                 </div>
                             </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" id="label-tax-irpf" style="font-size: 0.85rem;" data-i18n="set_field_tax_irpf">IRPF (Retención / Pagos)</label>
-                                <select id="company-tax-irpf" class="form-input" style="padding: 8px;">
-                                    <option value="0" data-i18n="set_tax_irpf_none">0% (Sin Retención)</option>
-                                    <option value="15" data-i18n="set_tax_irpf_gen">15% (General Autónomos)</option>
-                                    <option value="7" data-i18n="set_tax_irpf_new">7% (Nuevos Autónomos)</option>
-                                    <option value="1" data-i18n="set_tax_irpf_mod">1% (Módulos)</option>
-                                    <option value="25" data-i18n="set_tax_irpf_corp">25% (Impuesto Sociedades)</option>
+
+                            <div id="intl-tax-config" style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); margin-top: 10px;">
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_label">Nombre del Impuesto (ej: IVA, VAT, GST)</label>
+                                    <input type="text" class="form-input" id="intl-tax-label" placeholder="Impuesto" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_rates">Tasas de Impuesto (% separadas por comas)</label>
+                                    <input type="text" class="form-input" id="intl-tax-rates" placeholder="21, 10, 4, 0" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_label">Nombre de Retención (ej: IRPF, Withholding)</label>
+                                    <input type="text" class="form-input" id="intl-ret-label" placeholder="Retención" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_rates">Tasas de Retención (% separadas por comas)</label>
+                                    <input type="text" class="form-input" id="intl-ret-rates" placeholder="15, 7, 0" style="padding: 8px;">
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color); margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_currency">Moneda del Negocio</label>
+                                <select id="company-currency" class="form-select" style="padding: 8px; font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
+                                    <option value="EUR" data-i18n="set_curr_eur">🇪🇺 Euro (€)</option>
+                                    <option value="USD" data-i18n="set_curr_usd">🇺🇸 Dólar ($)</option>
+                                    <option value="GBP" data-i18n="set_curr_gbp">🇬🇧 Libra (£)</option>
+                                    <option value="MXN" data-i18n="set_curr_mxn">🇲🇽 Peso Mexicano (MXN)</option>
+                                    <option value="BRL" data-i18n="set_curr_brl">🇧🇷 Real Brasileño (R$)</option>
+                                    <option value="CLP" data-i18n="set_curr_clp">🇨🇱 Peso Chileno (CLP)</option>
+                                    <option value="COP" data-i18n="set_curr_cop">🇨🇴 Peso Colombiano (COP)</option>
+                                    <option value="ARS" data-i18n="set_curr_ars">🇦🇷 Peso Argentino (ARS)</option>
+                                    <option value="PEN" data-i18n="set_curr_pen">🇵🇪 Sol Peruano (PEN)</option>
+                                    <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
                                 </select>
                             </div>
                         </div>
-
-                        <!-- International Config Block -->
-                        <div id="intl-tax-config" style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); margin-top: 10px;">
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_label">Nombre del Impuesto (ej: IVA, VAT, GST)</label>
-                                <input type="text" class="form-input" id="intl-tax-label" placeholder="Impuesto" style="padding: 8px;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_tax_rates">Tasas de Impuesto (% separadas por comas)</label>
-                                <input type="text" class="form-input" id="intl-tax-rates" placeholder="21, 10, 4, 0" style="padding: 8px;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: var(--spacing-sm);">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_label">Nombre de Retención (ej: IRPF, Withholding)</label>
-                                <input type="text" class="form-input" id="intl-ret-label" placeholder="Retención" style="padding: 8px;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_ret_rates">Tasas de Retención (% separadas por comas)</label>
-                                <input type="text" class="form-input" id="intl-ret-rates" placeholder="15, 7, 0" style="padding: 8px;">
-                            </div>
-                        </div>
-
-                        <!-- Moneda -->
-                        <div class="form-group" style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color); margin-bottom: 0;">
-                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_currency">Moneda del Negocio</label>
-                            <select id="company-currency" class="form-select" style="padding: 8px; font-family: 'Outfit', 'Noto Color Emoji', sans-serif;">
-                                <option value="EUR" data-i18n="set_curr_eur">🇪🇺 Euro (€)</option>
-                                <option value="USD" data-i18n="set_curr_usd">🇺🇸 Dólar ($)</option>
-                                <option value="GBP" data-i18n="set_curr_gbp">🇬🇧 Libra (£)</option>
-                                <option value="MXN" data-i18n="set_curr_mxn">🇲🇽 Peso Mexicano (MXN)</option>
-                                <option value="BRL" data-i18n="set_curr_brl">🇧🇷 Real Brasileño (R$)</option>
-                                <option value="CLP" data-i18n="set_curr_clp">🇨🇱 Peso Chileno (CLP)</option>
-                                <option value="COP" data-i18n="set_curr_cop">🇨🇴 Peso Colombiano (COP)</option>
-                                <option value="ARS" data-i18n="set_curr_ars">🇦🇷 Peso Argentino (ARS)</option>
-                                <option value="PEN" data-i18n="set_curr_pen">🇵🇪 Sol Peruano (PEN)</option>
-                                <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
-                            </select>
-                        </div>
                     </div>
-                </div>
 
-                <!-- LICENCIA -->
-                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_license_title">Licencia</h4>
-                <div class="card settings-grid-full" id="license-info-card">
-                    <div class="card-body">
-                        <div id="lic-status-line" style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-                            <span id="lic-status-icon" style="font-size: 1.5rem;">🔒</span>
-                            <span id="lic-status-text" style="font-weight: 600; color: var(--text-secondary);">Cargando estado de licencia...</span>
-                        </div>
-                        <div id="lic-details" style="display: none; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
-                            <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem;"></code></div>
-                            <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem;"></code></div>
-                            <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry"></span></div>
-                        </div>
-                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button class="btn btn-primary btn-sm" id="btn-verify-license"
-                                onclick="if(window.licenseManager) window.licenseManager.checkLicense().then(() => window.refreshLicenseCard())">
-                                <span data-i18n="settings_license_verify">Verificar</span>
-                            </button>
-                            <button class="btn btn-secondary btn-sm" id="btn-activate-license"
-                                onclick="document.getElementById('license-overlay').style.display = 'flex'">
-                                <span data-i18n="settings_license_activate">Activar</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- AYUDA Y SOPORTE -->
-                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="help_support_title">Ayuda y Soporte</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px;">
-                            <a href="#" class="btn btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;"
-                                onclick="document.querySelector('.settings-tab-btn[data-tab=tab-datos]').click(); return false;">
-                                📖 <span data-i18n="user_manual_button">Manual de Usuario</span>
-                            </a>
-                            <a href="mailto:soporte@reparapp.com" class="btn btn-secondary"
-                                style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
-                                ✉️ <span>Email</span>
-                            </a>
-                            <a href="https://wa.me/34747488897" target="_blank" class="btn btn-secondary"
-                                style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; background: rgba(37, 211, 102, 0.2); border-color: rgba(37, 211, 102, 0.4); color: #25d366;">
-                                💬 <span>WhatsApp</span>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Configuración de Facturación y Numeración -->
-                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_billing_customization">Diseño de Factura</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_numbering_label">Numeración</label>
-                                <input type="number" id="company-invoice-digits" class="form-input" placeholder="4" value="4" min="2" max="8" style="padding: 8px;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_model_label">Modelo</label>
-                                <select id="company-numbering-model" class="form-select" style="padding: 8px;">
-                                    <option value="prefix-num">Prefijo-Num</option>
-                                    <option value="prefix-year-num">Prefijo-Año-Num</option>
-                                    <option value="prefix-year-month-num">Prefijo-Año-Mes-Num</option>
-                                </select>
+                    <!-- DISEÑO DE FACTURA -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_billing_customization">Diseño de Factura</h3>
                             </div>
                         </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_prefix_label">Prefijo Fact.</label>
-                                <input type="text" id="company-invoice-prefix" class="form-input" placeholder="F-" style="padding: 8px;">
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_numbering_label">Numeración</label>
+                                    <input type="number" id="company-invoice-digits" class="form-input" placeholder="4" value="4" min="2" max="8" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_model_label">Modelo</label>
+                                    <select id="company-numbering-model" class="form-select" style="padding: 8px;">
+                                        <option value="prefix-num">Prefijo-Num</option>
+                                        <option value="prefix-year-num">Prefijo-Año-Num</option>
+                                        <option value="prefix-year-month-num">Prefijo-Año-Mes-Num</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="ticket_prefix_label">Prefijo Tick.</label>
-                                <input type="text" id="company-ticket-prefix" class="form-input" placeholder="T-" style="padding: 8px;">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="invoice_prefix_label">Prefijo Fact.</label>
+                                    <input type="text" id="company-invoice-prefix" class="form-input" placeholder="F-" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="ticket_prefix_label">Prefijo Tick.</label>
+                                    <input type="text" id="company-ticket-prefix" class="form-input" placeholder="T-" style="padding: 8px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="budget_prefix_label">Prefijo Presup.</label>
+                                    <input type="text" id="company-budget-prefix" class="form-input" placeholder="P-" style="padding: 8px;">
+                                </div>
                             </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="budget_prefix_label">Prefijo Presup.</label>
-                                <input type="text" id="company-budget-prefix" class="form-input" placeholder="P-" style="padding: 8px;">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label" style="font-size: 0.85rem;">Modelo Visual</label>
+                                    <select id="company-invoice-model" class="form-select" style="padding: 8px;">
+                                        <option value="MODERN">MODERN - Azul Marino con Dorado</option>
+                                        <option value="CLASSIC">CLASSIC - Blanco y Negro Clásico</option>
+                                        <option value="COMPACT">COMPACT - Compacto y Minimalista</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: flex-end;">
+                                    <div style="display: flex; gap: 8px;">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.previewInvoiceModel()" style="flex: 1; padding: 8px; font-size: 0.8rem;">👁️ Ver Modelos</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.renumberInvoices()" style="flex: 1; padding: 8px; font-size: 0.8rem;">🔢 Renumerar</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Configuración de Seguimiento (Tracking URL) -->
+                    <!-- AYUDA Y SOPORTE -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="help_support_title">Ayuda y Soporte</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px;">
+                                <a href="#" class="btn btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;"
+                                    onclick="document.querySelector('.settings-tab-btn[data-tab=tab-datos]').click(); return false;">
+                                    📖 <span data-i18n="user_manual_button">Manual de Usuario</span>
+                                </a>
+                                <a href="mailto:soporte@reparapp.com" class="btn btn-secondary"
+                                    style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
+                                    ✉️ <span>Email</span>
+                                </a>
+                                <a href="https://wa.me/34747488897" target="_blank" class="btn btn-secondary"
+                                    style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; background: rgba(37, 211, 102, 0.2); border-color: rgba(37, 211, 102, 0.4); color: #25d366;">
+                                    💬 <span>WhatsApp</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
 
             </div>
 
             <!-- TAB 2: SISTEMA -->
             <div id="tab-sistema" class="settings-tab-content">
 
-                <!-- APARIENCIA -->
-                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_appearance_title">Apariencia</h4>
+                <div class="settings-column">
 
-                <div class="card">
-                    <div class="card-body">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
-                            <!-- Tema Visual -->
+                    <!-- APARIENCIA -->
+                    <div class="card">
+                        <div class="card-header">
                             <div>
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_theme_title">Tema Visual</label>
-                                <div class="segmented-control" style="margin-top: 4px;">
-                                    <button type="button" class="segmented-option active" id="btn-theme-dark"
-                                        onclick="app.setTheme('dark')">
-                                        <span class="icon">🌙</span>
-                                        <span data-i18n="set_theme_dark">Oscuro</span>
-                                    </button>
-                                    <button type="button" class="segmented-option" id="btn-theme-light"
-                                        onclick="app.setTheme('light')">
-                                        <span class="icon">☀️</span>
-                                        <span data-i18n="set_theme_light">Claro</span>
-                                    </button>
-                                </div>
-                                <label class="form-label" style="font-size: 0.8rem; margin-top: 10px;">Color de Acento</label>
-                                <select id="theme-color-select" class="form-select" style="padding: 6px; margin-top: 4px;" onchange="app.setAccentColor(this.value)">
-                                    <option value="#00A8FF">🔵 Azul Eléctrico</option>
-                                    <option value="#00FFC6">🟢 Verde Neón</option>
-                                    <option value="#9B4DFF">🟣 Púrpura</option>
-                                    <option value="#FF6B35">🟠 Naranja</option>
-                                    <option value="#FFD700">🟡 Dorado</option>
-                                    <option value="#FF4757">🔴 Rojo</option>
-                                    <option value="#FFFFFF">⚪ Blanco</option>
-                                </select>
-                            </div>
-
-                            <!-- Idioma -->
-                            <div>
-                                <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_language">Idioma de la aplicación</label>
-                                <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
-                                    style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif; padding: 8px; margin-top: 4px;">
-                                    <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
-                                    <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
-                                    <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
-                                    <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
-                                    <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
-                                </select>
+                                <h3 class="card-title" data-i18n="settings_appearance_title">Apariencia</h3>
                             </div>
                         </div>
-
-                        <!-- Sonidos del Sistema -->
-                        <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
-                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                                <!-- Tema Visual -->
                                 <div>
-                                    <span style="font-size: 0.85rem; font-weight: 500;" data-i18n="system_sounds_label">Sonidos del Sistema</span>
-                                    <p style="font-size: 0.75rem; color: var(--text-secondary); margin: 2px 0 0 0;" data-i18n="system_sounds_desc">Activa sonidos de caja, escaneo y avisos</p>
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_theme_title">Tema Visual</label>
+                                    <select id="theme-select" class="form-select" style="margin-top: 4px;" onchange="app.setTheme(this.value)">
+                                        <option value="dark" data-i18n="set_theme_dark">🌙 Oscuro</option>
+                                        <option value="light" data-i18n="set_theme_light">☀️ Claro</option>
+                                    </select>
+                                    <label class="form-label" style="font-size: 0.8rem; margin-top: 10px;">Color de Acento</label>
+                                    <select id="theme-color-select" class="form-select" style="padding: 6px; margin-top: 4px;" onchange="app.setAccentColor(this.value)">
+                                        <option value="#00A8FF">🔵 Azul Eléctrico</option>
+                                        <option value="#00FFC6">🟢 Verde Neón</option>
+                                        <option value="#9B4DFF">🟣 Púrpura</option>
+                                        <option value="#FF6B35">🟠 Naranja</option>
+                                        <option value="#FFD700">🟡 Dorado</option>
+                                        <option value="#FF4757">🔴 Rojo</option>
+                                        <option value="#FFFFFF">⚪ Blanco</option>
+                                    </select>
                                 </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="system-sounds-toggle" onchange="window.settingsUI.toggleSystemSounds(this.checked)">
-                                    <span class="slider round"></span>
-                                </label>
+                                <div>
+                                    <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_language">Idioma de la aplicación</label>
+                                    <select id="app-language-selector" class="form-select" onchange="i18n.setLocale(this.value)"
+                                        style="font-family: 'Outfit', 'Noto Color Emoji', sans-serif; padding: 8px; margin-top: 4px;">
+                                        <option value="es" data-i18n="lang_es">🇪🇸 Español</option>
+                                        <option value="en" data-i18n="lang_en">🇬🇧 Inglés</option>
+                                        <option value="fr" data-i18n="lang_fr">🇫🇷 Francés</option>
+                                        <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
+                                        <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                                <div style="display: flex; align-items: center; justify-content: space-between;">
+                                    <div>
+                                        <span style="font-size: 0.85rem; font-weight: 500;" data-i18n="system_sounds_label">Sonidos del Sistema</span>
+                                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin: 2px 0 0 0;" data-i18n="system_sounds_desc">Activa sonidos de caja, escaneo y avisos</p>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="system-sounds-toggle" onchange="window.settingsUI.toggleSystemSounds(this.checked)">
+                                        <span class="slider round"></span>
+                                    </label>
+                                </div>
+                                <div id="sound-pickers-container" style="margin-top: 12px; display: none;">
+                                    <div class="sound-picker-row">
+                                        <span class="sound-picker-label" data-i18n="sound_cash_register">Caja y Venta</span>
+                                        <span class="sound-picker-filename" id="sound-cash-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('cash')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.cash)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('cash')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
+                                    <div class="sound-picker-row">
+                                        <span class="sound-picker-label" data-i18n="sound_scan">Escaneo</span>
+                                        <span class="sound-picker-filename" id="sound-scan-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('scan')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.scan)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('scan')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
+                                    <div class="sound-picker-row">
+                                        <span class="sound-picker-label" data-i18n="sound_save_repair">Guardado Reparación</span>
+                                        <span class="sound-picker-filename" id="sound-repair-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('repair')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.repair)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('repair')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
+                                    <div class="sound-picker-row">
+                                        <span class="sound-picker-label" data-i18n="sound_error">Aviso de Error</span>
+                                        <span class="sound-picker-filename" id="sound-error-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('error')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.error)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('error')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <input type="file" id="sound-file-input" accept="audio/*" style="display:none;" onchange="window.settingsUI.handleSoundFileSelected(event)">
+                        </div>
+                    </div>
+
+                    <!-- ETIQUETA E IMPRESORA -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_printer_title">Etiqueta e Impresora</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
+                                <div>
+                                    <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_conn_label">Tipo de Conexión</label>
+                                    <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
+                                        <option value="system">Predeterminado Sistema (OS)</option>
+                                        <option value="wifi">Red / WiFi (TCP/IP)</option>
+                                        <option value="bluetooth">Bluetooth (Puerto COM)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="pos-printer-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="paper_size_label">Tamaño de Papel</label>
+                                    <select id="pos-printer-type" class="form-select" style="padding: 8px; width: 100%;">
+                                        <option value="58mm">Térmica 58mm (Recibo)</option>
+                                        <option value="80mm">Térmica 80mm (Recibo grande)</option>
+                                        <option value="57mm">Mini (57mm)</option>
+                                        <option value="label">Etiquetas (Label)</option>
+                                        <option value="a4">Estándar (A4)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="printer-field-system" class="printer-conn-field">
+                                <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
+                                <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
+                                <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
+                            </div>
+                            <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
+                                <div>
+                                    <label for="pos-printer-ip" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_ip">Dirección IP de Impresora</label>
+                                    <input type="text" id="pos-printer-ip" class="form-input" placeholder="Ej: 192.168.1.100" style="padding: 8px; width: 100%;">
+                                </div>
+                                <div>
+                                    <label for="pos-printer-port" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_port">Puerto</label>
+                                    <input type="number" id="pos-printer-port" class="form-input" placeholder="9100" value="9100" style="padding: 8px; width: 100%;">
+                                </div>
+                            </div>
+                            <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
+                                <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
+                                <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
+                                <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
+                            </div>
+                            <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
+                                <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>
+                                <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
+                                <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
                             </div>
                         </div>
                     </div>
+
                 </div>
 
-                <!-- IMPRESORA -->
-                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_printer_title">Etiqueta e Impresora</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
-                            <div>
-                                <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_conn_label">Tipo de Conexión</label>
-                                <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
-                                    <option value="system">Predeterminado Sistema (OS)</option>
-                                    <option value="wifi">Red / WiFi (TCP/IP)</option>
-                                    <option value="bluetooth">Bluetooth (Puerto COM)</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="pos-printer-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="paper_size_label">Tamaño de Papel</label>
-                                <select id="pos-printer-type" class="form-select" style="padding: 8px; width: 100%;">
-                                    <option value="58mm">Térmica 58mm (Recibo)</option>
-                                    <option value="80mm">Térmica 80mm (Recibo grande)</option>
-                                    <option value="57mm">Mini (57mm)</option>
-                                    <option value="label">Etiquetas (Label)</option>
-                                    <option value="a4">Estándar (A4)</option>
-                                </select>
-                            </div>
+                <div class="settings-column">
+
+                    <!-- PLANTILLAS WHATSAPP -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2 class="card-title" data-i18n="settings_whatsapp_templates">Plantillas WhatsApp</h2>
+                            <p class="card-subtitle" data-i18n="set_tpl_title">Plantillas de Mensajes</p>
                         </div>
-                        <div id="printer-field-system" class="printer-conn-field">
-                            <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
-                            <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
-                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
-                        </div>
-                        <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
-                            <div>
-                                <label for="pos-printer-ip" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_ip">Dirección IP de Impresora</label>
-                                <input type="text" id="pos-printer-ip" class="form-input" placeholder="Ej: 192.168.1.100" style="padding: 8px; width: 100%;">
-                            </div>
-                            <div>
-                                <label for="pos-printer-port" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_port">Puerto</label>
-                                <input type="number" id="pos-printer-port" class="form-input" placeholder="9100" value="9100" style="padding: 8px; width: 100%;">
-                            </div>
-                        </div>
-                        <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
-                            <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
-                            <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
-                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
-                        </div>
-                        <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
-                            <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>
-                            <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
-                            <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
+                        <div class="card-body">
+                            <p style="margin-bottom: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
+                                <span data-i18n="set_tpl_help">Personaliza los mensajes que se envían
+                                    automáticamente al cliente.
+                                    Usa estas variables:</span>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CLIENTE}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{DISPOSITIVO}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{MODELO}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{PRECIO}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{URL}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{TRACKING_LINK}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{IMEI}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{REPUESTOS}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CHECKLIST}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{PROBLEMA}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{SOLUCION}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{FECHA_ADMISION}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{FECHA_ENTREGA}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{NOTAS}</code>
+                                <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CONTRASENA}</code>
+                            </p>
+                            <form id="form-templates">
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-pendiente">
+                                        <span class="form-label">Mensaje Recepción</span>
+                                        <span class="template-collapse-icon">➖</span>
+                                    </div>
+                                    <div class="template-collapse-body open" id="body-tpl-pendiente">
+                                        <textarea id="tpl-pendiente" class="form-input" rows="6"
+                                            placeholder="Hola {CLIENTE}, hemos recibido su {MODELO}..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-entregado">
+                                        <span class="form-label">Mensaje Entrega</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-entregado">
+                                        <textarea id="tpl-entregado" class="form-input" rows="6"
+                                            placeholder="Hola {CLIENTE}, su {MODELO} ya está listo..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v13a2 2 0 0 1-2 2z"></path>
+                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                            <polyline points="7 3 7 8 15 8"></polyline>
+                                        </svg>
+                                        <span data-i18n="set_btn_save_tpl">Guardar</span>
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" id="btn-reset-templates"
+                                        style="display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                        title="Restaurar valores por defecto" data-i18n-title="title_restore">
+                                        <span data-i18n="set_btn_restore_tpl">Restaurar</span>
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
-                </div>
 
-                <!-- PLANTILLAS WHATSAPP -->
-                <h4 class="settings-grid-full" style="color: var(--electric-purple); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_whatsapp_templates">Plantillas WhatsApp</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-header">
-                        <h2 class="card-title" data-i18n="set_tpl_title">Plantillas de Mensajes (WhatsApp)</h2>
-                    </div>
-                    <div class="card-body">
-                        <p style="margin-bottom: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
-                            <span data-i18n="set_tpl_help">Personaliza los mensajes que se envían
-                                automáticamente al cliente.
-                                Usa estas variables:</span>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CLIENTE}</code>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{DISPOSITIVO}</code>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{PRECIO}</code>
-                            <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{URL}</code>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{IMEI}</code>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{REPUESTOS}</code>
-                            <code
-                                style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CHECKLIST}</code>
-                        </p>
-
-                        <form id="form-templates">
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="set_tpl_label_pending">Estado: Recibido /
-                                    Pendiente</label>
-                                <textarea id="tpl-pendiente" class="form-input" rows="6"
-                                    placeholder="Hola {CLIENTE}, hemos recibido tu {DISPOSITIVO}..."
-                                    data-i18n-placeholder="set_tpl_pending_placeholder"></textarea>
+                    <!-- TEXTOS LEGALES -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_legal_data">Textos Legales</h3>
                             </div>
-
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="set_tpl_label_budget">Estado: Presupuesto
-                                    Disponible</label>
-                                <textarea id="tpl-presupuesto" class="form-input" rows="6"
-                                    placeholder="Hola {CLIENTE}, ya tenemos el presupuesto..."
-                                    data-i18n-placeholder="set_tpl_budget_placeholder"></textarea>
+                        </div>
+                        <div class="card-body">
+                            <div class="template-collapse">
+                                <div class="template-collapse-header" data-target="legal-gdpr-text">
+                                    <span class="form-label" data-i18n="settings_legal_gdpr_label">Texto RGPD / Protección de Datos</span>
+                                    <span class="template-collapse-icon">➖</span>
+                                </div>
+                                <div class="template-collapse-body open" id="body-legal-gdpr-text">
+                                    <textarea id="legal-gdpr-text" class="form-input" rows="4" placeholder="De conformidad con el Reglamento General de Protección de Datos..."></textarea>
+                                </div>
                             </div>
-
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="set_tpl_label_ready">Estado: Reparado /
-                                    Listo</label>
-                                <textarea id="tpl-reparado" class="form-input" rows="6"
-                                    style="border-color: var(--status-completed);"
-                                    placeholder="Hola {CLIENTE}, tu equipo está listo..."
-                                    data-i18n-placeholder="set_tpl_ready_placeholder"></textarea>
+                            <div class="template-collapse">
+                                <div class="template-collapse-header" data-target="legal-warranty-text">
+                                    <span class="form-label" data-i18n="settings_legal_warranty_label">Texto de Garantía</span>
+                                    <span class="template-collapse-icon">➕</span>
+                                </div>
+                                <div class="template-collapse-body" id="body-legal-warranty-text">
+                                    <textarea id="legal-warranty-text" class="form-input" rows="4" placeholder="Este dispositivo tiene una garantía de 3 meses..."></textarea>
+                                </div>
                             </div>
-
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="set_tpl_label_delivered">Estado:
-                                    Entregado</label>
-                                <textarea id="tpl-entregado" class="form-input" rows="6"
-                                    placeholder="Gracias por confiar en nosotros..."
-                                    data-i18n-placeholder="set_tpl_delivered_placeholder"></textarea>
-                            </div>
-
                             <div class="form-actions">
-                                <button type="submit" class="btn btn-primary">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
-                                        fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v13a2 2 0 0 1-2 2z">
-                                        </path>
-                                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                                        <polyline points="7 3 7 8 15 8"></polyline>
-                                    </svg>
-                                    <span data-i18n="set_btn_save_tpl">Guardar Plantillas</span>
-                                </button>
-                                <button type="button" class="btn btn-secondary" id="btn-reset-templates"
-                                    style="display: flex; align-items: center; justify-content: center; gap: 8px;"
-                                    title="Restaurar valores por defecto" data-i18n-title="title_restore">
-                                    <span data-i18n="set_btn_restore_tpl">Restaurar</span>
-                                </button>
+                                <button type="button" class="btn btn-primary" id="btn-save-legal" style="display: flex; align-items: center; justify-content: center; gap: 8px;" data-i18n="set_btn_save_legal">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v13a2 2 0 0 1-2 2z"></path>
+                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                            <polyline points="7 3 7 8 15 8"></polyline>
+                                        </svg>
+                                        Guardar
+                                    </button>
+                                <button type="button" class="btn btn-secondary" id="btn-reset-legal" data-i18n="btn_reset">Restaurar</button>
                             </div>
-                        </form>
+                        </div>
                     </div>
+
                 </div>
 
-                <!-- DATOS LEGALES -->
-                <h4 class="settings-grid-full" style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_legal_data">Datos Legales</h4>
-                <div class="card">
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_legal_gdpr_label">Texto RGPD / Protección de Datos</label>
-                            <textarea id="legal-gdpr-text" class="form-input" rows="4" style="font-size:0.85rem;" placeholder="De conformidad con el Reglamento General de Protección de Datos..."></textarea>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" style="font-size: 0.85rem;" data-i18n="settings_legal_warranty_label">Texto de Garantía</label>
-                            <textarea id="legal-warranty-text" class="form-input" rows="4" style="font-size:0.85rem;" placeholder="Este dispositivo tiene una garantía de 3 meses..."></textarea>
-                        </div>
-                        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px;">
-                            <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-legal" data-i18n="btn_reset">Restaurar</button>
-                            <button type="button" class="btn btn-primary btn-sm" id="btn-save-legal" data-i18n="set_btn_save">Guardar</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- SEGURIDAD Y STAFF -->
-                <h4 class="settings-grid-full" style="color: var(--danger); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="admin_users_title">Seguridad y Staff</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <div style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_name">Nombre</label>
-                                <input type="text" id="staff-name" class="form-input" placeholder="Nombre">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_role">Rol</label>
-                                <select id="staff-role" class="form-input">
-                                    <option value="admin">👑 Jefe</option>
-                                    <option value="employee">🛠️ Técnico</option>
-                                </select>
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_pin">PIN</label>
-                                <input type="password" id="staff-pin" class="form-input" placeholder="****" maxlength="4" style="text-align: center;">
-                            </div>
-                            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                                <label class="form-label" style="font-size: 0.75rem;">&nbsp;</label>
-                                <button class="btn btn-primary" id="btn-add-staff"
-                                    onclick="window.settingsUI.handleAddStaff()"
-                                    style="height: 40px; width: 100%; margin-bottom: 0; padding: 0; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; justify-content: center;">
-                                    <span data-i18n="set_sec_btn_create">CREAR</span>
-                                </button>
-                            </div>
-                        </div>
-                        <div id="staff-list-container"
-                            style="margin-top: 20px; max-height: 200px; overflow-y: auto; border-top: 1px solid var(--border-color); padding-top: 15px;">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Cerrar Sesión -->
-                <div class="card settings-grid-full" style="margin-top: 10px; border: 1px solid rgba(255, 71, 87, 0.4); background: rgba(255, 71, 87, 0.05);">
-                    <div style="padding: var(--spacing-md); display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-md); flex-wrap: wrap;">
-                        <div>
-                            <h4 style="margin: 0; color: var(--danger); font-size: 1.1rem;" data-i18n="auth_logout_confirm_title">Cerrar Sesión</h4>
-                            <p style="margin: 5px 0 0 0; font-size: 0.85rem; color: var(--text-secondary);">Finaliza tu sesión actual y vuelve a la pantalla de acceso.</p>
-                        </div>
-                        <button class="btn btn-danger" onclick="authUI.handleLogout()" style="font-weight: 600;">
-                            <span data-i18n="nav_logout">Cerrar Sesión</span>
-                        </button>
-                    </div>
-                </div>
             </div>
 
             <!-- TAB 3: DATOS -->
             <div id="tab-datos" class="settings-tab-content">
 
-                <!-- GOOGLE DRIVE -->
-                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 0 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_drive_title">Google Drive</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <div id="cloud-sync-status"
-                            style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
-                            <span id="drive-status-text"
-                                style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
-                                data-i18n="set_drive_status_unknown">Estado Desconocido</span>
+                <div class="settings-column">
+
+                    <!-- GOOGLE DRIVE -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_drive_title">Google Drive</h3>
+                            </div>
                         </div>
-                        <details style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
-                            <summary style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;" data-i18n="set_drive_advanced">⚙️ Configuración Avanzada (Opcional)</summary>
-                            <label style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google Client ID (Personalizado)</label>
-                            <input type="text" id="drive-client-id" class="form-input" placeholder="Introduce tu Client ID..." style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
-                                onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); })">
-                        </details>
-                        <button class="btn btn-warning" id="btn-drive-connect"
-                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
-                            onclick="window.settingsUI.handleConnectDrive()">
-                            ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
-                        </button>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <button class="btn btn-secondary" id="btn-backup-drive"
-                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
-                                onclick="window.settingsUI.handleDriveBackup()">Guardar Copia</button>
-                            <button class="btn btn-secondary" id="btn-restore-drive"
-                                style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
-                                onclick="window.settingsUI.handleDriveRestore()">
-                                <span data-i18n="set_drive_btn_restore">Restaurar</span>
+                        <div class="card-body">
+                            <div id="cloud-sync-status"
+                                style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
+                                <span id="drive-status-text"
+                                    style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
+                                    data-i18n="set_drive_status_unknown">Estado Desconocido</span>
+                            </div>
+                            <details style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
+                                <summary style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;" data-i18n="set_drive_advanced">⚙️ Configuración Avanzada (Opcional)</summary>
+                                <label style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google Client ID (Personalizado)</label>
+                                <input type="text" id="drive-client-id" class="form-input" placeholder="Introduce tu Client ID..." style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
+                                    onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); })">
+                            </details>
+                            <button class="btn btn-warning" id="btn-drive-connect"
+                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                                onclick="window.settingsUI.handleConnectDrive()">
+                                ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
                             </button>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <button class="btn btn-secondary" id="btn-backup-drive"
+                                    style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
+                                    onclick="window.settingsUI.handleDriveBackup()">Guardar Copia</button>
+                                <button class="btn btn-secondary" id="btn-restore-drive"
+                                    style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
+                                    onclick="window.settingsUI.handleDriveRestore()">
+                                    <span data-i18n="set_drive_btn_restore">Restaurar</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- CARPETAS LOCALES -->
-                <h4 class="settings-grid-full" style="color: var(--electric-cyan); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_local_folders_title">Carpetas Locales</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_local_folders_desc">Selecciona las carpetas para guardar facturas y tickets</p>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
-                            <div>
-                                <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_invoice">Carpeta Facturas</label>
-                                <button class="btn btn-secondary btn-sm" id="btn-pick-invoice-folder"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
-                                    onclick="window.settingsUI.pickInvoiceFolder()">
-                                    📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
-                                </button>
-                                <span id="invoice-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
-                            </div>
-                            <div>
-                                <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_ticket">Carpeta Tickets</label>
-                                <button class="btn btn-secondary btn-sm" id="btn-pick-ticket-folder"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
-                                    onclick="window.settingsUI.pickTicketFolder()">
-                                    📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
-                                </button>
-                                <span id="ticket-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                    <!-- BACKUPS -->
+                    <div class="card">
+                        <div class="card-header" style="margin-bottom: var(--spacing-sm);">
+                            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                                <div>
+                                    <h3 class="card-title" data-i18n="set_tab_backup">Backups</h3>
+                                </div>
+                                <div title="Importar sobrescribe datos" data-i18n-title="set_backup_warn_overwrite"
+                                    style="cursor:help;">⚠️</div>
                             </div>
                         </div>
-                        <div style="border-top: 1px dashed var(--border-color); padding-top: 12px;">
-                            <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="set_backup_auto_help">Copia de seguridad automática al cerrar la app</p>
-                            <div id="auto-backup-status"
-                                style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--status-rejected); background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 6px;">
-                                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
-                                <span data-i18n="set_backup_status_none">Sin configurar</span>
+                        <div class="card-body" style="margin-bottom: 0;">
+                            <div style="display: flex; flex-direction: column; gap: var(--spacing-md);">
+
+                                <!-- EXPORT -->
+                                <div>
+                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">Exportar</label>
+                                    <select id="export-select" class="form-input" style="width: 100%;">
+                                        <option value="hybrid-zip" data-desc="ZIP con backup_data.json (14 entidades, sin wrapper) + metadata.json + 14 CSVs + PDFs de facturas + fotos comprimidas JPEG 40% 800×800. Compatible con Android.">📦 Backup Completo</option>
+                                        <option value="perfect-json" data-desc="JSON puro con TODOS los datos en formato BackupData (14 entidades al root, sin wrapper, sin version). Fidelidad absoluta compatible con Android 1:1.">💎 Exportación 1:1</option>
+                                        <option value="invoices-zip" data-desc="ZIP con CSVs de facturas, gastos e ingresos + PDFs de cada factura. Ideal para entregar a gestoría.">📄 Facturas y Tickets</option>
+                                        <option value="gestoria-zip" data-desc="ZIP con CSVs organizados por trimestre fiscal (YYYY/QT/). Incluye facturas emitidas, gastos y otros ingresos por periodo.">🧾 Datos Contables</option>
+                                        <option value="inventory" data-desc="JSON con solo productos (stock) y proveedores. Ligero, ideal para transferir inventario entre dispositivos.">📦 Inventario</option>
+                                    </select>
+                                    <div id="export-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
+                                        ZIP con backup_data.json (14 entidades sin wrapper) + metadata.json + CSVs + PDFs + fotos JPEG 40%.
+                                    </div>
+                                    <button class="btn btn-primary btn-sm" id="btn-execute-export" style="width: 100%; justify-content: center;">
+                                        Exportar
+                                    </button>
+                                </div>
+
+                                <!-- IMPORT -->
+                                <div>
+                                    <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 6px;">Importar</label>
+                                    <select id="import-select" class="form-input" style="width: 100%;">
+                                        <option value="backup" data-desc="Selecciona un archivo .json o .zip. Auto-detecta: BackupData raw (Android), wrapped (Drive), ZIP híbrido con CSVs/PDFs/fotos. Importa fusionando.">📥 Backup Completo</option>
+                                        <option value="inventory" data-desc="JSON con solo productos (stockItems) y proveedores. Compatible con exportación 'Inventario' de Android.">📦 Inventario</option>
+                                        <option value="legacy" data-desc="JSON legado con clientes, reparaciones y facturas (3 entidades). Para migrar desde versiones antiguas o terceros.">🕰️ Migración Legado</option>
+                                        <option value="restore-1to1" data-desc="⚠️ BORRA TODOS los datos actuales y los reemplaza con los del archivo .json (formato BackupData raw o wrapped). Operación irreversible.">⚠️ Restauración 1:1</option>
+                                        <option value="csv" data-desc="Importador universal CSV con mapeo inteligente de columnas. Soporta formatos RepairShopr, RepairDesk y genérico.">📄 CSV (Importador Universal)</option>
+                                    </select>
+                                    <div id="import-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
+                                        Selecciona .json o .zip. Auto-detecta BackupData raw (Android), wrapped (Drive) o ZIP híbrido.
+                                    </div>
+                                    <input type="file" id="backup-input-file" accept=".json,.zip,.csv" style="display: none;">
+                                    <input type="file" id="import-input-csv" accept=".csv" style="display: none;">
+                                    <button class="btn btn-secondary btn-sm" id="btn-execute-import" style="width: 100%; justify-content: center; border-color: #ffa500; color: #ffa500;">
+                                        Importar
+                                    </button>
+                                    <button class="btn btn-secondary btn-sm" id="btn-trigger-import-csv" style="display: none;">CSV</button>
+                                </div>
+
                             </div>
-                            <button class="btn btn-primary btn-sm" id="btn-setup-autobackup"
-                                data-i18n="set_backup_btn_setup"
-                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                📂 <span>Configurar Backup Automático</span>
+                        </div>
+                    </div>
+
+                    <!-- CARPETAS LOCALES -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_local_folders_title">Carpetas Locales</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_local_folders_desc">Selecciona las carpetas para guardar facturas y tickets</p>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                                <div>
+                                    <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_invoice">Carpeta Facturas</label>
+                                    <button class="btn btn-secondary btn-sm" id="btn-pick-invoice-folder"
+                                        style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.pickInvoiceFolder()">
+                                        📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
+                                    </button>
+                                    <span id="invoice-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                                </div>
+                                <div>
+                                    <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_ticket">Carpeta Tickets</label>
+                                    <button class="btn btn-secondary btn-sm" id="btn-pick-ticket-folder"
+                                        style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.pickTicketFolder()">
+                                        📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
+                                    </button>
+                                    <span id="ticket-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                                </div>
+                            </div>
+                            <div style="border-top: 1px dashed var(--border-color); padding-top: 12px;">
+                                <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="set_backup_auto_help">Copia de seguridad automática diaria</p>
+                                <div id="auto-backup-status"
+                                    style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--status-rejected); background: rgba(0,0,0,0.2); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 6px;">
+                                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
+                                    <span data-i18n="set_backup_status_none">Sin configurar</span>
+                                </div>
+                                <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+                                    <label style="font-size: 0.8rem; color: var(--text-secondary);">Hora:</label>
+                                    <select id="autobackup-hour" class="form-input" style="width: auto; min-width: 60px;">
+                                        <option value="0">00</option><option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option><option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option><option value="9">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option>
+                                    </select>
+                                    <span style="color: var(--text-secondary);">:</span>
+                                    <select id="autobackup-minute" class="form-input" style="width: auto; min-width: 60px;">
+                                        <option value="0">00</option><option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option><option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option><option value="9">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option><option value="31">31</option><option value="32">32</option><option value="33">33</option><option value="34">34</option><option value="35">35</option><option value="36">36</option><option value="37">37</option><option value="38">38</option><option value="39">39</option><option value="40">40</option><option value="41">41</option><option value="42">42</option><option value="43">43</option><option value="44">44</option><option value="45">45</option><option value="46">46</option><option value="47">47</option><option value="48">48</option><option value="49">49</option><option value="50">50</option><option value="51">51</option><option value="52">52</option><option value="53">53</option><option value="54">54</option><option value="55">55</option><option value="56">56</option><option value="57">57</option><option value="58">58</option><option value="59">59</option>
+                                    </select>
+                                    <label style="font-size: 0.8rem; display: flex; align-items: center; gap: 4px; margin-left: auto;">
+                                        <input type="checkbox" id="autobackup-enabled" style="accent-color: var(--accent-color);">
+                                        <span data-i18n="set_backup_auto_enable">Automático</span>
+                                    </label>
+                                </div>
+                                <button class="btn btn-primary btn-sm" id="btn-setup-autobackup"
+                                    data-i18n="set_backup_btn_setup"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                    📂 <span>Configurar Carpeta de Backup</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="settings-column">
+
+                    <!-- MANTENIMIENTO -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" data-i18n="settings_maintenance_title">Mantenimiento</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;" data-i18n="settings_maintenance_desc">
+                                Herramientas avanzadas para limpieza de base de datos.
+                            </p>
+                            <button class="btn btn-secondary" id="btn-deduplicate"
+                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
                             </button>
+
+                            <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
+                                <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                                    data-i18n="set_sec_diag_help">
+                                    Herramienta de emergencia para reconectar reparaciones y facturas huérfanas.
+                                </p>
+                                <button id="btn-diagnose-data" class="btn btn-warning"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                    <span style="font-size: 1.2rem;">🩺</span> <span data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
+                                </button>
+                            </div>
+
+                            <div style="margin-top: 20px; padding-top: 15px; border-top: 2px solid rgba(255, 71, 87, 0.3);">
+                                <h4 style="color: var(--danger); margin: 0 0 8px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
+                                <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
+                                    data-i18n="set_sec_danger_help">
+                                    Esta acción eliminará permanentemente todos los clientes, reparaciones y facturas.
+                                </p>
+                                <button class="btn btn-danger" id="btn-clear-data"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
+                                    onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
+                                    🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Copias de Seguridad (Importar/Exportar) -->
-                <div class="card settings-grid-full">
-                    <div class="card-header" style="margin-bottom: var(--spacing-sm);">
-                        <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                    <!-- AYUDA Y FAQ -->
+                    <div class="card">
+                        <div class="card-header">
                             <div>
-                                <h3 class="card-title" data-i18n="set_tab_backup">Backups</h3>
+                                <h3 class="card-title" data-i18n="set_help_title">Ayuda y FAQ</h3>
                             </div>
-                            <div title="Importar sobrescribe datos" data-i18n-title="set_backup_warn_overwrite"
-                                style="cursor:help;">⚠️</div>
                         </div>
-                    </div>
-                    <div class="card-body" style="margin-bottom: 0;">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-sm);">
-                            <!-- Exportar -->
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <span
-                                    style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;"
-                                    data-i18n="ges_movements">Exportar</span>
-                                <button class="btn btn-secondary btn-sm" id="btn-export-backup"
-                                    title="Formato PC Nativo" data-i18n-title="set_backup_pc_format"
-                                    style="justify-content: center; background: linear-gradient(135deg, rgba(0, 120, 215, 0.25), rgba(0, 168, 243, 0.2)); border: 1px solid rgba(0, 168, 243, 0.5); color: #00a8f3; font-weight: 600;">
-                                    <svg width="16" height="16" viewBox="0 0 88 88"
-                                        style="margin-right: 6px; vertical-align: middle;">
-                                        <path fill="#00adef"
-                                            d="M0 12.5l35.7-4.9v34.5H0zM40 6.9l47.5-6.5v43.2H40zM87.5 48.3v43.2L40 84.6V48.3zM35.7 80.9L0 76v-28h35.7z" />
-                                    </svg>
-                                    <span data-i18n="set_backup_pc_title">PC Nativo</span>
-                                </button>
-                                <button class="btn btn-primary btn-sm" id="btn-export-universal"
-                                    title="Compatible con Android (ReparApp)"
-                                    data-i18n-title="set_backup_android_compat"
-                                    style="justify-content: center; background: #28a745; border-color: #28a745;">
-                                    <span data-i18n="set_backup_android_title">ANDROID / UNIVERSAL
-                                        (Recomendado)</span>
-                                </button>
+                        <div class="card-body">
+                            <div id="help-content-guide" class="help-section" style="margin-bottom: 16px;">
+                                <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
                             </div>
-                            <!-- Importar -->
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <span
-                                    style="font-size: 0.75rem; color: var(--status-in-progress); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;"
-                                    data-i18n="ges_btn_sync_income">Importar</span>
-                                <input type="file" id="backup-input-json" accept=".json" style="display: none;">
-                                <button class="btn btn-secondary btn-sm"
-                                    onclick="document.getElementById('backup-input-json').click()" title="Importar JSON"
-                                    data-i18n-title="set_backup_import_json_title"
-                                    style="justify-content: center; background: rgba(255, 255, 255, 0.95); border: 1px solid #e5e7eb; color: #1f2937; font-weight: 700;">
-                                    <svg width="18" height="18" viewBox="0 0 24 28"
-                                        style="margin-right: 6px; vertical-align: middle;">
-                                        <!-- Document outline with folded corner -->
-                                        <path d="M2 2h14l6 6v18H2z" fill="white" stroke="#1f2937" stroke-width="1.5" />
-                                        <path d="M16 2v6h6" fill="none" stroke="#1f2937" stroke-width="1.5" />
-                                        <!-- Curly braces with colon { : } -->
-                                        <text x="5" y="18" font-family="Arial, sans-serif" font-size="9"
-                                            font-weight="bold" fill="#1f2937">{:}</text>
-                                    </svg>
-                                    <span data-i18n="set_backup_import_json">JSON</span>
-                                </button>
-                                <input type="file" id="backup-input-zip" accept=".zip" style="display: none;">
-                                <button class="btn btn-secondary btn-sm"
-                                    onclick="document.getElementById('backup-input-zip').click()" title="Importar ZIP"
-                                    data-i18n-title="set_backup_import_zip_title"
-                                    style="justify-content: center; background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(168, 85, 247, 0.2)); border: 1px solid rgba(139, 92, 246, 0.5); color: #a78bfa; font-weight: 600;">
-                                    <svg width="18" height="18" viewBox="0 0 24 24"
-                                        style="margin-right: 6px; vertical-align: middle;">
-                                        <!-- Yellow file cabinet -->
-                                        <rect x="3" y="3" width="12" height="18" rx="1" fill="#d4a017" stroke="#8b6914"
-                                            stroke-width="0.5" />
-                                        <!-- Top drawer -->
-                                        <rect x="4" y="4" width="10" height="7" fill="#f0c030" stroke="#8b6914"
-                                            stroke-width="0.5" />
-                                        <rect x="6" y="6" width="6" height="2" fill="white" rx="0.5" />
-                                        <!-- Bottom drawer -->
-                                        <rect x="4" y="12" width="10" height="7" fill="#f0c030" stroke="#8b6914"
-                                            stroke-width="0.5" />
-                                        <rect x="6" y="14" width="6" height="2" fill="white" rx="0.5" />
-                                        <!-- Grey clamp/zipper -->
-                                        <rect x="14" y="5" width="3" height="14" fill="#6b7280" />
-                                        <rect x="16" y="3" width="5" height="4" rx="1" fill="#9ca3af" />
-                                        <rect x="16" y="17" width="5" height="4" rx="1" fill="#9ca3af" />
-                                        <!-- Zipper teeth -->
-                                        <line x1="17" y1="8" x2="19" y2="8" stroke="#4b5563" stroke-width="1" />
-                                        <line x1="17" y1="10" x2="19" y2="10" stroke="#4b5563" stroke-width="1" />
-                                        <line x1="17" y1="12" x2="19" y2="12" stroke="#4b5563" stroke-width="1" />
-                                        <line x1="17" y1="14" x2="19" y2="14" stroke="#4b5563" stroke-width="1" />
-                                        <line x1="17" y1="16" x2="19" y2="16" stroke="#4b5563" stroke-width="1" />
-                                    </svg>
-                                    <span data-i18n="set_backup_import_zip">ZIP</span>
-                                </button>
-                                <input type="file" id="import-input-csv" accept=".csv" style="display: none;">
-                                <button class="btn btn-secondary btn-sm"
-                                    id="btn-trigger-import-csv"
-                                    title="Importador Universal CSV"
-                                    style="justify-content: center; background: rgba(0, 255, 204, 0.15); border: 1px solid rgba(0, 255, 204, 0.4); color: #00ffcc; font-weight: 600;">
-                                    <span>CSV (Importador Universal)</span>
-                                </button>
+                            <div id="help-content-faq" class="help-section" style="margin-bottom: 16px; padding-top: 16px; border-top: 1px dashed var(--border-color);">
+                                <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...</p>
+                            </div>
+                            <div style="padding-top: 15px; border-top: 1px dashed var(--border-color); text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 12px;" data-i18n="set_help_contact">¿No has encontrado la respuesta? Contacta con el desarrollador</p>
+                                <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
+                                    style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
+                                    📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
+                                </a>
                             </div>
                         </div>
                     </div>
+
                 </div>
 
-                <!-- Configuración de Seguimiento (Hidden) -->
+                <!-- Hidden Configs -->
                 <div class="card hidden-config">
                     <div class="card-header">
                         <div>
-                            <h3 class="card-title" data-i18n="set_tracking_title">Configuración de Seguimiento
-                            </h3>
-                            <p class="card-subtitle" data-i18n="set_tracking_subtitle">Enlace público para
-                                clientes</p>
+                            <h3 class="card-title" data-i18n="set_tracking_title">Configuración de Seguimiento</h3>
+                            <p class="card-subtitle" data-i18n="set_tracking_subtitle">Enlace público para clientes</p>
                         </div>
                     </div>
                     <div class="card-body">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="set_tracking_url_label">URL de Seguimiento
-                                (Tracking)</label>
+                            <label class="form-label" data-i18n="set_tracking_url_label">URL de Seguimiento (Tracking)</label>
                             <input type="url" class="form-input" id="company-tracking-url"
                                 placeholder="https://reparapp.pages.dev/tracking"
                                 data-i18n-placeholder="set_tracking_url_placeholder">
-                            <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;"
-                                data-i18n="set_tracking_url_help">
+                            <p style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;" data-i18n="set_tracking_url_help">
                                 Esta es la URL que se enviará a los clientes para consultar el estado.
                                 Si usas la app en local, puedes poner
-                                <code>http://localhost:3000/tracking.html</code> o dejarlo vacío para desactivar
-                                el enlace.
+                                <code>http://localhost:3000/tracking.html</code> o dejarlo vacío para desactivar el enlace.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <!-- Supabase -->
                 <div class="card hidden-config">
                     <div class="card-header">
                         <div>
                             <h3 class="card-title" data-i18n="set_supabase_title">Supabase Cloud</h3>
-                            <p class="card-subtitle" data-i18n="set_supabase_subtitle">Sincronización Avanzada
-                            </p>
+                            <p class="card-subtitle" data-i18n="set_supabase_subtitle">Sincronización Avanzada</p>
                         </div>
-                        <div title="Sincronización multi-dispositivo en tiempo real"
-                            data-i18n-title="set_supabase_sync_title" style="cursor:help;">⚡
-                        </div>
+                        <div title="Sincronización multi-dispositivo en tiempo real" data-i18n-title="set_supabase_sync_title" style="cursor:help;">⚡</div>
                     </div>
                     <div class="card-body">
                         <div class="form-group">
                             <label class="form-label" data-i18n="set_field_supabase_url">Supabase URL</label>
-                            <input type="text" class="form-input" id="supabase-url"
-                                placeholder="https://xyz.supabase.co">
+                            <input type="text" class="form-input" id="supabase-url" placeholder="https://xyz.supabase.co">
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="set_field_supabase_key">Supabase Key</label>
@@ -2756,68 +2868,6 @@
                     </div>
                 </div>
 
-                <!-- MANTENIMIENTO -->
-                <h4 class="settings-grid-full" style="color: var(--warning); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="settings_maintenance_title">Mantenimiento</h4>
-                <div class="card settings-grid-full">
-                    <div class="card-body">
-                        <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem;" data-i18n="settings_maintenance_desc">
-                            Herramientas avanzadas para limpieza de base de datos.
-                        </p>
-                        <button class="btn btn-secondary" id="btn-deduplicate"
-                            style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                            <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
-                        </button>
-
-                        <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
-                            <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
-                                data-i18n="set_sec_diag_help">
-                                Herramienta de emergencia para reconectar reparaciones y facturas huérfanas.
-                            </p>
-                            <button id="btn-diagnose-data" class="btn btn-warning"
-                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                                <span style="font-size: 1.2rem;">🩺</span> <span data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
-                            </button>
-                        </div>
-
-                        <!-- Zona de Peligro dentro de Mantenimiento -->
-                        <div style="margin-top: 20px; padding-top: 15px; border-top: 2px solid rgba(255, 71, 87, 0.3);">
-                            <h4 style="color: var(--danger); margin: 0 0 8px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
-                            <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
-                                data-i18n="set_sec_danger_help">
-                                Esta acción eliminará permanentemente todos los clientes, reparaciones y facturas.
-                            </p>
-                            <button class="btn btn-danger" id="btn-clear-data"
-                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
-                                onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
-                                🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- AYUDA Y FAQ -->
-                <h4 class="settings-grid-full" style="color: var(--electric-blue); margin: 16px 0 4px 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8;" data-i18n="set_help_title">Ayuda y FAQ</h4>
-                <div class="card">
-                    <div class="card-body">
-                        <div id="help-content-guide" class="help-section">
-                            <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="card">
-                    <div class="card-body">
-                        <div id="help-content-faq" class="help-section">
-                            <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...</p>
-                        </div>
-                        <div style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed var(--border-color); text-align: center;">
-                            <p style="color: var(--text-secondary); margin-bottom: 12px;" data-i18n="set_help_contact">¿No has encontrado la respuesta? Contacta con el desarrollador</p>
-                            <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
-                                style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
-                                📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
-                            </a>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -3403,46 +3453,51 @@
                         data-i18n="rep_section_checklist">
                         Checklist de Recepción</h4>
                     <div id="reparacion-checklist"
-                        style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 15px; background: rgba(255, 255, 255, 0.05); border-radius: 8px; margin-bottom: var(--spacing-lg);">
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-power" value="power"> <span
-                                data-i18n="check_power">Encendido</span>
+                        style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; background: rgba(255, 255, 255, 0.05); border-radius: 8px; margin-bottom: var(--spacing-lg); max-height: 220px; overflow-y: auto;">
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-screen" value="screen"> <span>📱 Pantalla</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-touch" value="touch"> <span data-i18n="check_touch">Touch /
-                                Táctil</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-touch" value="touch"> <span>👆 Táctil</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-display" value="display"> <span
-                                data-i18n="check_display">Display / LCD</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-speaker" value="speaker"> <span>🔊 Altavoz</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-charging" value="charging"> <span
-                                data-i18n="check_charging">Carga</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-mic" value="mic"> <span>🎤 Micrófono</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-wifi" value="wifi"> <span data-i18n="check_wifi">WiFi /
-                                Red</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-buttons" value="buttons"> <span>🔘 Botones</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-audio" value="audio"> <span data-i18n="check_audio">Audio /
-                                Mic</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-back_camera" value="back_camera"> <span>📷 Cámara Trasera</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-cameras" value="cameras"> <span
-                                data-i18n="check_cameras">Cámaras</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-front_camera" value="front_camera"> <span>🤳 Cámara Frontal</span>
                         </label>
-                        <label
-                            style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" name="chk-buttons" value="buttons"> <span
-                                data-i18n="check_buttons">Botones</span>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-wifi" value="wifi"> <span>📶 WiFi</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-bluetooth" value="bluetooth"> <span>📡 Bluetooth</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-battery" value="battery"> <span>🔋 Batería</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-charging_port" value="charging_port"> <span>🔌 Puerto Carga</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-earpiece" value="earpiece"> <span>🔈 Auricular</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-vibration" value="vibration"> <span>📳 Vibración</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-flash" value="flash"> <span>🔦 Flash</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
+                            <input type="checkbox" name="chk-sensors" value="sensors"> <span>🧭 Sensores</span>
                         </label>
                     </div>
 
@@ -3788,6 +3843,19 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
+                            <label class="form-label">Subcategoría</label>
+                            <input type="text" class="form-input" id="producto-subcategoria" placeholder="Ej: Premium, LCD, etc." autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Proveedor</label>
+                            <select class="form-select" id="producto-proveedor">
+                                <option value="">Ninguno / Sin asignar</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                        <div class="form-group">
                             <label class="form-label" data-i18n="stk_field_buy_price">Precio Compra (€)</label>
                             <input type="number" step="0.01" class="form-input" id="producto-coste" placeholder="0.00"
                                 data-i18n-placeholder="num_placeholder">
@@ -3816,6 +3884,62 @@
                     <button type="button" class="btn btn-secondary" data-close-modal="modal-producto"
                         data-i18n="mod_cancel">Cancelar</button>
                     <button type="submit" class="btn btn-primary" data-i18n="mod_save">Guardar Producto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Proveedor -->
+    <div class="modal-overlay" id="modal-proveedor">
+        <div class="modal" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2 class="modal-title" id="modal-proveedor-title">Nuevo Proveedor</h2>
+                <button class="modal-close" data-close-modal="modal-proveedor">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <form id="form-proveedor">
+                <div class="modal-body">
+                    <input type="hidden" id="proveedor-id">
+                    
+                    <div class="form-group">
+                        <label class="form-label">Nombre del Proveedor *</label>
+                        <input type="text" class="form-input" id="proveedor-nombre" required placeholder="Nombre de la empresa">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Persona de Contacto</label>
+                        <input type="text" class="form-input" id="proveedor-contacto" placeholder="Ej: Juan Pérez">
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                        <div class="form-group">
+                            <label class="form-label">Teléfono</label>
+                            <input type="tel" class="form-input" id="proveedor-telefono" placeholder="Número de teléfono">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-input" id="proveedor-email" placeholder="proveedor@ejemplo.com">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Dirección</label>
+                        <input type="text" class="form-input" id="proveedor-direccion" placeholder="Calle, Ciudad, etc.">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Notas Adicionales</label>
+                        <textarea class="form-textarea" id="proveedor-notas" placeholder="Condiciones comerciales, horarios, etc."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="modal-proveedor">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Proveedor</button>
                 </div>
             </form>
         </div>
@@ -3865,6 +3989,37 @@
                                     style="color: var(--electric-blue);">Dirección:</strong> <span
                                     id="factura-info-direccion">-</span></div>
                         </div>
+                    </div>
+
+                    <!-- Tipo Factura / Presupuesto -->
+                    <input type="hidden" id="factura-tipo" value="factura">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: var(--spacing-md);">
+                        <button type="button" id="btn-tipo-factura" class="btn btn-sm" onclick="window.invoicesUI.setTipo('factura')" style="flex:1; padding:8px; font-size:0.82rem; border-radius:var(--radius-sm); background:var(--electric-cyan); color:#000; border:none; font-weight:600; cursor:pointer;">🧾 Factura</button>
+                        <button type="button" id="btn-tipo-presupuesto" class="btn btn-sm" onclick="window.invoicesUI.setTipo('presupuesto')" style="flex:1; padding:8px; font-size:0.82rem; border-radius:var(--radius-sm); background:var(--bg-card); color:var(--text-secondary); border:1px solid var(--border-color); cursor:pointer;">📋 Presupuesto</button>
+                    </div>
+
+                    <!-- Reparación asociada -->
+                    <div class="form-group" style="margin-bottom: var(--spacing-md);">
+                        <label class="form-label" style="font-size:0.85rem;">Reparación Asociada</label>
+                        <select class="form-select" id="factura-reparacion" style="padding:8px;" onchange="window.invoicesUI.onReparacionChange(this.value)">
+                            <option value="">Sin reparación asociada</option>
+                        </select>
+                        <div id="factura-reparacion-info" style="display:none; margin-top:4px; font-size:0.78rem; color:var(--electric-cyan); padding:6px 10px; background:rgba(0,168,255,0.08); border-radius:6px;">
+                            🔧 <span id="factura-rep-desc"></span>
+                        </div>
+                    </div>
+
+                    <!-- Botón buscar en inventario -->
+                    <button type="button" class="btn btn-secondary" onclick="window.invoicesUI.openInventorySearch()" style="margin-bottom:var(--spacing-md); padding:8px; font-size:0.82rem; width:100%;">
+                        📦 Añadir desde Inventario
+                    </button>
+
+                    <!-- Precios con IVA toggle -->
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:var(--spacing-md);">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer;">
+                            <input type="checkbox" id="factura-precio-con-iva" checked onchange="window.invoicesUI.updateTotales()" style="accent-color:var(--electric-cyan); cursor:pointer; width:16px; height:16px;">
+                            Precios con IVA incluido
+                        </label>
                     </div>
 
                     <!-- Sección: Datos Factura -->
@@ -3940,11 +4095,19 @@
                                 <span id="factura-ret-label" data-i18n="inv_ret">Retención:</span>
                                 <select id="factura-ret-rate" class="form-select"
                                     style="padding: 2px 6px; width: auto; font-size: 0.8rem;"
-                                    onchange="window.invoicesUI.updateTotales()">
+                                    onchange="window.invoicesUI.onIrpfChange()">
                                     <!-- Populated dynamically -->
                                 </select>
                             </div>
                             <span id="factura-retention" style="color: var(--status-rejected);">-0.00 €</span>
+                        </div>
+                        <!-- IRPF Quick Buttons -->
+                        <div style="display:flex; gap:4px; margin-bottom:var(--spacing-sm); flex-wrap:wrap;">
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="0" onclick="window.invoicesUI.setIrpfQuick(0)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--electric-cyan); color:#000; border:none;">0%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="7" onclick="window.invoicesUI.setIrpfQuick(7)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">7%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="15" onclick="window.invoicesUI.setIrpfQuick(15)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">15%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="19" onclick="window.invoicesUI.setIrpfQuick(19)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">19%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="21" onclick="window.invoicesUI.setIrpfQuick(21)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">21%</button>
                         </div>
 
                         <div
@@ -3953,6 +4116,29 @@
                             <span id="factura-total">0.00 €</span>
                         </div>
                     </div>
+
+                    <!-- Método de Pago -->
+                    <input type="hidden" id="factura-metodo-pago" value="EFECTIVO">
+                    <div style="margin-top:var(--spacing-lg); margin-bottom:var(--spacing-sm);">
+                        <label class="form-label" style="font-size:0.85rem; margin-bottom:6px;">Método de Pago</label>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="EFECTIVO" onclick="window.invoicesUI.setMetodoPago('EFECTIVO')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--electric-cyan); color:#000; border:none; font-weight:600;">💵 Efectivo</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TARJETA" onclick="window.invoicesUI.setMetodoPago('TARJETA')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">💳 Tarjeta</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TRANSFERENCIA" onclick="window.invoicesUI.setMetodoPago('TRANSFERENCIA')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">🏦 Transferencia</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="OTRO" onclick="window.invoicesUI.setMetodoPago('OTRO')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">📄 Otro</button>
+                        </div>
+                        <div style="margin-top:6px; display:flex; align-items:center; gap:6px;">
+                            <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer;">
+                                <input type="checkbox" id="factura-cobrado-efectivo" style="accent-color:var(--electric-cyan); cursor:pointer; width:16px; height:16px;">
+                                Cobrado en efectivo
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Vista Previa PDF -->
+                    <button type="button" class="btn btn-secondary" onclick="window.invoicesUI.previewPdf()" style="margin-bottom:var(--spacing-md); padding:8px; font-size:0.82rem; width:100%;">
+                        👁️ Vista Previa PDF
+                    </button>
 
                     <!-- Notas -->
                     <div class="form-group" style="margin-top: var(--spacing-lg);">
@@ -3965,14 +4151,36 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-close-modal="modal-factura"
                         data-i18n="mod_cancel">Cancelar</button>
-                    <button type="submit" class="btn btn-primary" data-i18n="inv_btn_save">Guardar
+                    <button type="submit" class="btn btn-primary" id="btn-guardar-factura" data-i18n="inv_btn_save">Guardar
                         Factura</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Eliminado modal duplicado -->
+    <!-- Modal Búsqueda de Inventario para Factura -->
+    <div class="modal-overlay" id="modal-inv-search-factura">
+        <div class="modal" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2 class="modal-title">Buscar en Inventario</h2>
+                <button class="modal-close" onclick="window.invoicesUI.closeInventorySearch()">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="text" id="inv-search-factura-input" class="form-input" placeholder="Buscar por nombre o SKU..." autocomplete="off" oninput="window.invoicesUI.filterInventorySearch(this.value)" style="padding:10px; margin-bottom:12px; font-size:0.9rem;">
+                <div id="inv-search-factura-results" style="max-height:350px; overflow-y:auto;">
+                    <p style="color:var(--text-muted); text-align:center; padding:20px;">Escribe para buscar productos...</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="window.invoicesUI.closeInventorySearch()">Cancelar</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal Scanner -->
     <div class="modal-overlay" id="modal-scanner" style="z-index: 4000;">
@@ -4193,6 +4401,58 @@
     </div>
     </div> <!-- End tab-empresa or content-body? No, we need to close everything -->
     </div> <!-- End content-body -->
+    <!-- MODAL SUCURSALES -->
+    <div class="modal-overlay" id="modal-sucursales">
+        <div class="modal" style="max-width: 550px;">
+            <div class="modal-header">
+                <h2 class="modal-title">🏪 Gestión de Sucursales</h2>
+                <button class="modal-close" data-close-modal="modal-sucursales">✕</button>
+            </div>
+            <div class="modal-body" id="sucursales-modal-content" style="min-height: 200px; max-height: 400px; overflow-y: auto;">
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL STAFF -->
+    <div class="modal-overlay" id="modal-staff">
+        <div class="modal" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2 class="modal-title">👥 Gestión de Personal</h2>
+                <button class="modal-close" data-close-modal="modal-staff">✕</button>
+            </div>
+            <div class="modal-body">
+                <div style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 20px; flex-wrap: wrap;">
+                    <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                        <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_name">Nombre</label>
+                        <input type="text" id="staff-name" class="form-input" placeholder="Nombre">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                        <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_role">Rol</label>
+                        <select id="staff-role" class="form-input">
+                            <option value="admin">👑 Jefe</option>
+                            <option value="employee">🛠️ Técnico</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                        <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_pin">PIN</label>
+                        <input type="password" id="staff-pin" class="form-input" placeholder="****" maxlength="4" style="text-align: center;">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
+                        <label class="form-label" style="font-size: 0.75rem;">&nbsp;</label>
+                        <button class="btn btn-primary" id="btn-add-staff"
+                            onclick="window.settingsUI.handleAddStaff()"
+                            style="height: 40px; width: 100%; margin-bottom: 0; padding: 0; border-radius: var(--radius-md); font-weight: 600; display: flex; align-items: center; justify-content: center;">
+                            <span data-i18n="set_sec_btn_create">CREAR</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="staff-list-container"
+                    style="margin-top: 20px; max-height: 250px; overflow-y: auto; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                </div>
+            </div>
+        </div>
+    </div>
+
     </div> <!-- End view-settings -->
     </main>
     </div> <!-- End app-container -->
@@ -4369,11 +4629,13 @@
     <script src="js/sync_secure.js"></script>
     <script src="js/ui/navigation.js"></script>
     <script src="js/ui/clients.js"></script>
+    <script src="js/utils/sound-manager.js"></script>
     <script src="js/ui/repairs_v2.js?v=PRO_FINAL_SIGNATURE"></script> <!-- FINAL RELEASE -->
     <script src="js/ui/invoices.js"></script>
     <script src="js/ui/inventory.js"></script>
     <script src="js/ui/appointments.js"></script>
     <script src="js/ui/settings.js"></script>
+    <script src="js/backup-manager.js"></script>
     <script src="js/ui/manager.js?v=1.1.2"></script>
     <script src="js/ui/auth.js"></script>
     <script src="js/ui/progress.js"></script>
@@ -4385,13 +4647,17 @@
     <script src="js/security_manager.js"></script>
     <script src="js/ui/universal-import.js"></script>
     <script src="js/ui/debug-console.js"></script>
+    <script src="js/ui/providers.js"></script>
+    <script src="js/ui/sucursales.js"></script>
     <script src="js/app.js?v=1.1.2"></script>
 <style>
 .settings-tab-btn { border: 3px solid transparent !important; margin: 6px !important; }
-.nav-item { border: 2px solid transparent !important; padding: 8px 12px !important; margin: 4px 6px !important; }
+.nav-item { border: 2px solid transparent !important; padding: 6px 12px !important; margin: 2px 6px !important; }
 .settings-tab-btn.active { border-bottom-color: var(--theme-border) !important; }
 .nav-item.active { border-left-color: var(--theme-border) !important; }
 .settings-tabs { gap: 12px !important; }
+#export-select, #import-select { cursor: pointer; }
+#export-desc, #import-desc { font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4; border-left: 3px solid var(--accent-color); }
 .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--bg-secondary); transition: 0.3s; border-radius: 24px; border: 1px solid var(--border-color); }

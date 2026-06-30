@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -176,6 +176,43 @@ ipcMain.handle('app:get-local-ip', async () => {
 ipcMain.handle('signature:start-server', async () => {
     console.log('IPC: signature:start-server called');
     return startSignatureServer();
+});
+
+ipcMain.handle('sound:select-file', async () => {
+    try {
+        const win = mainWindow || BrowserWindow.getFocusedWindow();
+        if (!win) return null;
+        const result = await dialog.showOpenDialog(win, {
+            title: 'Seleccionar archivo de sonido',
+            filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'wma'] }],
+            properties: ['openFile']
+        });
+        if (result.canceled || !result.filePaths.length) return null;
+        const filePath = result.filePaths[0];
+        const data = fs.readFileSync(filePath);
+        const ext = path.extname(filePath).toLowerCase().replace('.', '');
+        const mimeMap = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', wma: 'audio/x-ms-wma' };
+        const mime = mimeMap[ext] || 'audio/mpeg';
+        const base64 = data.toString('base64');
+        return { path: filePath, dataUrl: `data:${mime};base64,${base64}` };
+    } catch (e) {
+        console.error('Error in sound:select-file:', e);
+        return null;
+    }
+});
+
+ipcMain.handle('sound:read-file', async (event, filePath) => {
+    try {
+        const data = fs.readFileSync(filePath);
+        const ext = path.extname(filePath).toLowerCase().replace('.', '');
+        const mimeMap = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', wma: 'audio/x-ms-wma' };
+        const mime = mimeMap[ext] || 'audio/mpeg';
+        const base64 = data.toString('base64');
+        return { dataUrl: `data:${mime};base64,${base64}` };
+    } catch (e) {
+        console.error('Error reading sound file:', e);
+        return null;
+    }
 });
 
 ipcMain.handle('signature:stop-server', async () => {

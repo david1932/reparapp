@@ -15,11 +15,10 @@ class UniversalImportUI {
     init() {
         this.fileInput = document.getElementById('import-input-csv');
         
-        // Trigger file input click
+        // Trigger import wizard (opens type selection, then file picker)
         document.getElementById('btn-trigger-import-csv')?.addEventListener('click', (e) => {
             e.preventDefault();
-            this.fileInput.value = '';
-            this.fileInput.click();
+            this.startImportWizard();
         });
 
         // Listen for file selection
@@ -73,7 +72,6 @@ class UniversalImportUI {
             
             // Reset wizard states
             this.mapping = {};
-            this.showStep(1);
             document.getElementById('import-success-icon').style.display = 'none';
             document.getElementById('import-progress-bar').style.width = '0%';
             document.getElementById('import-progress-percent').textContent = '0%';
@@ -81,8 +79,9 @@ class UniversalImportUI {
             document.getElementById('import-progress-bar').parentElement.style.display = 'block';
             document.getElementById('import-progress-percent').style.display = 'inline';
 
-            // Open modal
-            document.getElementById('modal-universal-import').classList.add('active');
+            // Go to mapping step (modal already open from startImportWizard)
+            this.renderMappingWizard();
+            this.showStep(2);
         };
         reader.onerror = () => {
             app.showToast('Error al leer el archivo CSV', 'error');
@@ -136,10 +135,17 @@ class UniversalImportUI {
         console.log(`Parsed CSV. Headers: ${this.csvHeaders.join(', ')}. Rows: ${this.csvData.length}`);
     }
 
+    startImportWizard() {
+        this.importType = '';
+        this.mapping = {};
+        this.showStep(1);
+        document.getElementById('modal-universal-import').classList.add('active');
+    }
+
     setImportType(type) {
         this.importType = type;
-        this.renderMappingWizard();
-        this.showStep(2);
+        this.fileInput.value = '';
+        this.fileInput.click();
     }
 
     /**
@@ -192,31 +198,32 @@ class UniversalImportUI {
      * Heuristics to auto-map CSV headers to DB fields
      */
     detectAutoMatch(fieldKey, headers) {
+        // Multi-language keywords matching Android's CsvUtils.getVal() (es, en, de, fr, pt)
         const keywords = {
-            nombre: ['nombre', 'name', 'firstname', 'first_name', 'cliente'],
-            apellido: ['apellido', 'lastname', 'last_name', 'apellidos'],
-            telefono: ['telefono', 'tel', 'phone', 'mobile', 'móvil', 'movil'],
-            email: ['email', 'correo', 'mail', 'contacto'],
-            dni: ['dni', 'nif', 'cif', 'identificación', 'identificacion', 'documento'],
-            direccion: ['direccion', 'dirección', 'address', 'calle'],
-            notas: ['notas', 'observaciones', 'description', 'notas_cliente', 'comentarios'],
+            nombre: ['nombre', 'name', 'firstname', 'first_name', 'vorname', 'prenom', 'cliente', 'customer', 'kunde', 'client'],
+            apellido: ['apellido', 'lastname', 'last_name', 'apellidos', 'surname', 'nachname', 'nom', 'sobrenome'],
+            telefono: ['telefono', 'tel', 'phone', 'mobile', 'móvil', 'movil', 'telefon', 'telf', 'celular', 'handy', 'portable'],
+            email: ['email', 'correo', 'mail', 'e-mail', 'kontakt', 'courriel'],
+            dni: ['dni', 'nif', 'cif', 'id_number', 'documento', 'identificación', 'identificacion', 'tax_id', 'steuernummer'],
+            direccion: ['direccion', 'dirección', 'address', 'domicilio', 'calle', 'adresse', 'morada', 'location', 'strasse'],
+            notas: ['notas', 'notes', 'observaciones', 'description', 'notas_cliente', 'comentarios', 'bemerkungen', 'anmerkungen'],
             
             // Stock
-            name: ['nombre', 'name', 'artículo', 'articulo', 'producto', 'repuesto'],
-            sku: ['sku', 'código', 'codigo', 'referencia', 'ref'],
-            category: ['category', 'categoría', 'categoria', 'tipo'],
-            stock: ['stock', 'cantidad', 'qty', 'inventario', 'unidades'],
-            min_stock: ['min', 'mínimo', 'minimo', 'alerta', 'stock_minimo'],
-            price: ['precio', 'p_venta', 'venta', 'price', 'pvp'],
-            purchase_price: ['compra', 'coste', 'costo', 'p_compra', 'purchase'],
-            barcode: ['barcode', 'barras', 'ean', 'upc', 'código_barras'],
-            description: ['descripcion', 'descripción', 'notas', 'detalles']
+            name: ['nombre', 'name', 'artículo', 'articulo', 'producto', 'repuesto', 'produkt', 'artikel', 'product', 'item'],
+            sku: ['sku', 'código', 'codigo', 'referencia', 'ref', 'code', 'sku_code', 'artikelnummer'],
+            category: ['category', 'categoría', 'categoria', 'tipo', 'type', 'kategorie', 'categorie'],
+            stock: ['stock', 'cantidad', 'qty', 'quantity', 'inventario', 'unidades', 'menge', 'quantidade', 'bestand'],
+            min_stock: ['min', 'mínimo', 'minimo', 'alerta', 'stock_minimo', 'minstock', 'minimumstock', 'mindestbestand', 'stockminimum'],
+            price: ['precio', 'p_venta', 'venta', 'price', 'pvp', 'verkaufspreis', 'prixvente', 'sellingprice'],
+            purchase_price: ['compra', 'coste', 'costo', 'p_compra', 'purchase', 'costprice', 'einkaufspreis', 'prixachat'],
+            barcode: ['barcode', 'barras', 'ean', 'upc', 'código_barras', 'codigobarras', 'codebarre', 'strichcode'],
+            description: ['descripcion', 'descripción', 'notas', 'detalles', 'details', 'beschreibung', 'descricao']
         };
 
         const list = keywords[fieldKey] || [];
         for (const header of headers) {
-            const hLower = header.toLowerCase();
-            if (list.some(k => hLower.includes(k) || k.includes(hLower))) {
+            const hLower = header.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (list.some(k => hLower.includes(k.replace(/[^a-z0-9]/g, '')) || k.replace(/[^a-z0-9]/g, '').includes(hLower))) {
                 return header;
             }
         }
@@ -237,13 +244,13 @@ class UniversalImportUI {
         } else {
             return [
                 { key: 'name', label: 'Nombre del Artículo', required: true },
-                { key: 'sku', label: 'SKU / Código', required: false },
+                { key: 'sku', label: 'SKU / Código / Referencia', required: false },
                 { key: 'category', label: 'Categoría', required: false },
                 { key: 'stock', label: 'Cantidad en Stock', required: true },
                 { key: 'min_stock', label: 'Stock Mínimo', required: false },
                 { key: 'price', label: 'Precio de Venta', required: true },
                 { key: 'purchase_price', label: 'Precio de Compra', required: false },
-                { key: 'barcode', label: 'Código de Barras', required: false },
+                { key: 'barcode', label: 'Código de Barras (EAN/UPC)', required: false },
                 { key: 'description', label: 'Descripción', required: false }
             ];
         }
@@ -314,10 +321,22 @@ class UniversalImportUI {
                         const rawStock = this.mapping['stock'] ? rowData[stockHeader] : '0';
                         const rawPrice = this.mapping['price'] ? rowData[priceHeader] : '0';
 
-                        // Parse numbers safely
+                        // European number parsing (supports 1.500,00 and 1500.00 formats)
+                        const parseEuroNum = (s) => {
+                            if (!s) return 0;
+                            let str = String(s).trim();
+                            // European: detect comma as decimal (e.g., 1.500,50 → 1500.50)
+                            if (str.includes(',') && (str.includes('.') || str.indexOf(',') > str.lastIndexOf('.') || !str.includes('.'))) {
+                                str = str.replace(/\./g, '').replace(',', '.');
+                            } else {
+                                str = str.replace(',', '.');
+                            }
+                            const num = parseFloat(str.replace(/[^\d.-]/g, ''));
+                            return isNaN(num) ? 0 : num;
+                        };
                         const stock = parseInt(rawStock.replace(/[^\d-]/g, '')) || 0;
-                        const price = parseFloat(rawPrice.replace(',', '.').replace(/[^\d.-]/g, '')) || 0;
-                        const pPrice = this.mapping['purchase_price'] ? parseFloat(rowData[this.mapping['purchase_price']].replace(',', '.').replace(/[^\d.-]/g, '')) || 0 : 0;
+                        const price = parseEuroNum(rawPrice);
+                        const pPrice = this.mapping['purchase_price'] ? parseEuroNum(rowData[this.mapping['purchase_price']]) : 0;
                         const minStock = this.mapping['min_stock'] ? parseInt(rowData[this.mapping['min_stock']].replace(/[^\d-]/g, '')) || 0 : 0;
 
                         const product = {

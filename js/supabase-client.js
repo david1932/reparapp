@@ -299,10 +299,9 @@ class SupabaseClient {
         return this.request('clientes?select=*');
     }
 
-    async getClientesModifiedAfter(timestamp, licenseKey = '', sucursalId = '') {
+    async getClientesModifiedAfter(timestamp, licenseKey = '') {
         let query = `clientes?select=*&ultima_modificacion=gt.${timestamp}`;
         if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
-        if (sucursalId) query += `&sucursal_id=eq.${sucursalId}`;
         return this.request(query);
     }
 
@@ -384,10 +383,9 @@ class SupabaseClient {
         return this.request('reparaciones?select=*');
     }
 
-    async getReparacionesModifiedAfter(timestamp, licenseKey = '', sucursalId = '') {
+    async getReparacionesModifiedAfter(timestamp, licenseKey = '') {
         let query = `reparaciones?select=*&ultima_modificacion=gt.${timestamp}`;
         if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
-        if (sucursalId) query += `&sucursal_id=eq.${sucursalId}`;
         return this.request(query);
     }
 
@@ -491,10 +489,9 @@ class SupabaseClient {
         return this.request('facturas?select=*');
     }
 
-    async getFacturasModifiedAfter(timestamp, licenseKey = '', sucursalId = '') {
+    async getFacturasModifiedAfter(timestamp, licenseKey = '') {
         let query = `facturas?select=*&ultima_modificacion=gt.${timestamp}`;
         if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
-        if (sucursalId) query += `&sucursal_id=eq.${sucursalId}`;
         return this.request(query);
     }
 
@@ -536,6 +533,46 @@ class SupabaseClient {
             method: 'DELETE'
         });
         return true;
+    }
+
+    // ==================== SUCURSALES ====================
+
+    async getSucursales(licenseKey) {
+        return this.request(`sucursales?licencia_key=eq.${licenseKey}&select=*`);
+    }
+
+    async upsertSucursal(sucursal) {
+        try {
+            const result = await this.request('sucursales', {
+                method: 'POST',
+                headers: {
+                    'Prefer': 'resolution=merge-duplicates,return=representation'
+                },
+                body: JSON.stringify(sucursal)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            console.warn('⚠️ Upsert sucursal failed, falling back to PATCH', error);
+            const patchData = { ...sucursal };
+            delete patchData.id;
+            const result = await this.request(`sucursales?id=eq.${sucursal.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(patchData)
+            });
+            return result ? result[0] : null;
+        }
+    }
+
+    async deleteSucursal(id) {
+        try {
+            await this.request(`sucursales?id=eq.${id}`, {
+                method: 'DELETE'
+            });
+            return true;
+        } catch (e) {
+            console.error('Failed to delete sucursal from cloud:', e);
+            return false;
+        }
     }
 }
 

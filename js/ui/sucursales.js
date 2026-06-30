@@ -5,12 +5,62 @@
 class SucursalesUI {
     constructor() {
         this.selectedSucursalId = 'default';
+        this._initModalListeners();
+    }
+
+    _initModalListeners() {
+        document.querySelectorAll('[data-close-modal="modal-sucursales"]').forEach(btn => {
+            btn.addEventListener('click', () => this.closeModal());
+        });
     }
 
     async init() {
+        // Descargar sucursales desde Supabase para que el selector se muestre
+        try {
+            const supabaseAvailable = window.supabaseClient && window.supabaseClient.checkConfiguration();
+            if (supabaseAvailable) {
+                let licenseKey = '';
+                if (window.licenseManager && window.licenseManager.licenseData) {
+                    licenseKey = window.licenseManager.licenseData.licenseKey || '';
+                }
+                if (licenseKey === 'REDACTED_OWNER_TOKEN') {
+                    licenseKey = 'REDACTED_TENANT_KEY';
+                }
+                if (licenseKey) {
+                    const serverSucursales = await window.supabaseClient.getSucursales(licenseKey);
+                    if (serverSucursales && serverSucursales.length > 0) {
+                        for (const s of serverSucursales) {
+                            const local = await db.getSucursal(s.id);
+                            if (!local || local.nombre !== s.nombre || local.direccion !== s.direccion || local.telefono !== s.telefono) {
+                                // Guardar directamente sin trigger de sync
+                                const data = {
+                                    id: s.id,
+                                    nombre: s.nombre,
+                                    direccion: s.direccion || '',
+                                    telefono: s.telefono || '',
+                                    esCentral: local ? local.esCentral : (s.id === 'default'),
+                                    deleted: 0,
+                                    ultima_modificacion: Date.now()
+                                };
+                                if (!db.db) await db.init();
+                                await new Promise((resolve, reject) => {
+                                    const transaction = db.db.transaction(['sucursales'], 'readwrite');
+                                    const store = transaction.objectStore('sucursales');
+                                    const request = store.put(data);
+                                    request.onsuccess = () => resolve();
+                                    request.onerror = () => reject(request.error);
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn('SucursalesUI: Error downloading branches from Supabase:', e);
+        }
+
         this.selectedSucursalId = await db.getSelectedSucursalId();
         this.renderBranchSwitcher();
-        this.renderSucursalesList();
     }
 
     /**
@@ -25,22 +75,19 @@ class SucursalesUI {
             container.style.display = 'none';
             return;
         }
-        container.style.display = 'block';
+        container.style.display = 'inline-block';
 
         const current = sucursales.find(s => s.id === this.selectedSucursalId) || sucursales[0];
         const currentName = current ? current.nombre : 'Sucursal Principal';
 
         container.innerHTML = `
-            <div class="branch-switcher">
-                <span class="branch-label">${i18n.t('suc_branch') || 'Sucursal'}:</span>
-                <select id="branch-select" class="form-select" style="width: 100%; margin-top: 4px;">
-                    ${sucursales.map(s => `
-                        <option value="${s.id}" ${s.id === this.selectedSucursalId ? 'selected' : ''}>
-                            ${s.esCentral ? '🏢 ' : '🏪 '}${s.nombre}
-                        </option>
-                    `).join('')}
-                </select>
-            </div>
+            <select id="branch-select" class="form-select" style="width:auto; min-width:160px; display:inline-block;">
+                ${sucursales.map(s => `
+                    <option value="${s.id}" ${s.id === this.selectedSucursalId ? 'selected' : ''}>
+                        ${s.esCentral ? '🏢 ' : '🏪 '}${s.nombre}
+                    </option>
+                `).join('')}
+            </select>
         `;
 
         document.getElementById('branch-select')?.addEventListener('change', (e) => {
@@ -85,99 +132,168 @@ class SucursalesUI {
     }
 
     /**
-     * Renderiza la lista de sucursales (en Settings)
+     * Abre el modal de sucursales y renderiza la lista
      */
-    async renderSucursalesList() {
-        const container = document.getElementById('sucursales-list');
+    async openModal() {
+        const modal = document.getElementById('modal-sucursales');
+        if (!modal) return;
+        const container = document.getElementById('sucursales-modal-content');
         if (!container) return;
 
         const sucursales = await db.getAllSucursales();
 
+        let listHtml = '';
         if (sucursales.length === 0) {
-            container.innerHTML = '<p class="text-muted">No hay sucursales configuradas</p>';
-            return;
+            listHtml = '<p class="text-muted" style="text-align:center; padding:20px;">No hay sucursales configuradas</p>';
+        } else {
+            listHtml = sucursales.map(s => `
+                <div class="sucursal-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+                            <span style="font-size: 1rem;">${s.esCentral ? '🏢' : '🏪'}</span>
+                            <strong style="color: var(--text-primary); font-size: 0.88rem;">${s.nombre}</strong>
+                            ${s.esCentral ? '<span class="badge badge-primary" style="font-size: 0.65rem; padding: 2px 6px; background: var(--electric-purple);">Central</span>' : ''}
+                        </div>
+                        ${s.direccion ? `<p style="margin: 1px 0; font-size: 0.75rem; color: var(--text-secondary);">📍 ${s.direccion}</p>` : ''}
+                        ${s.telefono ? `<p style="margin: 1px 0; font-size: 0.75rem; color: var(--text-secondary);">📞 ${s.telefono}</p>` : ''}
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn btn-sm btn-secondary" onclick="window.sucursalesUI.openSucursalModal('${s.id}')" title="Editar">✏️</button>
+                        ${!s.esCentral ? `<button class="btn btn-sm btn-danger" onclick="window.sucursalesUI.deleteSucursal('${s.id}')" title="Eliminar">🗑️</button>` : ''}
+                    </div>
+                </div>
+            `).join('');
         }
 
-        container.innerHTML = sucursales.map(s => `
-            <div class="sucursal-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
-                <div style="flex: 1;">
-                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                        <span style="font-size: 1.2em;">${s.esCentral ? '🏢' : '🏪'}</span>
-                        <strong style="color: var(--text-primary); font-size: 1rem;">${s.nombre}</strong>
-                        ${s.esCentral ? '<span class="badge badge-primary" style="font-size: 0.7rem;">Central</span>' : ''}
-                    </div>
-                    ${s.direccion ? `<p style="margin: 2px 0; font-size: 0.85rem; color: var(--text-secondary);">📍 ${s.direccion}</p>` : ''}
-                    ${s.telefono ? `<p style="margin: 2px 0; font-size: 0.85rem; color: var(--text-secondary);">📞 ${s.telefono}</p>` : ''}
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn btn-sm btn-secondary btn-edit-sucursal" data-id="${s.id}" title="Editar">✏️</button>
-                    ${!s.esCentral ? `<button class="btn btn-sm btn-danger btn-delete-sucursal" data-id="${s.id}" title="Eliminar">🗑️</button>` : ''}
-                </div>
+        container.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px dashed var(--border-color);">
+                <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Lista de Sucursales</span>
+                <button class="btn btn-primary btn-sm" onclick="window.sucursalesUI.openSucursalModal()" style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; background: var(--electric-cyan); border: none; color: #000; font-weight: bold; cursor: pointer;">
+                    ➕ Nueva Sucursal
+                </button>
             </div>
-        `).join('');
+            <div class="sucursales-cards-container">
+                ${listHtml}
+            </div>
+        `;
 
-        // Attach listeners
-        container.querySelectorAll('.btn-edit-sucursal').forEach(btn => {
-            btn.addEventListener('click', () => this.openSucursalModal(btn.dataset.id));
-        });
+        modal.classList.add('active');
+    }
 
-        container.querySelectorAll('.btn-delete-sucursal').forEach(btn => {
-            btn.addEventListener('click', () => this.deleteSucursal(btn.dataset.id));
-        });
+    closeModal() {
+        const modal = document.getElementById('modal-sucursales');
+        if (modal) modal.classList.remove('active');
+    }
+
+    /**
+     * Renderiza la lista de sucursales en el modal (por si se llama desde CRUD)
+     */
+    async renderSucursalesList() {
+        const modal = document.getElementById('modal-sucursales');
+        if (modal && modal.classList.contains('active')) {
+            const container = document.getElementById('sucursales-modal-content');
+            if (container) {
+                const sucursales = await db.getAllSucursales();
+                let listHtml = '';
+                if (sucursales.length === 0) {
+                    listHtml = '<p class="text-muted" style="text-align:center; padding:20px;">No hay sucursales configuradas</p>';
+                } else {
+                    listHtml = sucursales.map(s => `
+                        <div class="sucursal-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                            <div style="flex: 1;">
+                                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+                                    <span style="font-size: 1rem;">${s.esCentral ? '🏢' : '🏪'}</span>
+                                    <strong style="color: var(--text-primary); font-size: 0.88rem;">${s.nombre}</strong>
+                                    ${s.esCentral ? '<span class="badge badge-primary" style="font-size: 0.65rem; padding: 2px 6px; background: var(--electric-purple);">Central</span>' : ''}
+                                </div>
+                                ${s.direccion ? `<p style="margin: 1px 0; font-size: 0.75rem; color: var(--text-secondary);">📍 ${s.direccion}</p>` : ''}
+                                ${s.telefono ? `<p style="margin: 1px 0; font-size: 0.75rem; color: var(--text-secondary);">📞 ${s.telefono}</p>` : ''}
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button class="btn btn-sm btn-secondary" onclick="window.sucursalesUI.openSucursalModal('${s.id}')" title="Editar">✏️</button>
+                                ${!s.esCentral ? `<button class="btn btn-sm btn-danger" onclick="window.sucursalesUI.deleteSucursal('${s.id}')" title="Eliminar">🗑️</button>` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                }
+                container.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px dashed var(--border-color);">
+                        <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Lista de Sucursales</span>
+                        <button class="btn btn-primary btn-sm" onclick="window.sucursalesUI.openSucursalModal()" style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; background: var(--electric-cyan); border: none; color: #000; font-weight: bold; cursor: pointer;">
+                            ➕ Nueva Sucursal
+                        </button>
+                    </div>
+                    <div class="sucursales-cards-container">
+                        ${listHtml}
+                    </div>
+                `;
+            }
+        }
     }
 
     /**
      * Abre el modal para crear/editar sucursal
      */
     async openSucursalModal(id = null) {
-        let sucursal = null;
-        if (id) sucursal = await db.getSucursal(id);
+        try {
+            // Cerrar el modal de lista temporalmente para que el prompt sea visible
+            this.closeModal();
 
-        const title = sucursal ? 'Editar Sucursal' : 'Nueva Sucursal';
-        const nombre = await app.showPrompt({
-            title,
-            message: 'Nombre de la sucursal:',
-            placeholder: 'Ej: Sucursal Centro',
-            defaultValue: sucursal?.nombre || '',
-            icon: '🏢'
-        });
-        if (!nombre) return;
+            let sucursal = null;
+            if (id) sucursal = await db.getSucursal(id);
 
-        const direccion = await app.showPrompt({
-            title: `${title} - Dirección`,
-            message: 'Dirección (opcional):',
-            placeholder: 'Calle, Ciudad, etc.',
-            defaultValue: sucursal?.direccion || '',
-            icon: '📍'
-        });
+            const title = sucursal ? 'Editar Sucursal' : 'Nueva Sucursal';
+            const nombre = await app.showPrompt({
+                title,
+                message: 'Nombre de la sucursal:',
+                placeholder: 'Ej: Sucursal Centro',
+                defaultValue: sucursal?.nombre || '',
+                icon: '🏢'
+            });
+            if (!nombre) return;
 
-        const telefono = await app.showPrompt({
-            title: `${title} - Teléfono`,
-            message: 'Teléfono (opcional):',
-            placeholder: '+34 600 000 000',
-            defaultValue: sucursal?.telefono || '',
-            icon: '📞'
-        });
+            const direccion = await app.showPrompt({
+                title: `${title} - Dirección`,
+                message: 'Dirección (opcional):',
+                placeholder: 'Calle, Ciudad, etc.',
+                defaultValue: sucursal?.direccion || '',
+                icon: '📍'
+            });
 
-        const data = {
-            id: sucursal?.id || null,
-            nombre,
-            direccion: direccion || '',
-            telefono: telefono || '',
-            esCentral: sucursal?.esCentral || false,
-            synced: sucursal?.synced || false
-        };
+            const telefono = await app.showPrompt({
+                title: `${title} - Teléfono`,
+                message: 'Teléfono (opcional):',
+                placeholder: '+34 600 000 000',
+                defaultValue: sucursal?.telefono || '',
+                icon: '📞'
+            });
 
-        await db.saveSucursal(data);
-        app.showToast(sucursal ? 'Sucursal actualizada' : 'Sucursal creada', 'success');
+            const data = {
+                id: sucursal?.id || null,
+                nombre,
+                direccion: direccion || '',
+                telefono: telefono || '',
+                esCentral: sucursal?.esCentral || false,
+                synced: sucursal?.synced || false
+            };
 
-        // Auto-select if first branch
-        if (!id && (await db.getAllSucursales()).length === 1) {
-            await this.selectSucursal(data.id);
+            await db.saveSucursal(data);
+            app.showToast(sucursal ? 'Sucursal actualizada' : 'Sucursal creada', 'success');
+
+            // Auto-select if first branch
+            if (!id && (await db.getAllSucursales()).length === 1) {
+                await this.selectSucursal(data.id);
+            }
+
+            // Reabrir modal de lista con datos actualizados
+            this.openModal();
+            await this.renderBranchSwitcher();
+        } catch (err) {
+            // Reabrir modal aunque falle
+            this.openModal();
+            console.error('Error in openSucursalModal:', err);
+            app.showToast('Error: ' + err.message, 'error');
         }
-
-        await this.renderSucursalesList();
-        await this.renderBranchSwitcher();
     }
 
     /**
@@ -189,6 +305,9 @@ class SucursalesUI {
             app.showToast('No se puede eliminar la sucursal central', 'error');
             return;
         }
+
+        // Cerrar modal de lista para que el confirm sea visible
+        this.closeModal();
 
         app.showConfirm(
             i18n.t('suc_confirm_delete_title') || 'Eliminar Sucursal',
@@ -224,7 +343,8 @@ class SucursalesUI {
                     }
                 }
 
-                await this.renderSucursalesList();
+                // Reabrir modal de lista
+                this.openModal();
                 await this.renderBranchSwitcher();
                 app.showToast('Sucursal eliminada', 'success');
             }

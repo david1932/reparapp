@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'GestionAppDB';
-const DB_VERSION = 12;
+const DB_VERSION = 14;
 
 /**
  * Bidirectional status mapper: Local (lowercase) <-> Cloud/Android (UPPERCASE)
@@ -188,8 +188,22 @@ class Database {
                     cajaStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
                 }
 
+                if (!db.objectStoreNames.contains('sucursales')) {
+                    const sucursalesStore = db.createObjectStore('sucursales', { keyPath: 'id' });
+                    sucursalesStore.createIndex('nombre', 'nombre', { unique: false });
+                    sucursalesStore.createIndex('deleted', 'deleted', { unique: false });
+                    sucursalesStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
+                }
+
+                if (!db.objectStoreNames.contains('proveedores')) {
+                    const proveedoresStore = db.createObjectStore('proveedores', { keyPath: 'id' });
+                    proveedoresStore.createIndex('nombre', 'nombre', { unique: false });
+                    proveedoresStore.createIndex('deleted', 'deleted', { unique: false });
+                    proveedoresStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
+                }
+
                 // ESTRUCTURAL: Asegurar índices de 'deleted' en todos los stores críticos para velocidad
-                const storesToOptimize = ['clientes', 'reparaciones', 'facturas', 'products', 'citas'];
+                const storesToOptimize = ['clientes', 'reparaciones', 'facturas', 'products', 'citas', 'sucursales', 'proveedores'];
                 storesToOptimize.forEach(storeName => {
                     if (db.objectStoreNames.contains(storeName)) {
                         const store = event.target.transaction.objectStore(storeName);
@@ -392,6 +406,12 @@ class Database {
      * Elimina un cliente
      */
     async deleteCliente(id) {
+        // Proteger clientes del sistema contra borrado accidental
+        if (id === 'CLIENTE_GENERAL') {
+            console.warn('Intento de borrar Cliente General bloqueado');
+            return;
+        }
+
         // Primero eliminar reparaciones asociadas (Soft Delete también)
         const reparaciones = await this.getReparacionesByCliente(id);
         for (const rep of reparaciones) {
@@ -482,7 +502,17 @@ class Database {
                     });
                 }
 
-                resolve(active);
+                // Filtrar clientes del sistema para que no aparezcan en la UI
+                if (storeName === 'clientes') {
+                    const filtered = active.filter(c => {
+                        if (c.id === 'CLIENTE_GENERAL') return false;
+                        const fullName = ((c.nombre || '') + ' ' + (c.apellido || '')).trim().toLowerCase();
+                        return fullName !== 'cliente general';
+                    });
+                    resolve(filtered);
+                } else {
+                    resolve(active);
+                }
             };
             request.onerror = () => reject(request.error);
         });
@@ -491,47 +521,38 @@ class Database {
     async ensureDefaultClient() {
         if (!this.db) return;
         try {
-            // Check if ANY "Cliente General" exists (by name OR by fixed ID)
-            const allClientes = await this.getAllClientes();
-            const generals = allClientes.filter(c =>
-                c.id === 'CLIENTE_GENERAL' ||
-                (c.nombre && c.nombre.toLowerCase().includes('cliente') &&
-                    (c.apellido || '').toLowerCase().includes('general'))
-            );
-
-            if (generals.length > 1) {
-                // Duplicates! Keep the first, soft-delete the rest
-                console.log(`Found ${generals.length} "Cliente General" entries, cleaning duplicates...`);
-                for (let i = 1; i < generals.length; i++) {
-                    const tx = this.db.transaction(['clientes'], 'readwrite');
-                    const store = tx.objectStore('clientes');
-                    generals[i].deleted = 1;
-                    generals[i].ultima_modificacion = this.getTimestamp();
-                    store.put(generals[i]);
-                    await new Promise(r => tx.oncomplete = r);
-                }
-                console.log(`Cleaned ${generals.length - 1} duplicate "Cliente General" entries`);
-            } else if (generals.length === 0) {
-                // None exists, create one — use direct put to avoid triggering sync
-                console.log('Creating default Walk-in Client...');
-                const tx = this.db.transaction(['clientes'], 'readwrite');
+            // Buscar directamente por ID para evitar el filtro de getAllClientes/getAllActive
+            const existing = await new Promise((resolve, reject) => {
+                const tx = this.db.transaction(['clientes'], 'readonly');
                 const store = tx.objectStore('clientes');
-                store.put({
-                    id: 'CLIENTE_GENERAL',
-                    nombre: 'Cliente',
-                    apellido: 'General',
-                    telefono: '000000000',
-                    email: '',
-                    dni: '00000000T',
-                    direccion: 'Venta en Mostrador',
-                    notas: 'Cliente por defecto para ventas rápidas',
-                    fecha_creacion: this.getTimestamp(),
-                    ultima_modificacion: this.getTimestamp(),
-                    deleted: 0
-                });
-                await new Promise(r => tx.oncomplete = r);
+                const req = store.get('CLIENTE_GENERAL');
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+
+            if (existing && existing.deleted !== 1 && existing.deleted !== true && existing.deleted !== '1') {
+                // Ya existe, no hacer nada
+                return;
             }
-            // If exactly 1 exists, do nothing
+
+            // No existe o está borrado, crear uno nuevo
+            console.log('Creating default Walk-in Client...');
+            const tx = this.db.transaction(['clientes'], 'readwrite');
+            const store = tx.objectStore('clientes');
+            store.put({
+                id: 'CLIENTE_GENERAL',
+                nombre: 'Cliente',
+                apellido: 'General',
+                telefono: '000000000',
+                email: '',
+                dni: '00000000T',
+                direccion: 'Venta en Mostrador',
+                notas: 'Cliente por defecto para ventas rápidas',
+                fecha_creacion: this.getTimestamp(),
+                ultima_modificacion: this.getTimestamp(),
+                deleted: 0
+            });
+            await new Promise(r => tx.oncomplete = r);
         } catch (e) {
             console.error('Error ensuring default client:', e);
         }
@@ -1753,28 +1774,75 @@ class Database {
         return true;
     }
 
-    /**
-     * Genera el siguiente número de factura (Formato FAC-0000000)
-     */
     async generateNextInvoiceNumber() {
+        const rawPrefix = await this.getConfig('invoice_prefix') || 'F';
+        const prefix = rawPrefix.replace(/-+$/, ''); // Strip trailing dashes
+        const digitsStr = await this.getConfig('invoice_digits') || '4';
+        let digits = parseInt(digitsStr, 10);
+        if (isNaN(digits) || digits <= 0) {
+            digits = (digitsStr.length > 0) ? digitsStr.length : 4;
+        }
+        const rawModel = await this.getConfig('numbering_model') || 'PREFIX-YEAR-SEQUENCE';
+        
+        // Backward compatibility mapping
+        let model = rawModel;
+        if (rawModel === 'prefix-num') model = 'PREFIX-SEQUENCE';
+        else if (rawModel === 'prefix-year-num') model = 'PREFIX-YEAR-SEQUENCE';
+        else if (rawModel === 'prefix-year-month-num') model = 'PREFIX-YEAR-MONTH-SEQUENCE';
+
         const facturas = await this.getAllFacturas();
-        let maxNum = 0;
+        
+        const now = new Date();
+        const year = String(now.getFullYear());
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        
+        const shouldResetYearly = model.includes('YEAR');
+        const shouldResetMonthly = model.includes('MONTH');
 
+        let maxSeq = 0;
         facturas.forEach(f => {
-            if (f.numero && f.numero.startsWith('FAC-')) {
-                const parts = f.numero.split('-');
-                const lastPart = parts[parts.length - 1];
-                const num = parseInt(lastPart, 10);
+            if (!f.numero) return;
 
-                if (!isNaN(num) && num > maxNum) {
-                    maxNum = num;
+            const fDate = new Date(f.fecha || f.fecha_creacion || Date.now());
+            const fYear = String(fDate.getFullYear());
+            const fMonth = String(fDate.getMonth() + 1).padStart(2, '0');
+
+            const isSameYear = fYear === year;
+            const isSameMonth = fMonth === month;
+
+            let needsReset = false;
+            if (shouldResetMonthly) {
+                needsReset = !isSameYear || !isSameMonth;
+            } else if (shouldResetYearly) {
+                needsReset = !isSameYear;
+            }
+
+            if (!needsReset) {
+                const match = f.numero.match(/(\d+)$/);
+                if (match) {
+                    const seq = parseInt(match[1], 10);
+                    if (!isNaN(seq) && seq > maxSeq) {
+                        maxSeq = seq;
+                    }
                 }
             }
         });
 
-        const nextNum = maxNum + 1;
-        // The user requested format FAC-0000010 (7 digits)
-        return `FAC-${nextNum.toString().padStart(7, '0')}`;
+        const nextSeq = maxSeq + 1;
+        const seqStr = nextSeq.toString().padStart(digits, '0');
+
+        switch (model) {
+            case 'YEAR-SEQUENCE':
+                return `${year}-${seqStr}`;
+            case 'YEAR-MONTH-SEQUENCE':
+                return `${year}-${month}-${seqStr}`;
+            case 'PREFIX-SEQUENCE':
+                return `${prefix}-${seqStr}`;
+            case 'PREFIX-YEAR-MONTH-SEQUENCE':
+                return `${prefix}-${year}-${month}-${seqStr}`;
+            default: // PREFIX-YEAR-SEQUENCE
+                return `${prefix}-${year}-${seqStr}`;
+        }
     }
 
     // ==================== USUARIOS (Staff) ====================
@@ -1938,6 +2006,164 @@ class Database {
             const request = store.delete(id);
 
             request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // ==================== SUCURSALES (Multisitio) ====================
+
+    async getSelectedSucursalId() {
+        const val = await this.getConfig('selected_sucursal_id');
+        return val || 'default';
+    }
+
+    async setSelectedSucursalId(id) {
+        return this.setConfig('selected_sucursal_id', id);
+    }
+
+    async getAllSucursales() {
+        if (!this.db) await this.init();
+        let sucursales = await this.getAllActive('sucursales');
+        
+        // Si no hay ninguna sucursal o no está la principal, crear la central por defecto
+        if (sucursales.length === 0) {
+            const central = {
+                id: 'default',
+                nombre: 'Sucursal Central',
+                direccion: '',
+                telefono: '',
+                esCentral: true,
+                deleted: 0,
+                ultima_modificacion: this.getTimestamp()
+            };
+            await this.saveSucursal(central);
+            sucursales = [central];
+        }
+        return sucursales;
+    }
+
+    async getSucursal(id) {
+        const sucursales = await this.getAllSucursales();
+        return sucursales.find(s => s.id === id) || null;
+    }
+
+    async saveSucursal(sucursal) {
+        if (!this.db) await this.init();
+        const now = this.getTimestamp();
+        if (!sucursal.id) {
+            sucursal.id = this.generateUUID();
+        }
+        sucursal.ultima_modificacion = now;
+        if (sucursal.deleted === undefined) sucursal.deleted = 0;
+
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['sucursales'], 'readwrite');
+            const store = transaction.objectStore('sucursales');
+            const request = store.put(sucursal);
+            request.onsuccess = () => {
+                // Trigger sync if syncManager exists
+                if (window.syncManager) {
+                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                }
+                resolve(sucursal);
+            };
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async deleteSucursal(id) {
+        if (!this.db) await this.init();
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['sucursales'], 'readwrite');
+            const store = transaction.objectStore('sucursales');
+            const request = store.get(id);
+            request.onsuccess = () => {
+                const record = request.result;
+                if (record) {
+                    record.deleted = 1;
+                    record.ultima_modificacion = this.getTimestamp();
+                    const putRequest = store.put(record);
+                    putRequest.onsuccess = () => {
+                        if (window.syncManager) {
+                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        }
+                        resolve(true);
+                    };
+                    putRequest.onerror = () => reject(putRequest.error);
+                } else {
+                    resolve(true);
+                }
+            };
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async migrateDefaultSucursal(targetSucursalId) {
+        return true;
+    }
+
+    // ==================== PROVEEDORES (SUPPLIERS) ====================
+    async getAllProveedores() {
+        return this.getAllActive('proveedores');
+    }
+
+    async getProveedor(id) {
+        if (!this.db) await this.init();
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['proveedores'], 'readonly');
+            const store = transaction.objectStore('proveedores');
+            const request = store.get(id);
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async saveProveedor(proveedor) {
+        if (!this.db) await this.init();
+        const now = this.getTimestamp();
+        if (!proveedor.id) {
+            proveedor.id = this.generateUUID();
+        }
+        proveedor.ultima_modificacion = now;
+        if (proveedor.deleted === undefined) proveedor.deleted = 0;
+
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['proveedores'], 'readwrite');
+            const store = transaction.objectStore('proveedores');
+            const request = store.put(proveedor);
+            request.onsuccess = () => {
+                if (window.syncManager) {
+                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                }
+                resolve(proveedor);
+            };
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async deleteProveedor(id) {
+        if (!this.db) await this.init();
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['proveedores'], 'readwrite');
+            const store = transaction.objectStore('proveedores');
+            const request = store.get(id);
+            request.onsuccess = () => {
+                const record = request.result;
+                if (record) {
+                    record.deleted = 1;
+                    record.ultima_modificacion = this.getTimestamp();
+                    const putRequest = store.put(record);
+                    putRequest.onsuccess = () => {
+                        if (window.syncManager) {
+                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        }
+                        resolve(true);
+                    };
+                    putRequest.onerror = () => reject(putRequest.error);
+                } else {
+                    resolve(true);
+                }
+            };
             request.onerror = () => reject(request.error);
         });
     }

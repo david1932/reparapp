@@ -129,15 +129,9 @@ class POSUI {
             const clients = await db.getAllClientes();
             const clientSelect = document.getElementById('pos-client-select');
             if (clientSelect) {
-                const defaultId = 'CLIENTE_GENERAL';
                 clientSelect.innerHTML = clients.map(c =>
-                    `<option value="${c.id}" ${c.id === defaultId ? 'selected' : ''}>${c.nombre} ${c.apellido || ''}</option>`
+                    `<option value="${c.id}">${c.nombre} ${c.apellido || ''}</option>`
                 ).join('');
-
-                // If 'CLIENTE_GENERAL' is not in the list (e.g. not synced yet), add it manually or fallback
-                if (!clientSelect.value) {
-                    clientSelect.insertAdjacentHTML('afterbegin', `<option value="${defaultId}" selected>${i18n.t('pos_client_general')}</option>`);
-                }
             }
 
         } catch (e) {
@@ -493,7 +487,7 @@ class POSUI {
             return;
         }
 
-        const clientId = document.getElementById('pos-client-select').value || null;
+        const clientId = document.getElementById('pos-client-select').value || 'CLIENTE_GENERAL';
 
 
 
@@ -554,10 +548,12 @@ class POSUI {
             this.showSuccess();
             this.clearCart();
             this.loadData();
+            if (window.SoundManager) SoundManager.playCash();
 
         } catch (err) {
             console.error('POS Error', err);
             app.showToast('Error: ' + err.message, 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 
@@ -600,6 +596,7 @@ class POSUI {
         } catch (e) {
             console.error('POSUI: Print Error', e);
             app.showToast(i18n.t('pos_toast_print_error', { error: e.message }), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
     async checkShiftStatus() {
@@ -659,55 +656,13 @@ class POSUI {
                 fecha: Date.now()
             });
             app.showToast(i18n.t('pos_toast_open_success'), 'success');
+            if (window.SoundManager) SoundManager.playCash();
             document.getElementById('modal-pos-open-shift').classList.remove('active');
             await this.checkShiftStatus();
         } catch (e) {
             app.showToast(i18n.t('pos_toast_open_error', { error: e.message }), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
-    }
-
-    async openModalCloseShift() {
-        // Calculate Expected Cash
-        const movements = await db.getCajaMovements();
-        // Find movements since the last OPEN
-        const sorted = movements.sort((a, b) => b.fecha - a.fecha);
-        const lastOpen = sorted.find(m => m.tipo === 'OPEN');
-        if (!lastOpen) return;
-
-        const sinceOpen = movements.filter(m => m.fecha >= lastOpen.fecha);
-
-        const initial = lastOpen.importe || 0;
-        const salesIn = sinceOpen.filter(m => m.tipo === 'IN').reduce((acc, m) => acc + m.importe, 0);
-        const others = sinceOpen.filter(m => m.tipo !== 'OPEN' && m.tipo !== 'IN' && m.tipo !== 'CLOSE' && m.tipo !== 'OUT_FIX')
-            .reduce((acc, m) => acc + (m.tipo === 'OUT' ? -m.importe : m.importe), 0);
-
-        // Manual withdrawals (OUT)
-        const withdrawals = sinceOpen.filter(m => m.tipo === 'OUT').reduce((acc, m) => acc + m.importe, 0);
-
-        const expected = initial + salesIn - withdrawals;
-
-        document.getElementById('arqueo-fondo-inicial').textContent = app.formatPrice(initial);
-        document.getElementById('arqueo-ventas-cash').textContent = app.formatPrice(salesIn);
-        document.getElementById('arqueo-otros-movs').textContent = app.formatPrice(-withdrawals);
-        document.getElementById('arqueo-esperado').textContent = app.formatPrice(expected);
-
-        const closeInput = document.getElementById('pos-close-amount');
-        closeInput.value = "";
-
-        // Listen for diff calc
-        const diffCont = document.getElementById('arqueo-diff-container');
-        const diffVal = document.getElementById('arqueo-diff-value');
-
-        closeInput.oninput = () => {
-            const actual = parseFloat(closeInput.value) || 0;
-            const diff = actual - expected;
-            diffCont.style.display = 'block';
-            diffVal.textContent = app.formatPrice(diff);
-            diffCont.style.background = diff === 0 ? 'rgba(16, 185, 129, 0.1)' : (diff > 0 ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)');
-            diffVal.style.color = diff === 0 ? '#10b981' : (diff > 0 ? '#10b981' : '#ef4444');
-        };
-
-        document.getElementById('modal-pos-close-shift').classList.add('active');
     }
 
     async closeShift() {
@@ -726,10 +681,12 @@ class POSUI {
                 fecha: Date.now()
             });
             app.showToast(i18n.t('pos_toast_close_success'), 'success');
+            if (window.SoundManager) SoundManager.playCash();
             document.getElementById('modal-pos-close-shift').classList.remove('active');
             await this.checkShiftStatus();
         } catch (e) {
             app.showToast(i18n.t('pos_toast_close_error', { error: e.message }), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 
@@ -757,9 +714,11 @@ class POSUI {
                 fecha: Date.now()
             });
             app.showToast(i18n.t('pos_toast_manual_mov_success'), 'success');
+            if (window.SoundManager) SoundManager.playCash();
             document.getElementById('modal-pos-manual-mov').classList.remove('active');
         } catch (e) {
             app.showToast('Error: ' + e.message, 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 }

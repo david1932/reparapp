@@ -1,6 +1,6 @@
 /**
  * Setup Wizard Module
- * Guides the user through initial configuration (Shop Info -> Admin Account)
+ * Guides the user through initial configuration (Welcome -> License -> Shop Info -> Admin Account)
  */
 class SetupWizard {
     constructor() {
@@ -27,6 +27,11 @@ class SetupWizard {
                 this.createFinalAdmin();
             };
         }
+
+        const btnActivate = document.getElementById('btn-wizard-activate');
+        if (btnActivate) {
+            btnActivate.onclick = () => this.activateLicense();
+        }
     }
 
     show() {
@@ -44,10 +49,19 @@ class SetupWizard {
 
     setStep(stepNumber) {
         this.currentStep = stepNumber;
+        this.steps = document.querySelectorAll('.wizard-step'); // Refresh list of steps
         this.steps.forEach(step => {
             const sNum = parseInt(step.dataset.step);
             step.style.display = (sNum === stepNumber) ? 'block' : 'none';
         });
+
+        // If we are on Step 2 (License), display the HWID
+        if (stepNumber === 2) {
+            const fp = document.getElementById('wizard-lic-fingerprint');
+            if (fp) {
+                fp.innerText = window.licenseManager?.hwid || 'Generando...';
+            }
+        }
     }
 
     nextStep() {
@@ -59,6 +73,53 @@ class SetupWizard {
     prevStep() {
         if (this.currentStep > 1) {
             this.setStep(this.currentStep - 1);
+        }
+    }
+
+    async activateLicense() {
+        const nameInput = document.getElementById('wizard-lic-name');
+        const keyInput = document.getElementById('wizard-lic-key');
+        const errorMsg = document.getElementById('wizard-lic-error');
+        const btnActivate = document.getElementById('btn-wizard-activate');
+
+        if (!nameInput || !keyInput) return;
+
+        const name = nameInput.value.trim();
+        const key = keyInput.value.trim();
+
+        if (!name || !key) {
+            if (errorMsg) {
+                errorMsg.innerText = 'Por favor, rellena todos los campos.';
+                errorMsg.style.display = 'block';
+            }
+            return;
+        }
+
+        btnActivate.disabled = true;
+        btnActivate.innerText = 'Verificando...';
+
+        try {
+            const result = await window.licenseManager.activate(name, key);
+            if (result.success) {
+                if (errorMsg) errorMsg.style.display = 'none';
+                app.showToast('¡Licencia activada correctamente!', 'success');
+                this.nextStep();
+            } else {
+                btnActivate.disabled = false;
+                btnActivate.innerText = 'Activar Licencia';
+                if (errorMsg) {
+                    errorMsg.innerText = result.error || 'Clave de licencia incorrecta.';
+                    errorMsg.style.display = 'block';
+                }
+            }
+        } catch (error) {
+            console.error('Error activating license in wizard:', error);
+            btnActivate.disabled = false;
+            btnActivate.innerText = 'Activar Licencia';
+            if (errorMsg) {
+                errorMsg.innerText = 'Error de conexión con el servidor.';
+                errorMsg.style.display = 'block';
+            }
         }
     }
 

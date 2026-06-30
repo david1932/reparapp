@@ -261,7 +261,7 @@ class StatsUI {
             return;
         }
 
-        const template = i18n.t('tpl_default_delivered') || "Hola {CLIENTE}, hace 7 días reparamos tu {DISPOSITIVO}. ¿Todo va bien? ¡Gracias!";
+        const template = i18n.t('tpl_default_delivery') || "Hola {CLIENTE}, hace 7 días reparamos tu {DISPOSITIVO}. ¿Todo va bien? ¡Gracias!";
         const message = template
             .replace(/{CLIENTE}/g, cliente)
             .replace(/{DISPOSITIVO}/g, dispositivo);

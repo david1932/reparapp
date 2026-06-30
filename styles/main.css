@@ -213,6 +213,7 @@ body::before {
     flex-direction: column;
     padding: var(--spacing-sm);
     z-index: 100;
+    overflow: hidden;
 }
 
 .sidebar-header {
@@ -235,30 +236,10 @@ body::before {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8px !important;
-    overflow-y: auto;
-    /* Allow scroll if many items */
-    overflow-x: hidden;
-    padding-right: 4px;
+    gap: 4px !important;
+    overflow: visible;
 }
 
-/* Custom Scrollbar for Sidebar */
-.sidebar-nav::-webkit-scrollbar {
-    width: 4px;
-}
-
-.sidebar-nav::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.sidebar-nav::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-}
-
-.sidebar-nav::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.2);
-}
 
 
 .nav-item {
@@ -314,6 +295,14 @@ body::before {
     flex-shrink: 0;
 }
 
+.header-actions .btn-sync {
+    width: auto;
+    display: inline-flex;
+    padding: 6px 14px;
+    gap: 6px;
+    font-size: 0.8rem;
+}
+
 .btn-sync {
     width: 100%;
     display: flex;
@@ -321,7 +310,6 @@ body::before {
     justify-content: center;
     gap: var(--spacing-sm);
     padding: var(--spacing-sm);
-    /* Compact padding */
     background: var(--gradient-accent);
     border: none;
     border-radius: var(--radius-md);
@@ -423,6 +411,7 @@ body::before {
 /* Header */
 .content-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     padding: var(--spacing-lg) var(--spacing-xl);
@@ -718,7 +707,7 @@ body::before {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(0, 0, 0, 0.65);
     /* Removed for speed */
     display: none;
     /* Changed from flex to none */
@@ -741,6 +730,11 @@ body::before {
     visibility: visible;
     pointer-events: auto;
     /* Re-enable clicks when active */
+}
+
+#modal-sucursales,
+#modal-staff {
+    background: rgba(0, 0, 0, 0.85);
 }
 
 .modal {
@@ -854,6 +848,36 @@ body::before {
     margin-bottom: var(--spacing-sm);
     font-weight: 500;
     color: var(--text-secondary);
+}
+
+.sound-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.03);
+    margin-bottom: 4px;
+}
+.sound-picker-row:last-child { margin-bottom: 0; }
+.sound-picker-label {
+    min-width: 150px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    flex-shrink: 0;
+}
+.sound-picker-filename {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sound-picker-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
 }
 
 .form-input,
@@ -2147,6 +2171,56 @@ input:focus, textarea:focus, select:focus,
     border-color: var(--theme-border) !important;
     box-shadow: 0 0 0 2px var(--theme-border-glow) !important;
     outline: none;
+}
+
+/* Template accordion collapse */
+.template-collapse {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--spacing-sm);
+    overflow: hidden;
+}
+
+.template-collapse-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    cursor: pointer;
+    background: var(--bg-secondary);
+    transition: background var(--transition-normal);
+    user-select: none;
+}
+
+.template-collapse-header:hover {
+    background: var(--bg-card);
+}
+
+.template-collapse-header .form-label {
+    margin: 0;
+    cursor: pointer;
+}
+
+.template-collapse-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.template-collapse-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.25s ease, padding 0.25s ease;
+    padding: 0 12px;
+}
+
+.template-collapse-body.open {
+    max-height: 250px;
+    padding: 12px;
+}
+
+.template-collapse-body textarea {
+    margin: 0;
 }
 
 /* Sidebar border */

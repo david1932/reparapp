@@ -90,9 +90,11 @@ class App {
             try { invoicesUI.init(); } catch (e) { console.error('Error init invoicesUI', e); }
             try { inventoryUI.init(); } catch (e) { console.error('Error init inventoryUI', e); }
             try { settingsUI.init(); } catch (e) { console.error('Error init settingsUI', e); }
+            try { if (window.sucursalesUI) await window.sucursalesUI.init(); } catch (e) { console.error('Error init sucursalesUI', e); }
             try { if (window.managerUI) window.managerUI.init(); } catch (e) { console.error('Error init managerUI', e); }
             try { if (window.appointmentsUI) window.appointmentsUI.init(); } catch (e) { console.error('Error init appointmentsUI', e); }
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
+            try { if (window.providersUI) await window.providersUI.init(); } catch (e) { console.error('Error init providersUI', e); }
 
 
             // Renderizar dashboard inicial
@@ -105,6 +107,82 @@ class App {
             syncManager.updateLastSyncDisplay();
 
             this.showToast('Aplicación lista', 'success');
+
+            // ONE-TIME CLEANUP FOR UNWANTED SUCURSALES (Maracaibo/Principal)
+            (async () => {
+                const idsToDelete = [
+                    '35d2c352-409b-4601-a959-5c9d88f07c05', // MaracaiboRepair
+                    '6f66302b-1359-4879-b048-c93e519c9166',  // MaracaiboRepair with space
+                    '2ef260d2-a919-48bb-9787-01bcf76ba51b'   // Sucursal Principal
+                ];
+                for (const id of idsToDelete) {
+                    try {
+                        console.log('One-time cleanup: Removing sucursal from Supabase:', id);
+                        await supabaseClient.deleteSucursal(id);
+                        
+                        // Physically delete from IndexedDB
+                        await new Promise((resolve, reject) => {
+                            const transaction = db.db.transaction(['sucursales'], 'readwrite');
+                            const store = transaction.objectStore('sucursales');
+                            const request = store.delete(id);
+                            request.onsuccess = () => resolve();
+                            request.onerror = () => reject(request.error);
+                        });
+                        console.log('One-time cleanup: Successfully removed locally and remotely:', id);
+                    } catch (e) {
+                        console.error('One-time cleanup error for id ' + id + ':', e);
+                    }
+                }
+                // ONE-TIME DEDUPLICATION FOR INVOICES IN LOCAL INDEXEDDB
+                try {
+                    console.log('One-time cleanup: Deduplicating local invoices...');
+                    const facturas = await db.getAllFacturas();
+                    for (const f of facturas) {
+                        let lineas = f.lineas || f.items || [];
+                        if (lineas.length > 0) {
+                            const uniqueLineas = [];
+                            const seen = new Set();
+                            let duplicated = false;
+                            for (const item of lineas) {
+                                const concepto = String(item.concepto || item.description || '').trim();
+                                const cantidad = Number(item.cantidad || item.quantity || 1);
+                                const precio = Number(item.precio || item.unitPrice || 0);
+                                const key = `${concepto}|${cantidad}|${precio}`;
+                                if (seen.has(key)) {
+                                    duplicated = true;
+                                } else {
+                                    seen.add(key);
+                                    uniqueLineas.push(item);
+                                }
+                            }
+                            if (duplicated) {
+                                console.log(`One-time cleanup: Deduplicating local invoice ${f.numeroFactura || f.id}`);
+                                f.lineas = uniqueLineas;
+                                if (f.itemsJson) {
+                                    f.itemsJson = JSON.stringify(uniqueLineas);
+                                }
+                                // Use a direct update to avoid calling syncManager again during startup
+                                await new Promise((resolve, reject) => {
+                                    const transaction = db.db.transaction(['facturas'], 'readwrite');
+                                    const store = transaction.objectStore('facturas');
+                                    const request = store.put(f);
+                                    request.onsuccess = () => resolve();
+                                    request.onerror = () => reject(request.error);
+                                });
+                            }
+                        }
+                    }
+                    console.log('One-time cleanup: Local invoices deduplication completed.');
+                } catch (e) {
+                    console.error('One-time cleanup: Error deduplicating local invoices:', e);
+                }
+
+                // Refresh UI
+                if (window.sucursalesUI) {
+                    await window.sucursalesUI.renderBranchSwitcher();
+                    await window.sucursalesUI.renderSucursalesList();
+                }
+            })();
 
         } catch (error) {
             console.error('Error initializing app:', error);
@@ -163,12 +241,8 @@ class App {
      * Actualiza la interfaz de selección de tema
      */
     updateThemeUI(theme) {
-        const btnDark = document.getElementById('btn-theme-dark');
-        const btnLight = document.getElementById('btn-theme-light');
-        if (btnDark && btnLight) {
-            btnDark.classList.toggle('active', theme === 'dark');
-            btnLight.classList.toggle('active', theme === 'light');
-        }
+        const sel = document.getElementById('theme-select');
+        if (sel) sel.value = theme;
     }
 
     async setAccentColor(color) {
@@ -472,6 +546,47 @@ class App {
             }
 
             // Refrescar vista actual
+            navigation.refreshView(navigation.getCurrentView());
+        });
+
+        // Botón de sincronización (Dashboard toolbar)
+        document.getElementById('btn-sync-dashboard')?.addEventListener('click', async () => {
+            if (!syncManager.isAvailable()) {
+                this.showConfigModal();
+                return;
+            }
+            const btn = document.getElementById('btn-sync-dashboard');
+            btn.classList.add('syncing');
+            await this.repairDatabaseTimestamps();
+            const result = await syncManager.sync();
+            this.showToast(result.message, result.success ? 'success' : 'error');
+            btn.classList.remove('syncing');
+
+            if (result.success) {
+                try {
+                    const stats = result.stats || {};
+                    const dl = stats.downloaded || { clientes: 0, reparaciones: 0, facturas: 0 };
+                    const ul = stats.uploaded || { clientes: 0, reparaciones: 0, facturas: 0, errors: 0, skipped: 0 };
+                    const errors = ul.errors || 0;
+                    const hasErrors = errors > 0 || (ul.skipped || 0) > 0;
+                    this.showInfoModal({
+                        type: hasErrors ? 'warning' : 'success',
+                        title: 'Sincronización Completada',
+                        stats: {
+                            '↓ Clientes descargados': dl.clientes || 0,
+                            '↓ Reparaciones descargadas': dl.reparaciones || 0,
+                            '↓ Facturas descargadas': dl.facturas || 0,
+                            '↑ Clientes subidos': ul.clientes || 0,
+                            '↑ Reparaciones subidas': ul.reparaciones || 0,
+                            '↑ Facturas subidas': ul.facturas || 0,
+                            ...(errors > 0 ? { '⚠️ Errores': errors } : {}),
+                            ...((ul.skipped || 0) > 0 ? { '⚠️ Omitidos': ul.skipped } : {})
+                        }
+                    });
+                } catch (e) {
+                    console.error("Error showing sync modal:", e);
+                }
+            }
             navigation.refreshView(navigation.getCurrentView());
         });
 

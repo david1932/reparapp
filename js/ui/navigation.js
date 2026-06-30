@@ -127,23 +127,10 @@ class Navigation {
         // Refrescar datos de la vista
         this.refreshView(viewName, params);
 
-        // Forzar espaciado siempre y resetear tabs si es settings
-        requestAnimationFrame(function() {
-            var btns = document.querySelectorAll('.settings-tab-btn');
-            for (var i = 0; i < btns.length; i++) {
-                btns[i].style.setProperty('margin', '6px', 'important');
-                btns[i].style.setProperty('border', '3px solid transparent', 'important');
-            }
-            var navs = document.querySelectorAll('.nav-item');
-            for (var i = 0; i < navs.length; i++) {
-                navs[i].style.setProperty('margin', '4px 6px', 'important');
-                navs[i].style.setProperty('border', '2px solid transparent', 'important');
-            }
-            // Resetear settings tabs al entrar
-            if (viewName === 'settings' && typeof settingsUI !== 'undefined') {
-                settingsUI.switchTab('tab-empresa');
-            }
-        });
+        // Resetear settings tabs al entrar
+        if (viewName === 'settings' && typeof settingsUI !== 'undefined') {
+            settingsUI.switchTab('tab-empresa');
+        }
     }
 
     /**
@@ -185,6 +172,11 @@ class Navigation {
                 // No necesita render explícito, pero podríamos recargar configs
                 if (typeof settingsUI !== 'undefined') {
                     settingsUI.loadSettings();
+                }
+                break;
+            case 'proveedores':
+                if (typeof providersUI !== 'undefined') {
+                    providersUI.render();
                 }
                 break;
             case 'pos':

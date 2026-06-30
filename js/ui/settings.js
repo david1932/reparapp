@@ -79,11 +79,13 @@ class SettingsUI {
             const invoicePrefix = document.getElementById('company-invoice-prefix')?.value || '';
             const ticketPrefix = document.getElementById('company-ticket-prefix')?.value || '';
             const budgetPrefix = document.getElementById('company-budget-prefix')?.value || '';
+            const invoiceVisualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
             await db.saveConfig('invoice_digits', invoiceDigits);
             await db.saveConfig('numbering_model', numberingModel);
             await db.saveConfig('invoice_prefix', invoicePrefix);
             await db.saveConfig('ticket_prefix', ticketPrefix);
             await db.saveConfig('budget_prefix', budgetPrefix);
+            await db.saveConfig('invoice_visual_model', invoiceVisualModel);
 
             app.showToast(i18n.t('toast_saved'), 'success');
 
@@ -172,10 +174,21 @@ class SettingsUI {
      * Inicializa el módulo
      */
     async init() {
+        // Delegación de clicks en pestañas de settings (Mover al inicio para garantizar robustez)
+        const tabsBar = document.getElementById('settings-tabs-bar');
+        if (tabsBar) {
+            tabsBar.addEventListener('click', (e) => {
+                const btn = e.target.closest('.settings-tab-btn');
+                if (!btn) return;
+                const tabId = btn.dataset.tab;
+                if (tabId) this.switchTab(tabId);
+            });
+        }
+
         // Cargar configuración inicial
-        await this.loadSettings();
-        await this.loadTemplates(); // Cargar plantillas
-        await this.loadFolderPaths(); // Cargar rutas de carpetas
+        try { await this.loadSettings(); } catch(e) { console.error('Error in loadSettings:', e); }
+        try { await this.loadTemplates(); } catch(e) { console.error('Error in loadTemplates:', e); }
+        try { await this.loadFolderPaths(); } catch(e) { console.error('Error in loadFolderPaths:', e); }
 
         // Inicializar selector de idioma
         const langSelector = document.getElementById('app-language-selector');
@@ -196,11 +209,67 @@ class SettingsUI {
         document.getElementById('btn-entity-autonomo')?.addEventListener('click', () => this.setEntityMode('autonomo'));
         document.getElementById('btn-entity-sociedad')?.addEventListener('click', () => this.setEntityMode('sociedad'));
 
-        // Listeners Backup
-        document.getElementById('btn-export-backup')?.addEventListener('click', () => this.handleExportBackup());
-        document.getElementById('btn-export-advanced')?.addEventListener('click', () => this.handleExportAdvanced());
-        document.getElementById('backup-input-json')?.addEventListener('change', (e) => this.handleImportBackup(e, 'json'));
-        document.getElementById('backup-input-zip')?.addEventListener('change', (e) => this.handleImportBackup(e, 'zip'));
+        // Listeners Backup (BackupManager dropdown)
+        const exportSelect = document.getElementById('export-select');
+        const importSelect = document.getElementById('import-select');
+        const exportDesc = document.getElementById('export-desc');
+        const importDesc = document.getElementById('import-desc');
+
+        const updateDesc = (select, descEl) => {
+            const opt = select.options[select.selectedIndex];
+            if (opt && opt.dataset.desc) descEl.textContent = opt.dataset.desc;
+        };
+        exportSelect?.addEventListener('change', () => updateDesc(exportSelect, exportDesc));
+        importSelect?.addEventListener('change', () => updateDesc(importSelect, importDesc));
+        // Set initial descriptions
+        if (exportSelect && exportDesc) updateDesc(exportSelect, exportDesc);
+        if (importSelect && importDesc) updateDesc(importSelect, importDesc);
+
+        document.getElementById('btn-execute-export')?.addEventListener('click', () => {
+            const val = exportSelect?.value;
+            if (val === 'hybrid-zip') backupManager.exportHybridZip();
+            else if (val === 'perfect-json') backupManager.exportPerfectJson();
+            else if (val === 'invoices-zip') backupManager.exportInvoicesZip();
+            else if (val === 'gestoria-zip') backupManager.exportGestoriaZip();
+            else if (val === 'inventory') backupManager.exportInventoryJson();
+        });
+
+        const fileInput = document.getElementById('backup-input-file');
+        document.getElementById('btn-execute-import')?.addEventListener('click', () => {
+            const val = importSelect?.value;
+            if (val === 'csv') {
+                document.getElementById('btn-trigger-import-csv')?.click();
+                return;
+            }
+            fileInput?.click();
+        });
+        fileInput?.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const val = importSelect?.value;
+            if (val === 'restore-1to1') {
+                backupManager.importPerfectJson(file);
+            } else {
+                backupManager.importFromFile(file);
+            }
+            e.target.value = '';
+        });
+
+        // Update import description to match selected option (overrides general updateDesc for special options)
+        const updateImportDesc = () => {
+            const opt = importSelect?.options[importSelect.selectedIndex];
+            if (!opt || !importDesc) return;
+            if (opt.value === 'inventory') {
+                importDesc.textContent = 'Selecciona un archivo .json con stockItems y proveedores. Compatible con exportación "Inventario" de Android.';
+            } else if (opt.value === 'legacy') {
+                importDesc.textContent = 'Selecciona un archivo .json con clientes, reparaciones y facturas (formato legado o de terceros). Los datos se fusionan con los existentes.';
+            } else {
+                // Restore standard description from option data attribute
+                updateDesc(importSelect, importDesc);
+            }
+        };
+        importSelect?.addEventListener('change', updateImportDesc);
+
         document.getElementById('btn-deduplicate')?.addEventListener('click', () => this.handleDeduplication());
         const btnAutoBackup = document.getElementById('btn-setup-autobackup');
         if (btnAutoBackup) {
@@ -211,13 +280,35 @@ class SettingsUI {
             console.error('CRITICAL: Auto-backup button NOT found in DOM.');
         }
 
+        // Auto-backup scheduling
+        this._initAutoBackupScheduler();
+
         // Listeners Seguridad
         document.getElementById('btn-save-pin')?.addEventListener('click', () => this.savePin());
         // btn-clear-data tiene onclick inline para mayor seguridad/simpleza
 
 
 
-        // Listener Logout Global (Sidebar) - MOVED TO APP.JS
+        // Accordion toggle para plantillas WhatsApp
+        document.querySelectorAll('.template-collapse-header').forEach(header => {
+            header.addEventListener('click', () => {
+                const targetId = header.dataset.target;
+                if (!targetId) return;
+                const body = document.getElementById('body-' + targetId);
+                const icon = header.querySelector('.template-collapse-icon');
+                if (!body || !icon) return;
+
+                const wasOpen = body.classList.contains('open');
+                // Cerrar todos
+                document.querySelectorAll('.template-collapse-body').forEach(b => b.classList.remove('open'));
+                document.querySelectorAll('.template-collapse-icon').forEach(i => i.textContent = '➕');
+                // Abrir solo si estaba cerrado
+                if (!wasOpen) {
+                    body.classList.add('open');
+                    icon.textContent = '➖';
+                }
+            });
+        });
 
         // Check local sync status AND auto-backup status
         this.updateLocalSyncStatus();
@@ -255,9 +346,6 @@ class SettingsUI {
             if (e.key === 'Enter') this.unlockApp();
         });
 
-        // Cargar lista de personal
-        await this.renderStaffList();
-
         // Verificar bloqueo al inicio
         this.checkLock();
 
@@ -268,19 +356,10 @@ class SettingsUI {
         document.getElementById('btn-save-legal')?.addEventListener('click', () => this.saveLegalData());
         document.getElementById('btn-reset-legal')?.addEventListener('click', () => this.resetLegalData());
 
-        // Listeners Import/Export (btn-export-backup and backup-input-json already registered above)
-        document.getElementById('btn-export-universal')?.addEventListener('click', () => this.handleExportUniversal());
-
-        // Delegación de clicks en pestañas de settings
-        const tabsBar = document.getElementById('settings-tabs-bar');
-        if (tabsBar) {
-            tabsBar.addEventListener('click', (e) => {
-                const btn = e.target.closest('.settings-tab-btn');
-                if (!btn) return;
-                const tabId = btn.dataset.tab;
-                if (tabId) this.switchTab(tabId);
-            });
-        }
+        // Staff modal close buttons
+        document.querySelectorAll('[data-close-modal="modal-staff"]').forEach(btn => {
+            btn.addEventListener('click', () => this.closeStaffModal());
+        });
     }
 
     /**
@@ -303,31 +382,13 @@ class SettingsUI {
         const activeContent = document.getElementById(tabId);
         if (activeContent) activeContent.classList.add('active');
 
-        // 4. Preservar márgenes y bordes en todas las pestañas
-        requestAnimationFrame(() => {
-            document.querySelectorAll('.settings-tab-btn').forEach(btn => {
-                btn.style.setProperty('margin', '6px', 'important');
-                btn.style.setProperty('border', '3px solid transparent', 'important');
-            });
-            document.querySelectorAll('.nav-item').forEach(item => {
-                item.style.setProperty('margin', '4px 6px', 'important');
-                item.style.setProperty('border', '2px solid transparent', 'important');
-            });
-        });
-
         // PERF: Carga bajo demanda (Lazy Load)
         if (!this.loadedTabs.has(tabId)) {
             console.log(`🚀 Lazy Loading tab: ${tabId}`);
-            if (tabId === 'tab-sistema') {
-                this.renderStaffList();
-            }
             if (tabId === 'tab-datos') {
                 if (window.helpUI) window.helpUI.init();
             }
             this.loadedTabs.add(tabId);
-        } else {
-            // Refresh fast but avoid full re-init if possible
-            if (tabId === 'tab-sistema') this.renderStaffList(); // Security always refresh for PIN safety
         }
     }
 
@@ -379,7 +440,6 @@ class SettingsUI {
         // Cargar Impuestos
         const taxIva = await db.getConfig('tax_iva');
         const taxIrpf = await db.getConfig('tax_irpf');
-        const taxEntity = await db.getConfig('tax_entity'); // New: Entity Type
 
         // Accounting Mode & Intl
         const accountingMode = await db.getConfig('accounting_mode') || 'spain';
@@ -428,8 +488,10 @@ class SettingsUI {
             const url = window.supabaseClient.url || (typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG.url : '');
             const key = window.supabaseClient.anonKey || (typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG.anonKey : '');
 
-            document.getElementById('supabase-url').value = url;
-            document.getElementById('supabase-key').value = key;
+            const elUrl = document.getElementById('supabase-url');
+            if (elUrl) elUrl.value = url;
+            const elKey = document.getElementById('supabase-key');
+            if (elKey) elKey.value = key;
         }
 
         // Cargar Tracking URL
@@ -488,19 +550,33 @@ class SettingsUI {
         window.systemSoundsEnabled = soundsEnabled === true || soundsEnabled === 'true';
         const soundsToggle = document.getElementById('system-sounds-toggle');
         if (soundsToggle) soundsToggle.checked = window.systemSoundsEnabled;
+        await SoundManager.init();
+        await this.loadSoundPaths();
+        const soundContainer = document.getElementById('sound-pickers-container');
+        if (soundContainer) soundContainer.style.display = window.systemSoundsEnabled ? 'block' : 'none';
 
         // Cargar Google Client ID
         const googleId = await db.getConfig('google_client_id');
         const elGoogleId = document.getElementById('drive-client-id');
         if (elGoogleId) elGoogleId.value = googleId || '';
 
-        // Cargar Datos Legales
-        const gdprText = await db.getConfig('legal_gdpr_text');
-        const warrantyText = await db.getConfig('legal_warranty_text');
+        // Cargar Datos Legales (usar textos de Android como defecto)
+        const DEFAULT_GDPR = 'Conforme al RGPD, sus datos serán tratados para gestionar su reparación. Tiene derecho a acceso, rectificación y supresión. Al firmar, acepta las condiciones.';
+        const DEFAULT_WARRANTY = 'Garantía de 3 meses para software y 6 meses para hardware (excepto daños accidentales o líquidos). La garantía se anula si se manipula el dispositivo.';
+        let gdprText = await db.getConfig('legal_gdpr_text');
+        let warrantyText = await db.getConfig('legal_warranty_text');
+        if (!gdprText) {
+            gdprText = DEFAULT_GDPR;
+            await db.setConfig('legal_gdpr_text', DEFAULT_GDPR);
+        }
+        if (!warrantyText) {
+            warrantyText = DEFAULT_WARRANTY;
+            await db.setConfig('legal_warranty_text', DEFAULT_WARRANTY);
+        }
         const elGdpr = document.getElementById('legal-gdpr-text');
         const elWarranty = document.getElementById('legal-warranty-text');
-        if (elGdpr) elGdpr.value = gdprText || '';
-        if (elWarranty) elWarranty.value = warrantyText || '';
+        if (elGdpr) elGdpr.value = gdprText;
+        if (elWarranty) elWarranty.value = warrantyText;
 
         // Cargar Config Numeración
         const invoiceDigits = await db.getConfig('invoice_digits') || '4';
@@ -508,11 +584,13 @@ class SettingsUI {
         const invoicePrefix = await db.getConfig('invoice_prefix') || '';
         const ticketPrefix = await db.getConfig('ticket_prefix') || '';
         const budgetPrefix = await db.getConfig('budget_prefix') || '';
+        const invoiceVisualModel = await db.getConfig('invoice_visual_model') || 'MODERN';
         if (document.getElementById('company-invoice-digits')) document.getElementById('company-invoice-digits').value = invoiceDigits;
         if (document.getElementById('company-numbering-model')) document.getElementById('company-numbering-model').value = numberingModel;
         if (document.getElementById('company-invoice-prefix')) document.getElementById('company-invoice-prefix').value = invoicePrefix;
         if (document.getElementById('company-ticket-prefix')) document.getElementById('company-ticket-prefix').value = ticketPrefix;
         if (document.getElementById('company-budget-prefix')) document.getElementById('company-budget-prefix').value = budgetPrefix;
+        if (document.getElementById('company-invoice-model')) document.getElementById('company-invoice-model').value = invoiceVisualModel;
     }
 
 
@@ -543,9 +621,51 @@ class SettingsUI {
     }
 
     async toggleSystemSounds(enabled) {
-        await db.saveConfig('system_sounds_enabled', enabled);
+        await SoundManager.setEnabled(enabled);
         window.systemSoundsEnabled = enabled;
+        const container = document.getElementById('sound-pickers-container');
+        if (container) container.style.display = enabled ? 'block' : 'none';
         app.showToast(enabled ? 'Sonidos activados' : 'Sonidos desactivados', 'info');
+    }
+
+    async loadSoundPaths() {
+        const types = ['cash', 'scan', 'repair', 'error'];
+        for (const type of types) {
+            const path = SoundManager._paths[type];
+            const el = document.getElementById('sound-' + type + '-filename');
+            if (el) el.textContent = path || 'No configurado';
+        }
+    }
+
+    async selectSoundFile(type) {
+        const input = document.getElementById('sound-file-input');
+        if (!input) return;
+        input.setAttribute('data-sound-type', type);
+        input.value = '';
+        input.click();
+    }
+
+    handleSoundFileSelected(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const type = event.target.getAttribute('data-sound-type') || 'cash';
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            const dataUrl = e.target.result;
+            const path = file.name;
+            await SoundManager.setSound(type, path, dataUrl);
+            const el = document.getElementById('sound-' + type + '-filename');
+            if (el) el.textContent = file.name;
+            app.showToast('Sonido actualizado', 'success');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async deleteSoundFile(type) {
+        await SoundManager.clearSound(type);
+        const el = document.getElementById('sound-' + type + '-filename');
+        if (el) el.textContent = 'No configurado';
+        app.showToast('Sonido eliminado', 'info');
     }
 
     /**
@@ -708,18 +828,12 @@ class SettingsUI {
             const defaults = this.getDefaultTemplates();
 
             const tplPendiente = await db.getConfig('tpl_pendiente') || defaults.pendiente;
-            const tplPresupuesto = await db.getConfig('tpl_presupuesto') || defaults.presupuesto;
-            const tplReparado = await db.getConfig('tpl_reparado') || defaults.reparado;
             const tplEntregado = await db.getConfig('tpl_entregado') || defaults.entregado;
 
             const elPendiente = document.getElementById('tpl-pendiente');
-            const elPresupuesto = document.getElementById('tpl-presupuesto');
-            const elReparado = document.getElementById('tpl-reparado');
             const elEntregado = document.getElementById('tpl-entregado');
 
             if (elPendiente) elPendiente.value = tplPendiente;
-            if (elPresupuesto) elPresupuesto.value = tplPresupuesto;
-            if (elReparado) elReparado.value = tplReparado;
             if (elEntregado) elEntregado.value = tplEntregado;
 
         } catch (error) {
@@ -733,13 +847,9 @@ class SettingsUI {
     async saveTemplates() {
         try {
             const tplPendiente = document.getElementById('tpl-pendiente').value.trim();
-            const tplPresupuesto = document.getElementById('tpl-presupuesto').value.trim();
-            const tplReparado = document.getElementById('tpl-reparado').value.trim();
             const tplEntregado = document.getElementById('tpl-entregado').value.trim();
 
             await db.setConfig('tpl_pendiente', tplPendiente);
-            await db.setConfig('tpl_presupuesto', tplPresupuesto);
-            await db.setConfig('tpl_reparado', tplReparado);
             await db.setConfig('tpl_entregado', tplEntregado);
 
             app.showToast(i18n.t('tpl_save_success'), 'success');
@@ -759,8 +869,6 @@ class SettingsUI {
             () => {
                 const defaults = this.getDefaultTemplates();
                 document.getElementById('tpl-pendiente').value = defaults.pendiente;
-                document.getElementById('tpl-presupuesto').value = defaults.presupuesto;
-                document.getElementById('tpl-reparado').value = defaults.reparado;
                 document.getElementById('tpl-entregado').value = defaults.entregado;
                 app.showToast(i18n.t('tpl_restore_info'), 'info');
             }
@@ -771,11 +879,11 @@ class SettingsUI {
      * Retorna los mensajes por defecto
      */
     getDefaultTemplates() {
+        const reception = i18n.t('tpl_default_reception');
+        const delivery = i18n.t('tpl_default_delivery');
         return {
-            pendiente: `✅ *𝗥𝗲𝗰𝗶𝗯𝗶𝗱𝗼:* {CLIENTE}\r\n\r\nHola, hemos recibido su {DISPOSITIVO} (SN: {IMEI}) para reparación.\r\n\r\n📋 *𝗘𝘀𝘁𝗮𝗱𝗼:* Pendiente de diagnóstico\r\n📍 *𝗦𝗲𝗴𝘂𝗶𝗺𝗶𝗲𝗻𝘁𝗼:* {URL}`,
-            presupuesto: `💰 *𝗣𝗿𝗲𝘀𝘂𝗽𝘂𝗲𝘀𝘁𝗼:* {CLIENTE}\r\n\r\nSu {DISPOSITIVO} ya ha sido diagnosticado.\r\n\r\n🛠️ *𝗥𝗲𝗽𝗮𝗿𝗮𝗰𝗶𝗼́𝗻:* {REPUESTOS}\r\n💵 *𝗧𝗼𝘁𝗮𝗹:* {PRECIO}\r\n\r\n¿Desea proceder con la reparación?`,
-            reparado: `✨ *¡𝗟𝗶𝘀𝘁𝗼 𝗽𝗮𝗿𝗮 𝗿𝗲𝘁𝗶𝗿𝗮𝗿!* {CLIENTE}\r\n\r\nSu {DISPOSITIVO} ya está reparado y verificado.\r\n\r\n✅ *𝗧𝗿𝗮𝗯𝗮𝗷𝗼 𝗿𝗲𝗮𝗹𝗶𝘇𝗮𝗱𝗼:* {REPUESTOS}\r\n💵 *𝗜𝗺𝗽𝗼𝗿𝘁𝗲:* {PRECIO}\r\n\r\nPuede pasar a recogerlo en nuestro horario comercial.`,
-            entregado: `🤝 *𝗚𝗿𝗮𝗰𝗶𝗮𝘀 𝗽𝗼𝗿 𝘀𝘂 𝗰𝗼𝗻𝗳𝗶𝗮𝗻𝘇𝗮* {CLIENTE}\r\n\r\nSe ha completado la entrega de su {DISPOSITIVO}.\r\n\r\n🧾 *𝗙𝗮𝗰𝘁𝘂𝗿𝗮:* {URL}\r\n\r\n¡Que lo disfrute!`
+            pendiente: reception !== 'tpl_default_reception' ? reception : '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí: {TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
+            entregado: delivery !== 'tpl_default_delivery' ? delivery : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!'
         };
     }
 
@@ -1105,7 +1213,7 @@ class SettingsUI {
             }
 
             // Prepare Data
-            const exportData = await db.exportDatabase();
+            const exportData = await db.exportData();
             const dateStr = new Date().toISOString().replace(/[:.]/g, '-');
             const fileName = `reparapp_autobackup_${dateStr}.json`;
 
@@ -1121,6 +1229,81 @@ class SettingsUI {
             console.error('AutoBackup failed:', error);
             if (!silent) app.showToast('Error en copia automática: ' + error.message, 'error');
         }
+    }
+
+    // ===== AUTO-BACKUP SCHEDULER =====
+    _initAutoBackupScheduler() {
+        const hourSel = document.getElementById('autobackup-hour');
+        const minSel = document.getElementById('autobackup-minute');
+        const enabledChk = document.getElementById('autobackup-enabled');
+
+        if (!hourSel || !minSel || !enabledChk) return;
+
+        // Load saved config
+        this._loadAutoBackupSchedule().then(() => {});
+
+        // Save config on change
+        const saveConfig = () => this._saveAutoBackupSchedule();
+        hourSel.addEventListener('change', saveConfig);
+        minSel.addEventListener('change', saveConfig);
+        enabledChk.addEventListener('change', saveConfig);
+
+        // Start scheduler loop (check every 60 seconds)
+        this._autoBackupInterval = setInterval(() => this._checkAutoBackupTrigger(), 60000);
+        // Also check immediately after a short delay
+        setTimeout(() => this._checkAutoBackupTrigger(), 10000);
+    }
+
+    async _loadAutoBackupSchedule() {
+        try {
+            const config = await db.getConfig('auto_backup_schedule').catch(() => null);
+            if (!config) return;
+            const hourSel = document.getElementById('autobackup-hour');
+            const minSel = document.getElementById('autobackup-minute');
+            const enabledChk = document.getElementById('autobackup-enabled');
+            if (hourSel && config.hour !== undefined) hourSel.value = config.hour;
+            if (minSel && config.minute !== undefined) minSel.value = config.minute;
+            if (enabledChk) enabledChk.checked = config.enabled === true;
+            this._lastAutoBackupDate = config.lastDate || '';
+        } catch (e) { /* ignore */ }
+    }
+
+    async _saveAutoBackupSchedule() {
+        try {
+            const hourSel = document.getElementById('autobackup-hour');
+            const minSel = document.getElementById('autobackup-minute');
+            const enabledChk = document.getElementById('autobackup-enabled');
+            if (!hourSel || !minSel || !enabledChk) return;
+            const config = {
+                hour: parseInt(hourSel.value),
+                minute: parseInt(minSel.value),
+                enabled: enabledChk.checked,
+                lastDate: this._lastAutoBackupDate || ''
+            };
+            await db.saveConfig('auto_backup_schedule', config);
+        } catch (e) { console.warn('Failed to save auto-backup schedule:', e); }
+    }
+
+    async _checkAutoBackupTrigger() {
+        try {
+            const configRaw = await db.getConfig('auto_backup_schedule').catch(() => null);
+            if (!configRaw) return;
+            const config = typeof configRaw === 'object' ? configRaw : {};
+            if (!config.enabled) return;
+
+            const now = new Date();
+            const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+            if (this._lastAutoBackupDate === todayKey) return; // Already ran today
+
+            const targetHour = config.hour ?? 23;
+            const targetMin = config.minute ?? 0;
+
+            if (now.getHours() === targetHour && now.getMinutes() >= targetMin && now.getMinutes() < targetMin + 5) {
+                this._lastAutoBackupDate = todayKey;
+                await this._saveAutoBackupSchedule();
+                await this.performAutoBackup(true);
+            }
+        } catch (e) { /* silent */ }
     }
 
     /**
@@ -2580,6 +2763,27 @@ class SettingsUI {
         );
     }
 
+    openStaffModal() {
+        const modal = document.getElementById('modal-staff');
+        if (!modal) return;
+        document.getElementById('staff-name').value = '';
+        document.getElementById('staff-pin').value = '';
+        document.getElementById('staff-role').value = 'employee';
+        const btn = document.getElementById('btn-add-staff');
+        if (btn) { btn.textContent = 'CREAR'; btn.className = 'btn btn-primary'; }
+        this.editingUserId = null;
+        this.renderStaffList();
+        modal.classList.add('active');
+    }
+
+    closeStaffModal() {
+        const modal = document.getElementById('modal-staff');
+        if (modal) modal.classList.remove('active');
+        this.editingUserId = null;
+        const btn = document.getElementById('btn-add-staff');
+        if (btn) { btn.textContent = 'CREAR'; btn.className = 'btn btn-primary'; }
+    }
+
     /**
      * Maneja la creación de un nuevo usuario de staff
      */
@@ -2725,6 +2929,9 @@ class SettingsUI {
      * Elimina un usuario de staff
      */
     async deleteStaff(id) {
+        // Cerrar modal de staff para que el confirm sea visible
+        this.closeStaffModal();
+
         app.showConfirm(
             i18n.t('dlg_delete_confirm'),
             i18n.t('dlg_delete_warning'),
@@ -2733,6 +2940,8 @@ class SettingsUI {
                     await db.deleteUser(id);
                     app.showToast(i18n.t('toast_deleted'), 'success');
                     await this.renderStaffList();
+                    // Reabrir modal de staff
+                    document.getElementById('modal-staff')?.classList.add('active');
                 } catch (error) {
                     console.error('Error deleting staff:', error);
                     app.showToast(i18n.t('toast_error'), 'error');
@@ -2755,8 +2964,8 @@ class SettingsUI {
     }
 
     async resetLegalData() {
-        const defaultGdpr = 'De conformidad con lo dispuesto en el Reglamento General de Protección de Datos (RGPD), le informamos que sus datos personales serán tratados con la finalidad de gestionar la reparación de su dispositivo. Puede ejercer sus derechos de acceso, rectificación y supresión en nuestra tienda.';
-        const defaultWarranty = 'Este dispositivo tiene una garantía de 3 meses por defectos de fabricación en los repuestos sustituidos. La garantía no cubre daños por mal uso, golpes, líquidos o manipulación por terceros.';
+        const defaultGdpr = 'Conforme al RGPD, sus datos serán tratados para gestionar su reparación. Tiene derecho a acceso, rectificación y supresión. Al firmar, acepta las condiciones.';
+        const defaultWarranty = 'Garantía de 3 meses para software y 6 meses para hardware (excepto daños accidentales o líquidos). La garantía se anula si se manipula el dispositivo.';
         try {
             document.getElementById('legal-gdpr-text').value = defaultGdpr;
             document.getElementById('legal-warranty-text').value = defaultWarranty;
@@ -2765,6 +2974,274 @@ class SettingsUI {
             app.showToast('Valores restaurados', 'success');
         } catch (e) {
             console.error('Error resetting legal data:', e);
+        }
+    }
+
+    async renumberInvoices() {
+        const confirmRenumber = confirm(
+            "Esta acción renumerará secuencialmente todas las facturas de la base de datos basándose en el prefijo, modelo y cantidad de dígitos actualmente configurados en la pantalla. ¿Deseas continuar?"
+        );
+        if (!confirmRenumber) return;
+
+        try {
+            const rawPrefix = document.getElementById('company-invoice-prefix')?.value || '';
+            const prefix = rawPrefix.replace(/-+$/, ''); // Strip trailing dashes
+            const rawModel = document.getElementById('company-numbering-model')?.value || 'PREFIX-YEAR-SEQUENCE';
+            const digitsVal = document.getElementById('company-invoice-digits')?.value || '4';
+            let digits = parseInt(digitsVal, 10);
+            if (isNaN(digits) || digits <= 0) {
+                digits = (digitsVal.length > 0) ? digitsVal.length : 4;
+            }
+
+            // Normalization
+            let model = rawModel;
+            if (rawModel === 'prefix-num') model = 'PREFIX-SEQUENCE';
+            else if (rawModel === 'prefix-year-num') model = 'PREFIX-YEAR-SEQUENCE';
+            else if (rawModel === 'prefix-year-month-num') model = 'PREFIX-YEAR-MONTH-SEQUENCE';
+
+            const facturas = await db.getAllFacturas();
+            if (facturas.length === 0) {
+                app.showToast("No hay facturas registradas para renumerar.", "info");
+                return;
+            }
+
+            facturas.sort((a, b) => {
+                const dateA = a.fecha || 0;
+                const dateB = b.fecha || 0;
+                if (dateA !== dateB) return dateA - dateB;
+                const timeA = a.fecha_creacion || a.ultima_modificacion || 0;
+                const timeB = b.fecha_creacion || b.ultima_modificacion || 0;
+                return timeA - timeB;
+            });
+
+            const periodSequences = {};
+
+            for (const f of facturas) {
+                const invoiceDate = new Date(f.fecha || f.fecha_creacion || Date.now());
+                const year = String(invoiceDate.getFullYear());
+                const month = String(invoiceDate.getMonth() + 1).padStart(2, '0');
+
+                let periodKey = '';
+                if (model.includes('YEAR') && model.includes('MONTH')) {
+                    periodKey = `${year}-${month}`;
+                } else if (model.includes('YEAR')) {
+                    periodKey = `${year}`;
+                } else {
+                    periodKey = 'global';
+                }
+
+                if (!periodSequences[periodKey]) {
+                    periodSequences[periodKey] = 0;
+                }
+                periodSequences[periodKey]++;
+
+                const seqNum = periodSequences[periodKey];
+                const seqStr = seqNum.toString().padStart(digits, '0');
+
+                let newNumber = '';
+                switch (model) {
+                    case 'YEAR-SEQUENCE':
+                        newNumber = `${year}-${seqStr}`;
+                        break;
+                    case 'YEAR-MONTH-SEQUENCE':
+                        newNumber = `${year}-${month}-${seqStr}`;
+                        break;
+                    case 'PREFIX-SEQUENCE':
+                        newNumber = `${prefix}-${seqStr}`;
+                        break;
+                    case 'PREFIX-YEAR-MONTH-SEQUENCE':
+                        newNumber = `${prefix}-${year}-${month}-${seqStr}`;
+                        break;
+                    default: // PREFIX-YEAR-SEQUENCE
+                        newNumber = `${prefix}-${year}-${seqStr}`;
+                        break;
+                }
+
+                f.numero = newNumber;
+                f.ultima_modificacion = Date.now();
+                await db.saveFactura(f);
+            }
+
+            app.showToast("Facturas renumeradas correctamente.", "success");
+            
+            if (window.invoicesUI) {
+                await window.invoicesUI.render();
+            }
+        } catch (error) {
+            console.error("Error renumerando facturas:", error);
+            app.showToast("Error al renumerar las facturas.", "error");
+        }
+    }
+
+    previewInvoiceModel() {
+        const visualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
+        
+        let primaryColor = '#192a56'; // Modern: Midnight Blue
+        let accentColor = '#c29d41';  // Modern: Gold
+        let issuerBg = '#f5f6fa';     // Modern: Light grey-blue
+        let clientBg = '#f0f5ff';     // Modern: Light blue
+        let baseFontSize = '14px';
+        let titleFontSize = '32px';
+        let paddingSize = '10px';
+        let cardPadding = '15px';
+        let cardRadius = '10px';
+        let tableHeaderBg = '#192a56';
+        let tableHeaderColor = '#ffffff';
+
+        if (visualModel === 'CLASSIC') {
+            primaryColor = '#000000';
+            accentColor = '#000000';
+            issuerBg = '#ffffff';
+            clientBg = '#ffffff';
+            tableHeaderBg = '#e0e0e0';
+            tableHeaderColor = '#333333';
+        } else if (visualModel === 'COMPACT') {
+            primaryColor = '#2d3436';
+            accentColor = '#636e72';
+            issuerBg = '#f5f6fa';
+            clientBg = '#f5f6fa';
+            baseFontSize = '11px';
+            titleFontSize = '24px';
+            paddingSize = '6px';
+            cardPadding = '8px';
+            cardRadius = '4px';
+            tableHeaderBg = '#2d3436';
+            tableHeaderColor = '#ffffff';
+        }
+
+        const previewHtml = `
+            <!DOCTYPE html>
+            <html lang="es">
+            <head>
+                <meta charset="UTF-8">
+                <title>Previsualización de Factura - ${visualModel}</title>
+                <style>
+                    body { font-family: 'Segoe UI', Arial, sans-serif; padding: 20px; color: #333; line-height: 1.4; font-size: ${baseFontSize}; background-color: #fafafa; }
+                    .invoice-box { max-width: 800px; margin: auto; padding: 30px; border: 1px solid #eee; box-shadow: 0 0 10px rgba(0, 0, 0, .15); background: #fff; border-radius: 8px; }
+                    
+                    /* Bar */
+                    .bar { height: 5px; background: ${primaryColor}; margin: -30px -30px 30px -30px; border-radius: 8px 8px 0 0; }
+
+                    /* Header Container: Logo | Title | Meta */
+                    .header-container { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid ${primaryColor}; padding-bottom: 20px; }
+                    
+                    .header-title { flex: 1; }
+                    .header-title h1 { margin: 0; font-size: ${titleFontSize}; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; color: ${primaryColor}; }
+                    .header-subtitle { color: ${accentColor}; font-size: 10px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; margin-top: 5px; }
+                    
+                    .header-meta { text-align: right; background: ${issuerBg}; padding: ${cardPadding}; border-radius: ${cardRadius}; border: 1px solid #ddd; }
+                    .header-meta p { margin: 4px 0; font-size: 13px; font-weight: bold; }
+
+                    /* Info Columns */
+                    .info-container { display: flex; justify-content: space-between; margin-bottom: 30px; gap: 40px; }
+                    .info-col { flex: 1; }
+                    .info-col.emisor { background: ${issuerBg}; padding: ${cardPadding}; border-radius: ${cardRadius}; }
+                    .info-col.cliente { background: ${clientBg}; padding: ${cardPadding}; border-radius: ${cardRadius}; }
+                    .info-col h3 { margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; border-bottom: 1px solid #ddd; padding-bottom: 5px; color: ${accentColor}; }
+                    .info-col .name { font-size: 16px; font-weight: bold; margin-bottom: 8px; color: #000; }
+                    .info-col p { margin: 3px 0; }
+
+                    /* Table */
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                    th { background-color: ${tableHeaderBg}; color: ${tableHeaderColor}; font-weight: bold; padding: ${paddingSize}; text-align: left; border-top: 2px solid ${primaryColor}; border-bottom: 2px solid ${primaryColor}; }
+                    td { padding: ${paddingSize}; border-bottom: 1px solid #eee; }
+                    tr:nth-child(even) { background-color: rgba(0, 0, 0, 0.02); }
+                    
+                    /* Utility */
+                    .text-right { text-align: right; }
+                    .text-center { text-align: center; }
+                    
+                    /* Totals */
+                    .totals-container { display: flex; justify-content: flex-end; }
+                    .totals-box { width: 300px; }
+                    .total-row { display: flex; justify-content: space-between; padding: 6px 0; }
+                    .total-row.final { font-weight: bold; font-size: 20px; border-top: 2px solid ${primaryColor}; margin-top: 10px; padding-top: 10px; color: ${primaryColor}; }
+                </style>
+            </head>
+            <body>
+                <div class="invoice-box">
+                    <div class="bar"></div>
+                    <div class="header-container">
+                        <div class="header-title">
+                            <h1>Mi Negocio</h1>
+                            <div class="header-subtitle">Servicios Tecnológicos</div>
+                        </div>
+                        <div class="header-meta">
+                            <p>FACTURA DE MUESTRA</p>
+                            <p style="font-weight: normal; color: #666; font-size: 12px;">Num: F-2026-06-0001</p>
+                            <p style="font-weight: normal; color: #666; font-size: 12px;">Fecha: 25/06/2026</p>
+                        </div>
+                    </div>
+                    
+                    <div class="info-container">
+                        <div class="info-col emisor">
+                            <h3>Emisor</h3>
+                            <div class="name">Mi Empresa SL</div>
+                            <p>NIF: B12345678</p>
+                            <p>Calle Principal 123, Madrid</p>
+                            <p>Tel: 911234567</p>
+                        </div>
+                        <div class="info-col cliente">
+                            <h3>Cliente</h3>
+                            <div class="name">Juan Pérez López</div>
+                            <p>DNI/NIF: 12345678A</p>
+                            <p>Avenida de la Constitución 45, Sevilla</p>
+                            <p>Tel: 600123456</p>
+                        </div>
+                    </div>
+                    
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Concepto</th>
+                                <th class="text-center" style="width: 80px;">Cant.</th>
+                                <th class="text-right" style="width: 120px;">Precio Unit.</th>
+                                <th class="text-right" style="width: 120px;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Cambio de pantalla compatible premium - iPhone 13</td>
+                                <td class="text-center">1</td>
+                                <td class="text-right">73,55 €</td>
+                                <td class="text-right">73,55 €</td>
+                            </tr>
+                            <tr>
+                                <td>Mano de obra técnica y calibración</td>
+                                <td class="text-center">1</td>
+                                <td class="text-right">25,00 €</td>
+                                <td class="text-right">25,00 €</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    
+                    <div class="totals-container">
+                        <div class="totals-box">
+                            <div class="total-row">
+                                <span>Base Imponible:</span>
+                                <span>98,55 €</span>
+                            </div>
+                            <div class="total-row">
+                                <span>IVA (21%):</span>
+                                <span>20,70 €</span>
+                            </div>
+                            <div class="total-row final">
+                                <span>Total Factura:</span>
+                                <span>119,25 €</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </body>
+            </html>
+        `;
+
+        const win = window.open('', '_blank', 'width=900,height=800');
+        if (win) {
+            win.document.write(previewHtml);
+            win.document.close();
+        } else {
+            alert('Por favor, permite las ventanas emergentes (pop-ups) para ver la previsualización.');
         }
     }
 }

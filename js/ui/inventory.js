@@ -421,10 +421,13 @@ class InventoryUI {
         });
     }
 
-    openModal(product = null) {
+    async openModal(product = null) {
         const modal = document.getElementById('modal-producto');
         const form = document.getElementById('form-producto');
         const title = document.getElementById('modal-producto-title');
+
+        // Populate provider dropdown dynamically before showing modal
+        await this._populateProviderSelect(product?.proveedor_id || '');
 
         if (product) {
             title.textContent = i18n.t('stk_edit_title');
@@ -437,6 +440,11 @@ class InventoryUI {
             document.getElementById('producto-precio').value = product.price || '';
             document.getElementById('producto-stock').value = product.stock || 0;
             document.getElementById('producto-stock-min').value = product.minStock || 2;
+            // New fields
+            const subcatEl = document.getElementById('producto-subcategoria');
+            if (subcatEl) subcatEl.value = product.subcategoria || '';
+            const provEl = document.getElementById('producto-proveedor');
+            if (provEl) provEl.value = product.proveedor_id || '';
         } else {
             title.textContent = i18n.t('mod_product_new');
             form.reset();
@@ -448,6 +456,28 @@ class InventoryUI {
 
         this.toggleStockFields();
         modal.classList.add('active');
+    }
+
+    /**
+     * Populates the #producto-proveedor select with current providers from DB.
+     * @param {string} selectedId - ID of the provider to pre-select.
+     */
+    async _populateProviderSelect(selectedId = '') {
+        const select = document.getElementById('producto-proveedor');
+        if (!select) return;
+        select.innerHTML = '<option value="">Ninguno / Sin asignar</option>';
+        try {
+            const providers = await db.getAllProveedores();
+            providers.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.nombre;
+                select.appendChild(opt);
+            });
+            if (selectedId) select.value = selectedId;
+        } catch (err) {
+            console.warn('Could not load providers for product modal:', err);
+        }
     }
 
     toggleStockFields() {
@@ -478,12 +508,17 @@ class InventoryUI {
 
         if (!name) return;
 
+        const subcatEl = document.getElementById('producto-subcategoria');
+        const provEl = document.getElementById('producto-proveedor');
+
         const product = {
             id: id || undefined,
             name: name,
             type: type,
             sku: document.getElementById('producto-sku').value,
             category: document.getElementById('producto-categoria').value,
+            subcategoria: subcatEl ? subcatEl.value.trim() : '',
+            proveedor_id: provEl ? provEl.value : '',
             cost: parseFloat(document.getElementById('producto-coste').value) || 0,
             price: parseFloat(document.getElementById('producto-precio').value) || 0,
             stock: type === 'service' ? 9999 : (parseInt(document.getElementById('producto-stock').value) || 0),
@@ -498,6 +533,7 @@ class InventoryUI {
         } catch (error) {
             console.error('Error saving product:', error);
             app.showToast(i18n.t('toast_error'), 'error');
+            if (window.SoundManager) SoundManager.playError();
         }
     }
 
@@ -553,6 +589,7 @@ class InventoryUI {
             }
         } catch (err) {
             console.error('Error starting scanner', err);
+            if (window.SoundManager) SoundManager.playError();
             app.showInfoModal({
                 type: 'error',
                 title: i18n.t('ocr_camera_error_title'),
@@ -577,6 +614,7 @@ class InventoryUI {
         if (skuInput) {
             skuInput.value = decodedText;
             app.showToast(`Código escaneado: ${decodedText}`, 'success');
+            if (window.SoundManager) SoundManager.playScan();
         }
     }
 

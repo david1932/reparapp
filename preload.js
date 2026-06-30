@@ -27,5 +27,14 @@ contextBridge.exposeInMainWorld('api', {
         stopServer: () => ipcRenderer.invoke('signature:stop-server'),
         onReceived: (callback) => ipcRenderer.on('signature:received', (event, data) => callback(data))
     },
-    openExternal: (url) => ipcRenderer.send('open-external', url)
+    openExternal: (url) => ipcRenderer.send('open-external', url),
+    sound: {
+        selectFile: () => ipcRenderer.invoke('sound:select-file'),
+        readFile: (filePath) => ipcRenderer.invoke('sound:read-file', filePath)
+    }
+});
+
+contextBridge.exposeInMainWorld('soundAPI', {
+    selectFile: () => ipcRenderer.invoke('sound:select-file'),
+    readFile: (filePath) => ipcRenderer.invoke('sound:read-file', filePath)
 });
