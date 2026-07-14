@@ -405,11 +405,19 @@ class Printer {
                         <img src="${qrUrl}" class="qr-img" alt="QR Estado">
                     </div>
                     
-                    ${rep.signature ? `
+                    ${rep.firmaRecogida || rep.signature ? `
                     <div style="margin-top: 4mm; border-top: 1px dashed #ccc; padding-top: 2mm;">
-                        <div style="font-size: 8px; color: #666; margin-bottom: 2mm; text-align: center;">FIRMA DEL CLIENTE</div>
+                        <div style="font-size: 8px; color: #666; margin-bottom: 2mm; text-align: center;">FIRMA DE ENTREGA</div>
                         <div style="text-align: center;">
-                            <img src="${rep.signature}" style="max-width: 100%; height: auto; max-height: 25mm;">
+                            <img src="${rep.firmaRecogida || rep.signature}" style="max-width: 100%; height: auto; max-height: 25mm;">
+                        </div>
+                    </div>
+                    ` : ''}
+                    ${rep.firmaEntrada ? `
+                    <div style="margin-top: 2mm; border-top: 1px dashed #ccc; padding-top: 2mm;">
+                        <div style="font-size: 8px; color: #666; margin-bottom: 2mm; text-align: center;">FIRMA DE RECEPCIÓN</div>
+                        <div style="text-align: center;">
+                            <img src="${rep.firmaEntrada}" style="max-width: 100%; height: auto; max-height: 25mm;">
                         </div>
                     </div>
                     ` : ''}
@@ -477,26 +485,57 @@ class Printer {
                     </tbody>
                 </table>
 
-                <div class="ticket-total-box">
-                    <div class="ticket-row" style="margin-bottom: 1mm;">
-                        <span style="font-size: 9px;">Base Imponible</span>
-                        <span style="font-size: 9px;">${this.formatCurrency(fac.subtotal)}</span>
-                    </div>
-                    <div class="ticket-row" style="margin-bottom: 2mm;">
-                        <span style="font-size: 9px;">IVA (${fac.impuestos}%)</span>
-                        <span style="font-size: 9px;">${this.formatCurrency(fac.total - fac.subtotal)}</span>
-                    </div>
-                    <div class="total-line">TOTAL: ${this.formatCurrency(fac.total)}</div>
+                ${fac.excluido_fiscal ? `
+                <div style="margin: 4px 0; padding: 4px; background: #ffc107; color: #000; font-size: 8px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">
+                    EXCLUIDO FISCAL / EXENTO DE IVA
                 </div>
+                ` : ''}
+                    <div class="ticket-total-box">
+                        ${fac.descuento_pct > 0 ? `
+                        <div class="ticket-row" style="margin-bottom: 1mm;">
+                            <span style="font-size: 8px;">Dto. (${fac.descuento_pct}%)</span>
+                            <span style="font-size: 8px; color: var(--status-warning, #f59e0b);">-${this.formatCurrency(fac.descuento_amount)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        ` : ''}
+                        <div class="ticket-row" style="margin-bottom: 1mm;">
+                            <span style="font-size: 9px;">Base Imponible</span>
+                            <span style="font-size: 9px;">${this.formatCurrency(fac.subtotal)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        ${!fac.excluido_fiscal ? `
+                        <div class="ticket-row" style="margin-bottom: 2mm;">
+                            <span style="font-size: 9px;">IVA (${fac.impuestos}%)</span>
+                            <span style="font-size: 9px;">${this.formatCurrency(fac.iva || 0)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        ${fac.retencion > 0 && fac.irpf ? `
+                        <div class="ticket-row" style="margin-bottom: 2mm;">
+                            <span style="font-size: 9px;">${fac.ret_label || 'IRPF'} (${fac.retencion}%)</span>
+                            <span style="font-size: 9px; color: var(--status-rejected, #d32f2f);">-${this.formatCurrency(fac.irpf)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        ` : ''}
+                        ` : ''}
+                        ${fac.costeTotalRepuestos > 0 ? `
+                        <div class="ticket-row" style="margin-bottom: 1mm;">
+                            <span style="font-size: 8px;">Coste Repuestos</span>
+                            <span style="font-size: 8px;">${this.formatCurrency(fac.costeTotalRepuestos)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        <div class="ticket-row" style="margin-bottom: 1mm;">
+                            <span style="font-size: 8px;">Margen Neto</span>
+                            <span style="font-size: 8px;">${this.formatCurrency(fac.margenNeto)} ${fac.monedaSimbolo || ''}</span>
+                        </div>
+                        ` : ''}
+                        <div class="total-line">TOTAL: ${this.formatCurrency(fac.total)} ${fac.monedaSimbolo || ''}</div>
+                    </div>
 
                 <div class="ticket-footer">
                     <div class="legal-text" style="font-size: 9px; font-weight: 600;">
                         ¡GRACIAS POR SU CONFIANZA!
                     </div>
+                    ${!fac.excluido_fiscal ? `
                     <div class="legal-text" style="margin-top: 2mm;">
                         Factura simplificada según R.D. 1619/2012. 
                         Copia original. IVA incluido.
                     </div>
+                    ` : ''}
                 </div>
             </div>
         `;
@@ -741,12 +780,13 @@ class Printer {
                 </div>
 
                 <div class="signature-section">
-                    <div class="signature-box" style="border: none;">
-                        Firma del Taller
+                    <div class="signature-box">
+                        Firma de Recepción
+                        ${rep.firmaEntrada ? `<img class="signature-img" src="${rep.firmaEntrada}" alt="Firma Recepción">` : '<div style="height: 60px;"></div>'}
                     </div>
                     <div class="signature-box">
-                        Firma del Cliente
-                        ${rep.signature ? `<img class="signature-img" src="${rep.signature}" alt="Firma Cliente">` : '<div style="height: 60px;"></div>'}
+                        Firma de Entrega
+                        ${rep.firmaRecogida || rep.signature ? `<img class="signature-img" src="${rep.firmaRecogida || rep.signature}" alt="Firma Entrega">` : '<div style="height: 60px;"></div>'}
                         ${rep.rgpd_accepted_date ? `<div style="font-size: 8px; color: #888;">Aceptado el ${this.formatDate(new Date(rep.rgpd_accepted_date).getTime())}</div>` : ''}
                     </div>
                 </div>

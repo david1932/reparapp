@@ -26,13 +26,22 @@ class AuthUI {
     }
 
     /**
-     * Actualiza el nombre del usuario en el sidebar
+     * Actualiza el nombre y rol del usuario en el sidebar
      */
-    updateCurrentUserDisplay(name) {
+    updateCurrentUserDisplay(name, role) {
+        const nameEl = document.getElementById('sidebar-user-name');
+        const roleEl = document.getElementById('sidebar-user-role');
+        if (nameEl) nameEl.textContent = name || '---';
+        if (roleEl) {
+            const isAdmin = role === 'admin';
+            roleEl.textContent = isAdmin ? '🛡️ Admin' : '🔧 Técnico';
+            roleEl.className = 'user-badge-role';
+            roleEl.classList.add(isAdmin ? 'role-admin' : 'role-tech');
+        }
+        // Legacy fallback
         const display = document.getElementById('current-user-display');
         if (display) {
             display.textContent = name || '';
-            // Si hay nombre, mostrar icono usuario, si no vacío
             if (name) display.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:6px;"><span class="material-icons" style="font-size:16px;">person</span>${name}</div>`;
         }
     }
@@ -93,6 +102,9 @@ class AuthUI {
 
         document.getElementById('btn-auth-empleado')?.addEventListener('click', () => this.handleAuthEmpleado());
 
+        // Biometric login
+        document.getElementById('btn-biometric-login')?.addEventListener('click', () => this.handleBiometricLogin());
+
         // Verificar sesión al inicio
         await this.checkSession();
     }
@@ -128,11 +140,11 @@ class AuthUI {
                 let role = user.role || 'employee';
                 if (user.nombre === 'Jefe (Rescate)') role = 'admin';
                 await navigation.setRole(role);
-                this.updateCurrentUserDisplay(user.nombre || 'Técnico');
+                this.updateCurrentUserDisplay(user.nombre || 'Técnico', role);
             } catch (e) {
                 console.error('Error parsing session:', e);
                 await navigation.setRole('employee');
-                this.updateCurrentUserDisplay('Técnico');
+                this.updateCurrentUserDisplay('Técnico', 'employee');
             }
             this.hideAuthScreen();
             return true;
@@ -142,13 +154,44 @@ class AuthUI {
         const session = await supabaseClient.getSession();
         if (session) {
             await navigation.setRole('admin');
-            this.updateCurrentUserDisplay(i18n.t('nav_gestor')); // Or a specific key for "Jefe" if preferred
+            this.updateCurrentUserDisplay('Admin', 'admin');
             this.hideAuthScreen();
             return true;
         }
 
         this.showAuthScreen();
+        // Check biometric availability
+        setTimeout(async () => {
+            const biometricBtn = document.getElementById('btn-biometric-login');
+            if (biometricBtn && window.biometricAuth) {
+                const enabled = await biometricAuth.isEnabled();
+                biometricBtn.style.display = enabled ? 'block' : 'none';
+            }
+        }, 500);
         return false;
+    }
+
+    async handleBiometricLogin() {
+        if (!window.biometricAuth) return;
+        const btn = document.getElementById('btn-biometric-login');
+        if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+
+        try {
+            const verified = await biometricAuth.verify();
+            if (verified) {
+                app.showToast('Acceso biométrico exitoso', 'success');
+                localStorage.setItem('employee_session', JSON.stringify({ nombre: 'Técnico', role: 'employee' }));
+                await navigation.setRole('employee');
+                this.updateCurrentUserDisplay('Técnico', 'employee');
+                this.hideAuthScreen();
+            } else {
+                app.showToast('Verificación biométrica fallida', 'error');
+            }
+        } catch (e) {
+            app.showToast('Error biométrico: ' + e.message, 'error');
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-icons" style="font-size:20px; vertical-align:middle;">fingerprint</span> Acceder con huella'; }
+        }
     }
 
     /**
@@ -224,7 +267,7 @@ class AuthUI {
                 await supabaseClient.signIn(email, password);
                 await navigation.setRole('admin');
                 app.showToast(i18n.t('auth_welcome_admin'), 'success');
-                this.updateCurrentUserDisplay(i18n.t('nav_gestor'));
+                this.updateCurrentUserDisplay('Admin', 'admin');
                 this.hideAuthScreen();
                 // Opcional: recargar para asegurar sincronización
                 // window.location.reload();

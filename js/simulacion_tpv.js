@@ -32,16 +32,18 @@ async function simularTPV() {
         const todosProductos = await db.getAllActive('products');
         if (todosProductos.length < 2) throw new Error("No se guardaron correctamente los productos.");
 
-        // 2. Abrir la caja
+        // 2. Abrir sesión de caja
         console.log("\n2. Simulando apertura de caja...");
         const fondoInicial = 100.00;
-        await db.addCajaMovement({
-            tipo: 'OPEN',
-            importe: fondoInicial,
+        const session = await db.createCajaSession(fondoInicial);
+        await db.addCajaMovimiento({
+            sesionId: session.id,
+            tipo: 'APERTURA',
+            cantidad: fondoInicial,
             concepto: 'Fondo de inicio del día (Simulación)',
             fecha: Date.now()
         });
-        console.log(`   ✅ Caja abierta con ${fondoInicial} €.`);
+        console.log(`   ✅ Sesión abierta con ${fondoInicial} €.`);
 
         // 3. Simular Venta (Factura + Ingreso en Caja)
         console.log("\n3. Simulando venta...");
@@ -52,7 +54,7 @@ async function simularTPV() {
         const refFactura = 'FAC-SIM-' + Math.floor(Math.random() * 10000);
 
         await db.saveFactura({
-            cliente_id: 'CLIENTE_GENERAL', // Default client
+            cliente_id: 'CLIENTE_GENERAL',
             numero: refFactura,
             fecha: Date.now(),
             lineas: [
@@ -70,29 +72,31 @@ async function simularTPV() {
             notas: 'Venta rápida en TPV (Simulada)'
         });
 
-        await db.addCajaMovement({
-            tipo: 'IN',
-            importe: totalVenta,
+        await db.addCajaMovimiento({
+            sesionId: session.id,
+            tipo: 'VENTA_EFECTIVO',
+            cantidad: totalVenta,
             concepto: 'Venta Efectivo - Tkt: ' + refFactura,
-            fecha: Date.now(),
-            referencia: refFactura
+            fecha: Date.now()
         });
         console.log(`   ✅ Venta registrada por ${totalVenta.toFixed(2)} €.`);
 
         // 4. Movimientos Manuales
         console.log("\n4. Simulando ingreso y gasto manual...");
         const ingresoExtra = 250.00;
-        await db.addCajaMovement({
-            tipo: 'IN',
-            importe: ingresoExtra,
+        await db.addCajaMovimiento({
+            sesionId: session.id,
+            tipo: 'INGRESO',
+            cantidad: ingresoExtra,
             concepto: '[Manual] Venta equipo antiguo no inventariado',
             fecha: Date.now()
         });
 
         const gastoExtra = 15.50;
-        await db.addCajaMovement({
-            tipo: 'OUT',
-            importe: gastoExtra,
+        await db.addCajaMovimiento({
+            sesionId: session.id,
+            tipo: 'RETIRO',
+            cantidad: gastoExtra,
             concepto: '[Manual] Material limpieza tienda',
             fecha: Date.now()
         });
@@ -101,14 +105,9 @@ async function simularTPV() {
         // 5. Cerrar la caja (simulando que faltan 0.10€)
         console.log("\n5. Simulando cierre de caja...");
         const totalEsperado = fondoInicial + totalVenta + ingresoExtra - gastoExtra;
-        const totalDeclarado = totalEsperado - 0.10; // "Faltan" 10 céntimos
+        const totalDeclarado = totalEsperado - 0.10;
 
-        await db.addCajaMovement({
-            tipo: 'CLOSE',
-            importe: totalDeclarado,
-            concepto: 'Cierre de turno. Observación: Faltan 10 céntimos.',
-            fecha: Date.now()
-        });
+        await db.closeCajaSession(session.id, totalDeclarado, 'Cierre de turno. Observación: Faltan 10 céntimos.');
         console.log(`   ✅ Caja cerrada. Arqueo declarado: ${totalDeclarado.toFixed(2)} €.`);
 
         console.log("\n🎉 Simulación completada con éxito DIRECTAMENTE en tu base de datos.");
@@ -118,14 +117,7 @@ async function simularTPV() {
             if (typeof window.posUI.renderProducts === 'function') window.posUI.renderProducts();
             if (typeof window.posUI.checkShiftStatus === 'function') window.posUI.checkShiftStatus();
         }
-
-        alert("¡Datos generados correctamente! La pantalla se actualizará para mostrarlos.");
-
     } catch (error) {
         console.error("Error durante la simulación:", error);
-        alert("Ocurrió un error en la simulación: " + error.message);
     }
 }
-
-// Para ejecutar la simulación
-window.simularTPV = simularTPV;

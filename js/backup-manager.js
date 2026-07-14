@@ -15,31 +15,17 @@ class BackupManager {
     }
 
     localStatusToAndroid(status) {
-        const map = {
-            'recibido': 'RECIBIDO', 'pendiente': 'RECIBIDO',
-            'diagnostico': 'EN_DIAGNOSTICO', 'presupuesto': 'EN_DIAGNOSTICO',
-            'en_proceso': 'EN_PROCESO', 'reparando': 'EN_PROCESO', 'en_reparacion': 'EN_PROCESO',
-            'listo': 'LISTO', 'completada': 'LISTO', 'reparado': 'LISTO',
-            'entregado': 'ENTREGADO',
-            'garantia': 'GARANTIA',
-            'cancelado': 'CANCELADO'
-        };
-        return map[status?.toLowerCase()] || 'RECIBIDO';
+        return window.statusMapper.localToCloudStatus(status);
     }
 
     androidStatusToLocal(status) {
-        if (!status) return 'recibido';
-        const s = status.toUpperCase().trim();
-        switch (s) {
-            case 'RECIBIDO': case 'PENDIENTE': return 'recibido';
-            case 'EN_DIAGNOSTICO': case 'DIAGNOSTICO': return 'diagnostico';
-            case 'EN_PROCESO': case 'REPARANDO': case 'EN_REPARACION': return 'en_proceso';
-            case 'LISTO': case 'REPARADO': return 'listo';
-            case 'ENTREGADO': return 'entregado';
-            case 'GARANTIA': return 'garantia';
-            case 'CANCELADO': return 'cancelado';
-            default: return 'recibido';
-        }
+        return window.statusMapper.cloudToLocalStatus(status);
+    }
+
+    _ensureDataUrl(val) {
+        if (!val) return '';
+        if (val.startsWith('data:image/') || val.startsWith('data:application/')) return val;
+        return 'data:image/png;base64,' + val;
     }
 
     parseAndroidDate(val) {
@@ -78,32 +64,51 @@ class BackupManager {
         return map[type?.toLowerCase()] || 'OTROS';
     }
 
-    // ===== BACKUP DATA (raw BackupData — no wrapper, no version/timestamp, no users) =====
+    // ===== BACKUP DATA (raw BackupData — no wrapper, no version/timestamp) =====
     async getBackupData() {
         const sucursales = await db.getAllSucursales().catch(() => []);
         const clientes = await db.getAllClientes().catch(() => []);
+        this._reparacionItems = [];
         const reparaciones = await this.getAllReparacionesAndroid();
+        const reparacionItems = this._reparacionItems;
         const facturas = await this.getAllFacturasAndroid();
         const stockItems = await this.getAllStockItemsAndroid();
         const gastos = await db.getAllGastos().catch(() => []);
         const ingresos = await db.getAllIngresosExtra().catch(() => []);
         const proveedores = await db.getAllProveedores().catch(() => []);
+        const cajaSessions = await db.getAllCajaSessions(9999).catch(() => []);
+        const cajaMovimientos = await db.getAllCajaMovimientos().catch(() => []);
+        const recordatorios = await db.getAllRecordatorios().catch(() => []);
+        const stockMovements = await db.getAllStockMovements().catch(() => []);
+        const facturaItems = await this.getAllFacturaItems(facturas);
+        const presupuestos = await db.getAllPresupuestos().catch(() => []);
+        const citas = await db.getAllCitas().catch(() => []);
+        const users = await db.getAllUsers().catch(() => []);
+        const config = await db.getAllConfig().catch(() => {});
+        const handles = await db.getAllFromStore('handles').catch(() => []);
+        const fiscalPeriods = await db.getAllFromStore('fiscal_periods').catch(() => []);
 
         return {
             sucursales,
             clientes,
             reparaciones,
-            reparacionItems: [],
+            reparacionItems,
             facturas,
-            facturaItems: [],
+            facturaItems,
             gastos,
             ingresos,
             stockItems,
-            stockMovements: [],
+            stockMovements,
             proveedores,
-            recordatorios: [],
-            cajaSessions: [],
-            cajaMovimientos: []
+            recordatorios,
+            cajaSessions,
+            cajaMovimientos,
+            presupuestos,
+            citas,
+            users,
+            config,
+            handles,
+            fiscalPeriods
         };
     }
 
@@ -126,25 +131,42 @@ class BackupManager {
 
     async getAllReparacionesAndroid() {
         const reparaciones = await db.getAllReparaciones().catch(() => []);
-        return reparaciones.map(r => ({
-            id: r.id,
-            clienteId: r.cliente_id || '',
-            tipoDispositivo: this.deviceTypeToAndroid(r.dispositivo),
-            marca: r.marca || '',
-            modelo: r.modelo || '',
-            descripcionProblema: r.problema || r.descripcion || '',
-            descripcionSolucion: r.solucion || '',
-            codigoPin: r.pin || '',
-            costoEstimado: Number(r.precio || 0),
-            costoFinal: Number(r.precio_final || r.precio || 0),
-            estado: this.localStatusToAndroid(r.estado),
-            fechaAdmision: r.fecha_creacion || Date.now(),
-            fechaEntrega: r.fecha_creacion || Date.now(),
-            notas: r.notas || '',
-            sucursalId: r.sucursal_id || '',
-            imei: r.imei || '',
-            fotosIniciales: (r.photos || []).map((_, i) => `fotos/rep_${r.id.substring(0, 8)}_${i}.jpg`)
-        }));
+        this._reparacionItems = [];
+        return reparaciones.map(r => {
+            // Extract items from repair and add to reparacionItems collection
+            const items = r.items || r.componentes || r.piezas || [];
+            if (Array.isArray(items)) {
+                items.forEach((item, idx) => {
+                    this._reparacionItems.push({
+                        id: `${r.id}_item_${idx}`,
+                        reparacionId: r.id,
+                        descripcion: item.descripcion || item.nombre || item.name || '',
+                        cantidad: Number(item.cantidad || item.qty || 1),
+                        precioUnitario: Number(item.precio || item.price || 0),
+                        tipo: item.tipo || 'REPUESTO'
+                    });
+                });
+            }
+            return {
+                id: r.id,
+                clienteId: r.cliente_id || '',
+                tipoDispositivo: this.deviceTypeToAndroid(r.dispositivo),
+                marca: r.marca || '',
+                modelo: r.modelo || '',
+                descripcionProblema: r.problema || r.descripcion || '',
+                descripcionSolucion: r.solucion || '',
+                codigoPin: r.pin || '',
+                costoEstimado: Number(r.precio || 0),
+                costoFinal: Number(r.precio_final || r.precio || 0),
+                estado: this.localStatusToAndroid(r.estado),
+                fechaAdmision: r.fecha_creacion || Date.now(),
+                fechaEntrega: r.fecha_entrega || r.fecha_creacion || Date.now(),
+                notas: r.notas || '',
+                sucursalId: r.sucursal_id || '',
+                imei: r.imei || '',
+                fotosIniciales: (r.photos || []).map((_, i) => `fotos/rep_${r.id.substring(0, 8)}_${i}.jpg`)
+            };
+        });
     }
 
     async getAllFacturasAndroid() {
@@ -164,7 +186,11 @@ class BackupManager {
                 unitPrice: Number(l.precio || 0)
             }))),
             filePath: f.archivo_url || '',
-            sucursalId: f.sucursal_id || ''
+            sucursalId: f.sucursal_id || '',
+            monedaSimbolo: f.monedaSimbolo || '€',
+            monedaCodigo: f.monedaCodigo || 'EUR',
+            costeTotalRepuestos: Number(f.costeTotalRepuestos || 0),
+            margenNeto: Number(f.margenNeto || 0)
         }));
     }
 
@@ -172,15 +198,47 @@ class BackupManager {
         const products = await db.getAllProducts().catch(() => []);
         return products.map(p => ({
             id: p.id,
-            nombre: p.nombre || '',
-            descripcion: p.descripcion || '',
-            precio: Number(p.precio || 0),
+            nombre: p.name || p.nombre || '',
+            descripcion: p.descripcion || p.description || '',
+            precio: Number(p.price || p.precio || 0),
+            precioCompra: Number(p.cost || p.purchase_price || p.precioCompra || 0),
             stock: Number(p.stock || 0),
-            stockMinimo: Number(p.stock_minimo || 0),
-            categoria: p.categoria || '',
+            stockMinimo: Number(p.minStock || p.stock_minimo || 0),
+            categoria: p.category || p.categoria || '',
             proveedorId: p.proveedor_id || '',
             codigoBarras: p.codigo_barras || ''
         }));
+    }
+
+    async getAllFacturaItems(androidFacturas) {
+        // Extract line items from invoice lineas
+        const items = [];
+        const rawFacturas = await db.getAllFacturas().catch(() => []);
+        const facturaMap = new Map();
+        // Build map of Android ID → raw invoice
+        for (const f of rawFacturas) {
+            // Try matching by numero or index
+            const androidMatch = androidFacturas.find(af => af.numero === f.numero || af.id === f.id);
+            if (androidMatch) facturaMap.set(androidMatch.id, f);
+        }
+        let idx = 0;
+        for (const af of androidFacturas) {
+            const raw = facturaMap.get(af.id);
+            const lineas = raw?.lineas || raw?.items || [];
+            if (Array.isArray(lineas)) {
+                for (const linea of lineas) {
+                    items.push({
+                        id: `fi_${idx}`,
+                        facturaId: af.id,
+                        descripcion: linea.concepto || linea.descripcion || linea.nombre || '',
+                        cantidad: Number(linea.cantidad || 1),
+                        precioUnitario: Number(linea.precio || 0)
+                    });
+                    idx++;
+                }
+            }
+        }
+        return items;
     }
 
     // ===== EXPORT HYBRID ZIP (Backup Completo) =====
@@ -214,6 +272,8 @@ class BackupManager {
             this.addCsvToZip(zip, 'recordatorios.csv', backupData.recordatorios || []);
             this.addCsvToZip(zip, 'caja_sessions.csv', backupData.cajaSessions || []);
             this.addCsvToZip(zip, 'caja_movimientos.csv', backupData.cajaMovimientos || []);
+            this.addCsvToZip(zip, 'presupuestos.csv', backupData.presupuestos || []);
+            this.addCsvToZip(zip, 'citas.csv', backupData.citas || []);
 
             app.progress.update(35, 'Procesando PDFs de facturas...');
             const pdfFolder = zip.folder('invoices');
@@ -270,12 +330,14 @@ class BackupManager {
                 app.progress.hide();
                 app.showInfoModal({
                     type: 'success', title: 'Backup Completo',
-                    message: `ZIP híbrido generado con ${backupData.clientes.length} clientes, ${backupData.reparaciones.length} reparaciones, ${backupData.facturas.length} facturas y ${pdfCount} PDFs.`,
+                    message: `ZIP híbrido generado con ${backupData.clientes.length} clientes, ${backupData.reparaciones.length} reparaciones, ${backupData.facturas.length} facturas, ${backupData.cajaSessions.length} sesiones caja y ${pdfCount} PDFs.`,
                     stats: {
                         'Clientes': backupData.clientes.length,
                         'Reparaciones': backupData.reparaciones.length,
                         'Facturas': backupData.facturas.length,
                         'Stock': backupData.stockItems.length,
+                        'Sesiones Caja': backupData.cajaSessions.length,
+                        'Mov. Caja': backupData.cajaMovimientos.length,
                         'PDFs': pdfCount,
                         'Fotos': photoCount
                     }
@@ -286,6 +348,68 @@ class BackupManager {
             console.error('Hybrid ZIP export error:', e);
             app.showInfoModal({ type: 'error', title: 'Error al Exportar', message: e.message });
         }
+    }
+
+    async exportHybridZipAsBlob() {
+        const backupData = await this.getBackupData();
+        const zip = new JSZip();
+        zip.file('backup_data.json', JSON.stringify(backupData, null, 2));
+        zip.file('metadata.json', JSON.stringify(this.getMetadata(backupData), null, 2));
+        this.addCsvToZip(zip, 'sucursales.csv', (backupData.sucursales || []).map(s => ({
+            ID: s.id, Nombre: s.nombre, Direccion: s.direccion, Telefono: s.telefono
+        })));
+        this.addCsvToZip(zip, 'clientes.csv', backupData.clientes || []);
+        this.addCsvToZip(zip, 'reparaciones.csv', backupData.reparaciones || []);
+        this.addCsvToZip(zip, 'reparacion_items.csv', backupData.reparacionItems || []);
+        this.addCsvToZip(zip, 'facturas.csv', (backupData.facturas || []).map(f => ({ ...f, itemsJson: undefined })));
+        this.addCsvToZip(zip, 'factura_items.csv', this.flattenInvoiceItems(backupData.facturas || []));
+        this.addCsvToZip(zip, 'gastos.csv', backupData.gastos || []);
+        this.addCsvToZip(zip, 'ingresos.csv', backupData.ingresos || []);
+        this.addCsvToZip(zip, 'stock_items.csv', backupData.stockItems || []);
+        this.addCsvToZip(zip, 'stock_movements.csv', backupData.stockMovements || []);
+        this.addCsvToZip(zip, 'proveedores.csv', backupData.proveedores || []);
+        this.addCsvToZip(zip, 'recordatorios.csv', backupData.recordatorios || []);
+        this.addCsvToZip(zip, 'caja_sessions.csv', backupData.cajaSessions || []);
+        this.addCsvToZip(zip, 'caja_movimientos.csv', backupData.cajaMovimientos || []);
+        this.addCsvToZip(zip, 'presupuestos.csv', backupData.presupuestos || []);
+        this.addCsvToZip(zip, 'citas.csv', backupData.citas || []);
+        const pdfFolder = zip.folder('invoices');
+        const facturas = await db.getAllFacturas().catch(() => []);
+        if (facturas.length > 0 && typeof html2pdf !== 'undefined') {
+            const hiddenContainer = document.createElement('div');
+            hiddenContainer.style.cssText = 'position:absolute;left:-9999px;top:-9999px';
+            document.body.appendChild(hiddenContainer);
+            for (const f of facturas) {
+                try {
+                    const html = await window.settingsUI?.getInvoiceHTML(f);
+                    if (html) {
+                        hiddenContainer.innerHTML = html;
+                        const opt = { margin: 0, filename: `Factura_${f.numero}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
+                        const pdfBlob = await html2pdf().set(opt).from(hiddenContainer).output('blob');
+                        pdfFolder.file(`Factura_${f.numero}.pdf`, pdfBlob);
+                    }
+                } catch (e) { console.warn('PDF skip:', f.numero, e.message); }
+            }
+            document.body.removeChild(hiddenContainer);
+        }
+        const reparaciones = await db.getAllReparaciones().catch(() => []);
+        for (const r of reparaciones) {
+            const photos = r.photos || [];
+            if (photos.length === 0) continue;
+            for (let i = 0; i < photos.length; i++) {
+                try {
+                    const compressed = await this.compressPhoto(photos[i], 40, 800, 800);
+                    if (compressed) {
+                        const entryName = `fotos/rep_${r.id.substring(0, 8)}_${i}.jpg`;
+                        const binary = atob(compressed.split(',')[1] || compressed);
+                        const bytes = new Uint8Array(binary.length);
+                        for (let j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j);
+                        zip.file(entryName, bytes);
+                    }
+                } catch (e) { console.warn('Photo skip:', e.message); }
+            }
+        }
+        return await zip.generateAsync({ type: 'blob' });
     }
 
     async compressPhoto(dataUrl, quality = 40, maxWidth = 800, maxHeight = 800) {
@@ -600,6 +724,16 @@ class BackupManager {
         return this.importJsonFile(file);
     }
 
+    async importFromBlob(blob, fileName) {
+        if (fileName.endsWith('.zip')) {
+            return this.importZipFile(blob);
+        }
+        const text = await blob.text();
+        let json;
+        try { json = JSON.parse(text); } catch (e) { throw new Error('JSON inválido: ' + e.message); }
+        return this.importJson(json);
+    }
+
     async importJsonFile(file) {
         const text = await file.text();
         let json;
@@ -608,19 +742,29 @@ class BackupManager {
     }
 
     async importZipFile(file) {
+        console.log('[BACKUP IMPORT] importZipFile start, blob size:', file.size);
         const zip = new JSZip();
         await zip.loadAsync(file);
+
+        const filesInZip = [];
+        zip.forEach((path) => filesInZip.push(path));
+        console.log('[BACKUP IMPORT] Files in ZIP:', filesInZip);
 
         const backupDataFile = zip.file('backup_data.json');
         const metadataFile = zip.file('metadata.json');
         const rootClientesCsv = zip.file('clientes.csv');
 
+        console.log('[BACKUP IMPORT] backup_data.json:', !!backupDataFile, 'metadata.json:', !!metadataFile, 'clientes.csv:', !!rootClientesCsv);
+
         if (backupDataFile) {
+            console.log('[BACKUP IMPORT] Using importJsonZipBackup path');
             return this.importJsonZipBackup(zip);
         }
         if (metadataFile && rootClientesCsv) {
+            console.log('[BACKUP IMPORT] Using importHybridZip path');
             return this.importHybridZip(zip);
         }
+        console.log('[BACKUP IMPORT] Using importAdvancedBackup path');
         return this.importAdvancedBackup(zip);
     }
 
@@ -651,6 +795,24 @@ class BackupManager {
     // ===== IMPORT BACKUP DATA (Android format) =====
     async importBackupData(data) {
         app.progress.show('Restaurando datos...');
+        console.log('[BACKUP IMPORT] importBackupData START. Entity counts before normalize:', {
+            clientes: data.clientes?.length || 0,
+            reparaciones: data.reparaciones?.length || 0,
+            facturas: data.facturas?.length || 0,
+            sucursales: data.sucursales?.length || 0,
+            stockItems: data.stockItems?.length || 0
+        });
+
+        // Normalize field names (Windows snake_case + Android Kotlin → Android camelCase)
+        data = this.normalizeWindowsToAndroid(data);
+
+        console.log('[BACKUP IMPORT] Entity counts AFTER normalize:', {
+            clientes: data.clientes?.length || 0,
+            reparaciones: data.reparaciones?.length || 0,
+            facturas: data.facturas?.length || 0,
+            sucursales: data.sucursales?.length || 0,
+            stockItems: data.stockItems?.length || 0
+        });
 
         try {
             // 1. Sucursales
@@ -684,12 +846,34 @@ class BackupManager {
 
             // 3. Reparaciones
             app.progress.update(35, 'Importando reparaciones...');
+            const repairMap = new Map();
             if (Array.isArray(data.reparaciones)) {
                 for (const r of data.reparaciones) {
                     const clientId = r.clienteId ? (clientMap.get(r.clienteId) || r.clienteId) : null;
 
                     // Extract photo data URLs from ZIP (injected by importJsonZipBackup)
                     const photos = r._photos || [];
+
+                    console.log('[DEBUG IMPORT] Repair', r.id?.substring(0,8), 'firmaEntrada len:', r.firmaEntrada?.length, 'firmaRecogida len:', r.firmaRecogida?.length, 'photos len:', photos.length);
+                    // Ensure signature data URLs have proper prefix
+                    const fe = this._ensureDataUrl(r.firmaEntrada || '');
+                    const fr = this._ensureDataUrl(r.firmaRecogida || '');
+                    const fs = this._ensureDataUrl(r.signature || '');
+
+                    const _d3 = JSON.parse(localStorage.getItem('_debug_sig') || '{}');
+                    _d3.lastRepairId = r.id?.substring(0,8);
+                    _d3.impFirmaEntradaLen = r.firmaEntrada?.length ?? 0;
+                    _d3.impFirmaRecogidaLen = r.firmaRecogida?.length ?? 0;
+                    _d3.impFirmaEntradaSample = r.firmaEntrada?.substring(0,100) || 'MISSING';
+                    _d3.impFirmaRecogidaSample = r.firmaRecogida?.substring(0,100) || 'MISSING';
+                    _d3.impFirmaEntradaProcessed = fe?.substring(0,120) || 'MISSING';
+                    _d3.impFirmaRecogidaProcessed = fr?.substring(0,120) || 'MISSING';
+                    _d3.impPhotosLen = photos.length;
+                    localStorage.setItem('_debug_sig', JSON.stringify(_d3));
+
+                    // Append signature images as virtual photos so they appear in the gallery
+                    if (fe) photos.push(fe);
+                    if (fr) photos.push(fr);
 
                     const newRepair = {
                         id: db.generateUUID(),
@@ -704,17 +888,52 @@ class BackupManager {
                         precio_final: Number(r.costoFinal || r.costoEstimado || 0),
                         estado: this.androidStatusToLocal(r.estado),
                         fecha_creacion: this.parseAndroidDate(r.fechaAdmision),
+                        fecha_entrega: r.fechaEntrega ? this.parseAndroidDate(r.fechaEntrega) : undefined,
+                        fecha_estimada: r.fechaEstimada ? this.parseAndroidDate(r.fechaEstimada) : undefined,
+                        garantia_meses: r.garantiaMeses !== undefined ? Number(r.garantiaMeses) : undefined,
+                        sucursal_id: r.sucursalId || '',
                         notas: r.notas || '',
                         imei: r.imei || '',
                         photos: photos.length > 0 ? photos : undefined,
+                        signature: fr || fe || fs,
+                        firmaEntrada: fe,
+                        firmaRecogida: fr,
                         ultima_modificacion: Date.now()
                     };
+                    repairMap.set(r.id, newRepair.id);
                     try { await db.saveReparacion(newRepair); } catch (e) { console.warn('Reparacion skip:', e.message); }
+                }
+            }
+
+            // 3b. ReparacionItems (attach to parent repair)
+            app.progress.update(40, 'Importando items de reparaciones...');
+            if (Array.isArray(data.reparacionItems)) {
+                const itemsByRepair = {};
+                for (const item of data.reparacionItems) {
+                    const newRepairId = repairMap.get(item.reparacionId);
+                    if (!newRepairId) continue;
+                    if (!itemsByRepair[newRepairId]) itemsByRepair[newRepairId] = [];
+                    itemsByRepair[newRepairId].push({
+                        descripcion: item.descripcion || '',
+                        cantidad: Number(item.cantidad || 1),
+                        precio: Number(item.precioUnitario || 0)
+                    });
+                }
+                for (const [repairId, items] of Object.entries(itemsByRepair)) {
+                    try {
+                        const repair = await db.get('reparaciones', repairId);
+                        if (repair) {
+                            repair.items = items;
+                            repair.ultima_modificacion = Date.now();
+                            await db.saveReparacion(repair);
+                        }
+                    } catch (e) { console.warn('ReparacionItems skip:', e.message); }
                 }
             }
 
             // 4. Facturas
             app.progress.update(55, 'Importando facturas...');
+            const facturaMap = new Map();
             if (Array.isArray(data.facturas)) {
                 for (const f of data.facturas) {
                     const clientId = f.clienteId ? (clientMap.get(f.clienteId) || f.clienteId) : null;
@@ -740,11 +959,13 @@ class BackupManager {
                         base,
                         iva,
                         total,
+                        sucursal_id: f.sucursalId || '',
                         notas: f.notes || '',
                         archivo_url: f.filePath || '',
                         fecha_creacion: this.parseAndroidDate(f.fecha),
                         ultima_modificacion: Date.now()
                     };
+                    facturaMap.set(f.id || f.numero, newInvoice.id);
                     try { await db.saveFactura(newInvoice); } catch (e) { console.warn('Factura skip:', e.message); }
                 }
             }
@@ -759,6 +980,7 @@ class BackupManager {
                             nombre: p.nombre || '',
                             descripcion: p.descripcion || '',
                             precio: Number(p.precio || 0),
+                            precioCompra: Number(p.precioCompra || 0),
                             stock: Number(p.stock || 0),
                             stock_minimo: Number(p.stockMinimo || 0),
                             categoria: p.categoria || '',
@@ -792,12 +1014,91 @@ class BackupManager {
                 }
             }
 
-            // Report skipped entity types (Windows has no stores for these)
+            // 9. Recordatorios
+            app.progress.update(88, 'Importando recordatorios...');
+            if (Array.isArray(data.recordatorios)) {
+                for (const r of data.recordatorios) {
+                    try { await db.saveRecordatorio(r); } catch (e) { console.warn('Recordatorio skip:', e.message); }
+                }
+            }
+
+            // 10. Caja Sessions
+            app.progress.update(92, 'Importando sesiones de caja...');
+            if (Array.isArray(data.cajaSessions)) {
+                for (const s of data.cajaSessions) {
+                    try {
+                        if (!s.id) s.id = db.generateUUID();
+                        await db.addToStore('caja_sessions', s);
+                    } catch (e) { console.warn('CajaSession skip:', e.message); }
+                }
+            }
+
+            // 11. Caja Movimientos
+            app.progress.update(97, 'Importando movimientos de caja...');
+            if (Array.isArray(data.cajaMovimientos)) {
+                for (const m of data.cajaMovimientos) {
+                    try {
+                        if (!m.id) m.id = db.generateUUID();
+                        await db.addToStore('caja_movimientos', m);
+                    } catch (e) { console.warn('CajaMovimiento skip:', e.message); }
+                }
+            }
+
+            // Import stock movements
+            if (Array.isArray(data.stockMovements)) {
+                for (const sm of data.stockMovements) {
+                    try { await db.addStockMovement(sm); } catch (e) { console.warn('StockMovement skip:', e.message); }
+                }
+            }
+
+            // Import presupuestos
+            if (Array.isArray(data.presupuestos)) {
+                for (const p of data.presupuestos) {
+                    try { await db.savePresupuesto(p); } catch (e) { console.warn('Presupuesto skip:', e.message); }
+                }
+            }
+
+            // Import citas
+            if (Array.isArray(data.citas)) {
+                for (const c of data.citas) {
+                    try {
+                        // Normalize Android camelCase → Windows snake_case
+                        if (c.clienteId && !c.cliente_id) c.cliente_id = c.clienteId;
+                        await db.saveCita(c);
+                    } catch (e) { console.warn('Cita skip:', e.message); }
+                }
+            }
+
+            // 16. Users
+            if (Array.isArray(data.users)) {
+                for (const u of data.users) {
+                    try { await db.saveUser(u); } catch (e) { console.warn('User skip:', e.message); }
+                }
+            }
+
+            // 17. Config
+            if (data.config && typeof data.config === 'object') {
+                for (const [key, value] of Object.entries(data.config)) {
+                    try { await db.setConfig(key, value); } catch (e) { console.warn('Config skip:', e.message); }
+                }
+            }
+
+            // 18. Handles
+            if (Array.isArray(data.handles)) {
+                for (const h of data.handles) {
+                    try { await db.saveDirectoryHandle(h.handle, h.id); } catch (e) { console.warn('Handle skip:', e.message); }
+                }
+            }
+
+            // 19. Fiscal Periods (Modelo 303/130 carry-forward)
+            if (Array.isArray(data.fiscalPeriods)) {
+                for (const fp of data.fiscalPeriods) {
+                    try { await db.saveFiscalPeriod(fp); } catch (e) { console.warn('FiscalPeriod skip:', e.message); }
+                }
+            }
+
+            // Report skipped entity types
             const skipped = [];
-            if (Array.isArray(data.stockMovements) && data.stockMovements.length > 0) skipped.push(`movimientos_stock (${data.stockMovements.length})`);
-            if (Array.isArray(data.recordatorios) && data.recordatorios.length > 0) skipped.push(`recordatorios (${data.recordatorios.length})`);
-            if (Array.isArray(data.cajaSessions) && data.cajaSessions.length > 0) skipped.push(`caja_sessions (${data.cajaSessions.length})`);
-            if (Array.isArray(data.cajaMovimientos) && data.cajaMovimientos.length > 0) skipped.push(`caja_movimientos (${data.cajaMovimientos.length})`);
 
             let msg = 'Datos importados correctamente.';
             if (skipped.length > 0) {
@@ -813,7 +1114,12 @@ class BackupManager {
                         'Clientes': (data.clientes || []).length,
                         'Reparaciones': (data.reparaciones || []).length,
                         'Facturas': (data.facturas || []).length,
-                        'Stock': (data.stockItems || []).length
+                        'Stock': (data.stockItems || []).length,
+                        'Recordatorios': (data.recordatorios || []).length,
+                        'Citas': (data.citas || []).length,
+                        'Sesiones Caja': (data.cajaSessions || []).length,
+                        'Mov. Caja': (data.cajaMovimientos || []).length,
+                        'Períodos Fiscales': (data.fiscalPeriods || []).length
                     }
                 });
                 window.location.reload();
@@ -823,6 +1129,130 @@ class BackupManager {
             console.error(e);
             app.showInfoModal({ type: 'error', title: 'Error al Importar', message: e.message });
         }
+    }
+
+    // ===== FIELD NORMALIZATION (Windows snake_case → Android camelCase) =====
+    normalizeWindowsToAndroid(data) {
+        if (!data) return data;
+        // Clientes
+        if (Array.isArray(data.clientes)) {
+            data.clientes = data.clientes.map(c => ({
+                ...c,
+                apellido: c.apellido || c.apellidos || '',
+                fechaRegistro: c.fechaRegistro || c.fecha_creacion || Date.now()
+            }));
+        }
+        // Reparaciones
+        if (Array.isArray(data.reparaciones)) {
+            data.reparaciones = data.reparaciones.map(r => ({
+                ...r,
+                id: r.id,
+                clienteId: r.clienteId || r.cliente_id || '',
+                tipoDispositivo: this.deviceTypeToAndroid(r.tipoDispositivo || r.dispositivo),
+                marca: r.marca || '',
+                modelo: r.modelo || '',
+                descripcionProblema: r.descripcionProblema || r.problema || '',
+                descripcionSolucion: r.descripcionSolucion || r.solucion || '',
+                codigoPin: r.codigoPin || r.contrasena || r.pin || '',
+                costoEstimado: Number(r.costoEstimado || r.manoObra || r.precio || 0),
+                costoFinal: Number(r.costoFinal || r.precioTotal || r.precio_final || r.precio || 0),
+                estado: r.estado || 'PENDIENTE',
+                fechaAdmision: r.fechaAdmision || r.fechaEntrada || r.fecha_creacion || Date.now(),
+                fechaEntrega: r.fechaEntrega || r.fecha_entrega || '',
+                fechaEstimada: r.fechaEstimada || r.fecha_estimada || '',
+                garantiaMeses: r.garantiaMeses || r.garantia_meses || 0,
+                notas: r.notas || '',
+                sucursalId: r.sucursalId || r.sucursal_id || '',
+                imei: r.imei || r.imeiSerial || '',
+                fotosIniciales: (r.fotosIniciales || r.photos || []).map((_, i) =>
+                    typeof _ === 'string' && _.startsWith('fotos/') ? _ : `fotos/rep_${r.id?.substring(0, 8) || '00000000'}_${i}.jpg`
+                ),
+                firmaEntrada: this._ensureDataUrl(r.firmaEntrada || r.firma_entrada || ''),
+                firmaRecogida: this._ensureDataUrl(r.firmaRecogida || r.firma_recogida || ''),
+                signature: this._ensureDataUrl(r.signature || ''),
+                items: r.items || r.componentes || r.piezas || [],
+                ultima_modificacion: r.ultima_modificacion || Date.now()
+            }));
+            console.log('[DEBUG NORMALIZE] firmaEntrada:', data.reparaciones?.[0]?.firmaEntrada?.substring(0,80), '| firmaRecogida:', data.reparaciones?.[0]?.firmaRecogida?.substring(0,80));
+            const _d2 = JSON.parse(localStorage.getItem('_debug_sig') || '{}');
+            _d2.normFirmaEntrada = data.reparaciones?.[0]?.firmaEntrada?.substring(0,100) || 'MISSING';
+            _d2.normFirmaRecogida = data.reparaciones?.[0]?.firmaRecogida?.substring(0,100) || 'MISSING';
+            localStorage.setItem('_debug_sig', JSON.stringify(_d2));
+        }
+        // Facturas
+        if (Array.isArray(data.facturas)) {
+            data.facturas = data.facturas.map(f => ({
+                ...f,
+                id: f.id,
+                clienteId: f.clienteId || f.cliente_id || '',
+                numero: f.numero || f.numeroFactura || '',
+                fecha: f.fecha || Date.now(),
+                total: Number(f.total || f.precioTotal || 0),
+                base: Number(f.base || f.baseImponible || 0),
+                iva: Number(f.iva || 0),
+                notes: f.notes || f.notas || '',
+                itemsJson: f.itemsJson || JSON.stringify((f.lineas || []).map(l => ({
+                    description: l.concepto || l.descripcion || l.nombre || '',
+                    quantity: Number(l.cantidad || 1),
+                    unitPrice: Number(l.precio || 0)
+                }))),
+                filePath: f.filePath || f.archivo_url || '',
+                sucursalId: f.sucursalId || f.sucursal_id || '',
+                monedaSimbolo: f.monedaSimbolo || f.moneda_simbolo || '€',
+                monedaCodigo: f.monedaCodigo || f.moneda_codigo || 'EUR',
+                costeTotalRepuestos: Number(f.costeTotalRepuestos || f.coste_total_repuestos || 0),
+                margenNeto: Number(f.margenNeto || f.margen_neto || 0),
+                ultima_modificacion: f.ultima_modificacion || Date.now()
+            }));
+        }
+        // StockItems
+        if (Array.isArray(data.stockItems)) {
+            data.stockItems = data.stockItems.map(p => ({
+                ...p,
+                id: p.id,
+                nombre: p.nombre || p.name || '',
+                descripcion: p.descripcion || p.description || '',
+                precio: Number(p.precio || p.precioVenta || p.price || 0),
+                precioCompra: Number(p.precioCompra || p.purchase_price || p.precio_compra || 0),
+                stock: Number(p.stock || p.cantidad || 0),
+                stockMinimo: Number(p.stockMinimo || p.minStock || p.stock_minimo || 0),
+                categoria: p.categoria || p.category || '',
+                proveedorId: p.proveedorId || p.proveedor_id || '',
+                codigoBarras: p.codigoBarras || p.barcode || p.codigo_barras || ''
+            }));
+        }
+        // Merge facturaItems into each invoice's itemsJson
+        if (Array.isArray(data.facturaItems) && Array.isArray(data.facturas)) {
+            const itemsByFactura = new Map();
+            for (const fi of data.facturaItems) {
+                const fid = fi.facturaId;
+                if (!itemsByFactura.has(fid)) itemsByFactura.set(fid, []);
+                itemsByFactura.get(fid).push(fi);
+            }
+            for (const f of data.facturas) {
+                const matchKey = f.id || f.numero;
+                const items = matchKey ? itemsByFactura.get(matchKey) : null;
+                if (items && items.length > 0) {
+                    try {
+                        const parsed = JSON.parse(f.itemsJson || '[]');
+                        if (parsed.length === 0) {
+                            f.itemsJson = JSON.stringify(items.map(i => ({
+                                description: i.descripcion || '',
+                                quantity: Number(i.cantidad || 1),
+                                unitPrice: Number(i.precioUnitario || 0)
+                            })));
+                        }
+                    } catch (e) {
+                        f.itemsJson = JSON.stringify(items.map(i => ({
+                            description: i.descripcion || '',
+                            quantity: Number(i.cantidad || 1),
+                            unitPrice: Number(i.precioUnitario || 0)
+                        })));
+                    }
+                }
+            }
+        }
+        return data;
     }
 
     // ===== INVENTORY IMPORT =====
@@ -838,6 +1268,7 @@ class BackupManager {
                             nombre: p.nombre || '',
                             descripcion: p.descripcion || '',
                             precio: Number(p.precio || 0),
+                            precioCompra: Number(p.precioCompra || 0),
                             stock: Number(p.stock || 0),
                             stock_minimo: Number(p.stockMinimo || 0),
                             categoria: p.categoria || '',
@@ -981,10 +1412,37 @@ class BackupManager {
         if (!jsonFile) throw new Error('No se encontró backup_data.json');
 
         const jsonStr = await jsonFile.async('string');
+        console.log('[BACKUP IMPORT] Raw JSON length:', jsonStr.length, 'first 200 chars:', jsonStr.substring(0, 200));
         const json = JSON.parse(jsonStr);
 
+        console.log('[DEBUG ZIP] reparaciones sample keys:', Object.keys(json.reparaciones?.[0] || {}).join(','));
+        console.log('[DEBUG ZIP] First repair firmaEntrada:', json.reparaciones?.[0]?.firmaEntrada?.substring(0,80), '| firmaRecogida:', json.reparaciones?.[0]?.firmaRecogida?.substring(0,80));
+        if (json.data) console.log('[DEBUG ZIP] wrapped.data reparaciones sample firmaEntrada:', json.data.reparaciones?.[0]?.firmaEntrada?.substring(0,80));
+        const _d = JSON.parse(localStorage.getItem('_debug_sig') || '{}');
+        _d.zipSampleKeys = Object.keys(json.reparaciones?.[0] || {}).join(',');
+        _d.zipFirmaEntrada = json.reparaciones?.[0]?.firmaEntrada?.substring(0,100) || 'MISSING';
+        _d.zipFirmaRecogida = json.reparaciones?.[0]?.firmaRecogida?.substring(0,100) || 'MISSING';
+        if (json.data) _d.zipWrappedFirmaEntrada = json.data.reparaciones?.[0]?.firmaEntrada?.substring(0,100) || 'MISSING';
+        localStorage.setItem('_debug_sig', JSON.stringify(_d));
+
         let data = json;
-        if (json.data) data = json.data;
+        if (json.data) {
+            console.log('[BACKUP IMPORT] Found data wrapper, unwrapping');
+            data = json.data;
+        }
+        console.log('[BACKUP IMPORT] Top-level keys:', Object.keys(data));
+        console.log('[BACKUP IMPORT] Entity counts:', {
+            clientes: data.clientes?.length || 0,
+            reparaciones: data.reparaciones?.length || 0,
+            facturas: data.facturas?.length || 0,
+            stockItems: data.stockItems?.length || 0,
+            gastos: data.gastos?.length || 0,
+            ingresos: data.ingresos?.length || 0,
+            proveedores: data.proveedores?.length || 0,
+            recordatorios: data.recordatorios?.length || 0,
+            citas: data.citas?.length || 0,
+            cajaSessions: data.cajaSessions?.length || 0
+        });
 
         // Extract PDFs from ZIP
         if (Array.isArray(data.facturas)) {
@@ -1126,3 +1584,4 @@ class BackupManager {
 }
 
 const backupManager = new BackupManager();
+window.backupManager = backupManager;

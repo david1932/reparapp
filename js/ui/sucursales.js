@@ -318,7 +318,7 @@ class SucursalesUI {
                 const central = sucursales.find(s => s.esCentral && s.id !== id);
                 if (central) {
                     // Migrate all data from this branch to central
-                    const stores = ['clientes', 'reparaciones', 'facturas', 'products', 'gastos', 'ingresos_extra', 'caja'];
+                    const stores = ['clientes', 'reparaciones', 'facturas', 'products', 'gastos', 'ingresos_extra', 'caja', 'caja_sessions'];
                     for (const storeName of stores) {
                         if (db.db.objectStoreNames.contains(storeName)) {
                             const all = await db.getAllFromStore(storeName);

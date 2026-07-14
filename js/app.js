@@ -95,7 +95,13 @@ class App {
             try { if (window.appointmentsUI) window.appointmentsUI.init(); } catch (e) { console.error('Error init appointmentsUI', e); }
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
             try { if (window.providersUI) await window.providersUI.init(); } catch (e) { console.error('Error init providersUI', e); }
+            try { if (window.statsUI) await window.statsUI.init(); } catch (e) { console.error('Error init statsUI', e); }
+            try { if (window.googleCalendar) await window.googleCalendar.init(); } catch (e) { console.error('Error init googleCalendar', e); }
+            try { if (window.googleDriveManager) await window.googleDriveManager.init(); } catch (e) { console.error('Error init googleDriveManager', e); }
 
+            // Actualizar estado de conexión Google en la UI
+            try { if (window.settingsUI) window.settingsUI.updateCalendarUI(); } catch (e) { console.error('Error updateCalendarUI', e); }
+            try { if (window.settingsUI) window.settingsUI.updateDriveUI(); } catch (e) { console.error('Error updateDriveUI', e); }
 
             // Renderizar dashboard inicial
             await this.renderDashboard();
@@ -105,6 +111,9 @@ class App {
 
             // Actualizar estado de sync
             syncManager.updateLastSyncDisplay();
+
+            // ── Keep-Alive para evitar suspensión de Supabase (7 días sin actividad) ──
+            this._startSupabaseKeepAlive();
 
             this.showToast('Aplicación lista', 'success');
 
@@ -464,10 +473,10 @@ class App {
             // AUTO-REPAIR: Asegurar integridad antes de sincronizar
             await this.repairDatabaseTimestamps();
 
+            if (typeof this.progress !== 'undefined') this.progress.show('Sincronizando datos...');
             const result = await syncManager.sync();
-            this.showToast(result.message, result.success ? 'success' : 'error');
-
-            console.log('Sync Result Full:', JSON.stringify(result, null, 2));
+            if (typeof this.progress !== 'undefined') this.progress.finish(result.message || result.summary);
+            this.showToast(result.message || result.summary, result.success ? 'success' : 'error');
 
             if (result.success) {
                 try {
@@ -510,10 +519,12 @@ class App {
                 return;
             }
             const btn = document.getElementById('btn-sync-mobile');
-            btn.classList.add('syncing'); // Add rotation class if exists
+            btn.classList.add('syncing');
 
+            if (typeof this.progress !== 'undefined') this.progress.show('Sincronizando datos...');
             const result = await syncManager.sync();
-            this.showToast(result.message, result.success ? 'success' : 'error');
+            if (typeof this.progress !== 'undefined') this.progress.finish(result.message || result.summary);
+            this.showToast(result.message || result.summary, result.success ? 'success' : 'error');
 
             btn.classList.remove('syncing');
 
@@ -558,9 +569,20 @@ class App {
             const btn = document.getElementById('btn-sync-dashboard');
             btn.classList.add('syncing');
             await this.repairDatabaseTimestamps();
+            if (typeof this.progress !== 'undefined') this.progress.show('Sincronizando datos...');
             const result = await syncManager.sync();
-            this.showToast(result.message, result.success ? 'success' : 'error');
             btn.classList.remove('syncing');
+
+            if (result.success) {
+                // También sincronizar fotos con Drive
+                if (typeof window.settingsUI !== 'undefined' && window.googleDriveManager?.accessToken) {
+                    if (typeof this.progress !== 'undefined') this.progress.update(85, 'Sincronizando fotos con Drive...');
+                    await window.settingsUI.handleDriveSyncAllRepairs();
+                }
+            }
+
+            if (typeof this.progress !== 'undefined') this.progress.finish(result.message || result.summary);
+            this.showToast(result.message || result.summary, result.success ? 'success' : 'error');
 
             if (result.success) {
                 try {
@@ -684,69 +706,65 @@ class App {
             document.getElementById('stat-clientes').textContent = stats.totalClientes;
             document.getElementById('stat-reparaciones').textContent = stats.totalReparaciones;
             document.getElementById('stat-completadas').textContent = stats.completadas;
+            document.getElementById('stat-citas-hoy').textContent = stats.totalCitasHoy;
 
-            // Cargar reparaciones recientes
-            const reparaciones = await db.getAllReparaciones();
-            const clientes = await db.getAllClientes();
+            // Stats fila 2: Ventas Hoy, Caja, Pendientes
+            const currencySymbol = await db.getConfig('currency_symbol') || '€';
+            const ventasEl = document.getElementById('stat-ventas-hoy');
+            if (ventasEl) ventasEl.textContent = stats.dailyRevenue.toFixed(2) + ' ' + currencySymbol;
+            const cajaEl = document.getElementById('stat-caja');
+            if (cajaEl) cajaEl.textContent = stats.currentCash.toFixed(2) + ' ' + currencySymbol;
+            const pendEl = document.getElementById('stat-pendientes');
+            if (pendEl) pendEl.textContent = stats.pendingRepairs;
 
-            // Ordenar por fecha y tomar las 6 más recientes
-            const recent = reparaciones
-                .sort((a, b) => b.fecha_creacion - a.fecha_creacion)
-                .slice(0, 6);
-
-            const grid = document.getElementById('dashboard-repairs');
-
-            if (recent.length === 0) {
-                grid.innerHTML = `
-                    <div class="empty-state" style="grid-column: 1 / -1;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                        </svg>
-                        <h3>Sin reparaciones</h3>
-                        <p>Las reparaciones recientes aparecerán aquí</p>
-                    </div>
-                `;
-                return;
+            // Reparaciones recientes (últimos 7 días)
+            try {
+                const allReps = await db.getAllReparaciones();
+                const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+                const recentCount = allReps.filter(r => r.fecha_creacion >= sevenDaysAgo).length;
+                const recentEl = document.getElementById('stat-recientes');
+                if (recentEl) recentEl.textContent = recentCount;
+            } catch (e) {
+                console.warn('Error counting recent repairs:', e);
             }
 
-            grid.innerHTML = recent.map(rep => {
-                const cliente = clientes.find(c => c.id === rep.cliente_id);
-                const clienteName = cliente ? cliente.nombre : 'Cliente desconocido';
-                const statusClass = {
-                    'recibido': 'pending',
-                    'diagnostico': 'in-progress',
-                    'reparando': 'in-progress',
-                    'listo': 'completed',
-                    'cancelado': 'cancelled',
-                    'pendiente': 'pending', // Fallback
-                    'completada': 'completed' // Fallback
-                }[rep.estado] || 'pending';
+            // Cargar citas próximas
+            try {
+                const citas = await db.getAllCitas();
+                const now = new Date();
+                const todayStr = now.toISOString().split('T')[0];
+                const upcoming = citas
+                    .filter(c => c.fecha && c.fecha >= todayStr)
+                    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora))
+                    .slice(0, 5);
 
-                const statusText = {
-                    'recibido': 'Recibido',
-                    'diagnostico': 'En Diagnóstico',
-                    'reparando': 'Reparando',
-                    'listo': 'Listo',
-                    'cancelado': 'Cancelado',
-                    'pendiente': 'Recibido',
-                    'completada': 'Listo'
-                }[rep.estado] || 'Recibido';
-
-                return `
-                    <div class="card">
-                        <div class="card-header">
-                            <div>
-                                <h3 class="card-title">${this.escapeHtml(clienteName)}</h3>
-                                <p class="card-subtitle">${new Date(rep.fecha_creacion).toLocaleDateString('es-ES')}</p>
-                            </div>
-                            <span class="status-badge ${statusClass}">${statusText}</span>
-                        </div>
-                        <div class="card-body">
-                            <p style="color: var(--text-secondary);">${this.escapeHtml(rep.descripcion)}</p>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+                const list = document.getElementById('dash-citas-list');
+                if (list) {
+                    if (upcoming.length === 0) {
+                        list.innerHTML = '<li style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 12px;">No hay citas próximas</li>';
+                    } else {
+                        const estadoMap = { pendiente: '#FFA726', confirmada: '#42A5F5', completada: '#4CAF50', cancelada: '#ef5350' };
+                        const estadoLabels = { pendiente: 'Pendiente', confirmada: 'Confirmada', completada: 'Completada', cancelada: 'Cancelada' };
+                        const estadoColor = (e) => estadoMap[e] || '#FFA726';
+                        list.innerHTML = upcoming.map(c => {
+                            const date = new Date(c.fecha + 'T' + (c.hora || '00:00'));
+                            const isToday = c.fecha === todayStr;
+                            const dayLabel = isToday ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
+                            const ec = estadoColor(c.estado);
+                            return `
+                                <li style="display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border-color); cursor: pointer;"
+                                    onclick="appointmentsUI.openModal('${c.id}')">
+                                    <span style="font-size: 0.75rem; color: var(--text-secondary); min-width: 65px; white-space: nowrap;">${dayLabel} ${c.hora || ''}</span>
+                                    <span style="flex: 1; font-size: 0.85rem; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(c.cliente_nombre)}</span>
+                                    <span style="font-size: 0.75rem; color: var(--text-muted); flex-shrink:0;">${c.motivo ? this.escapeHtml(c.motivo.substring(0, 20)) : ''}</span>
+                                    <span class="dash-cita-estado" style="background:${ec}22;color:${ec}">${estadoLabels[c.estado] || 'Pendiente'}</span>
+                                </li>`;
+                        }).join('');
+                    }
+                }
+            } catch (e) {
+                console.warn('Error loading citas for dashboard:', e);
+            }
 
         } catch (error) {
             console.error('Error rendering dashboard:', error);
@@ -866,6 +884,20 @@ class App {
         const btnConfirm = document.getElementById('btn-confirm-delete');
         btnConfirm.textContent = 'Aceptar';
         btnConfirm.className = 'btn btn-primary';
+    }
+
+    /**
+     * Muestra diálogo de confirmación genérico (acción primaria)
+     */
+    confirmAction(title, message, callback) {
+        this.showConfirm(title, message, callback);
+        const btnConfirm = document.getElementById('btn-confirm-ok') || document.getElementById('btn-confirm-delete');
+        if (btnConfirm) {
+            btnConfirm.textContent = 'Confirmar';
+            btnConfirm.className = 'btn btn-primary';
+        }
+        const btnCancel = document.querySelector('[data-close-modal="modal-confirm"]');
+        if (btnCancel) btnCancel.style.display = 'inline-flex';
     }
 
     /**
@@ -1241,6 +1273,25 @@ class App {
             }
         }
     }
+
+    /**
+     * Keep-Alive para evitar suspensión de Supabase (7 días sin actividad)
+     */
+    _startSupabaseKeepAlive() {
+        const PING_INTERVAL = 24 * 60 * 60 * 1000; // cada 24h
+        const doPing = async () => {
+            if (!window.supabaseClient?.url || !window.supabaseClient?.anonKey) return;
+            try {
+                const start = Date.now();
+                await window.supabaseClient.request('/rest/v1/');
+                console.log(`[KeepAlive] Supabase respondió en ${Date.now() - start}ms`);
+            } catch (e) {
+                console.warn('[KeepAlive] Error contacting Supabase:', e?.message?.slice(0, 80));
+            }
+        };
+        setTimeout(() => { doPing(); }, 30000);
+        setInterval(doPing, PING_INTERVAL);
+    }
 }
 
 // Dashboard UI helper
@@ -1283,14 +1334,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const btnInv = document.getElementById('btn-add-factura');
-    if (btnInv) {
-        btnInv.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (window.invoicesUI) window.invoicesUI.openModal();
-        }, { passive: false });
-    }
-
-    const btnSync = document.getElementById('btn-sync-mobile');
     if (btnSync) {
         btnSync.addEventListener('touchstart', (e) => {
             e.preventDefault();

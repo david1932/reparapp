@@ -8,6 +8,11 @@ class InvoicesUI {
         this.facturas = [];
         this.clientes = [];
         this.searchQuery = '';
+        this.filterClienteId = null;
+        this.filterTipo = '';
+        this.filterMetodo = '';
+        this.filterDesde = '';
+        this.filterHasta = '';
         this.lineas = [];
         this._allInventario = [];
         this._allReparaciones = [];
@@ -31,6 +36,36 @@ class InvoicesUI {
         // Búsqueda
         document.getElementById('search-facturas')?.addEventListener('input', (e) => {
             this.searchQuery = e.target.value;
+            this.render();
+        });
+
+        // Filtro cliente
+        document.getElementById('filter-fac-cliente')?.addEventListener('change', (e) => {
+            this.filterClienteId = e.target.value || null;
+            this.render();
+        });
+
+        // Filtro tipo
+        document.getElementById('filter-fac-tipo')?.addEventListener('change', (e) => {
+            this.filterTipo = e.target.value;
+            this.render();
+        });
+
+        // Filtro metodo pago
+        document.getElementById('filter-fac-metodo')?.addEventListener('change', (e) => {
+            this.filterMetodo = e.target.value;
+            this.render();
+        });
+
+        // Filtro fecha desde
+        document.getElementById('filter-fac-desde')?.addEventListener('change', (e) => {
+            this.filterDesde = e.target.value;
+            this.render();
+        });
+
+        // Filtro fecha hasta
+        document.getElementById('filter-fac-hasta')?.addEventListener('change', (e) => {
+            this.filterHasta = e.target.value;
             this.render();
         });
 
@@ -90,6 +125,63 @@ class InvoicesUI {
 
         // Save preference
         localStorage.setItem('invoices-view-mode', mode);
+    }
+
+    populateClienteFilter() {
+        const select = document.getElementById('filter-fac-cliente');
+        if (!select || select.dataset.populated) return;
+        select.dataset.populated = '1';
+        const currentVal = select.value;
+        select.innerHTML = '<option value="">Todos los clientes</option>';
+        (this.clientes || []).forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.nombre + (c.apellido ? ' ' + c.apellido : '');
+            select.appendChild(opt);
+        });
+        select.value = currentVal;
+    }
+
+    clearFilters() {
+        this.filterClienteId = null;
+        this.filterTipo = '';
+        this.filterMetodo = '';
+        this.filterDesde = '';
+        this.filterHasta = '';
+        document.getElementById('filter-fac-cliente') && (document.getElementById('filter-fac-cliente').value = '');
+        document.getElementById('filter-fac-tipo') && (document.getElementById('filter-fac-tipo').value = '');
+        document.getElementById('filter-fac-metodo') && (document.getElementById('filter-fac-metodo').value = '');
+        document.getElementById('filter-fac-desde') && (document.getElementById('filter-fac-desde').value = '');
+        document.getElementById('filter-fac-hasta') && (document.getElementById('filter-fac-hasta').value = '');
+        this.searchQuery = '';
+        const searchInput = document.getElementById('search-facturas');
+        if (searchInput) searchInput.value = '';
+        this.render();
+    }
+
+    applyFilters(invoices) {
+        if (this.filterClienteId) {
+            invoices = invoices.filter(f => f.cliente_id === this.filterClienteId);
+        }
+        if (this.filterTipo) {
+            invoices = invoices.filter(f => (f.tipo || '').toLowerCase() === this.filterTipo.toLowerCase());
+        }
+        if (this.filterMetodo) {
+            invoices = invoices.filter(f => (f.metodo_pago || '').toUpperCase() === this.filterMetodo.toUpperCase());
+        }
+        if (this.filterDesde) {
+            const desde = new Date(this.filterDesde).getTime();
+            if (!isNaN(desde)) {
+                invoices = invoices.filter(f => (f.fecha || 0) >= desde);
+            }
+        }
+        if (this.filterHasta) {
+            const hasta = new Date(this.filterHasta).getTime() + 86400000;
+            if (!isNaN(hasta)) {
+                invoices = invoices.filter(f => (f.fecha || 0) <= hasta);
+            }
+        }
+        return invoices;
     }
 
     /**
@@ -164,28 +256,72 @@ class InvoicesUI {
 
         const taxRateSelect = document.getElementById('factura-tax-rate');
         const retRateSelect = document.getElementById('factura-ret-rate');
-        const ivaRate = parseFloat(taxRateSelect?.value) || 0;
+        const excluidoFiscal = document.getElementById('factura-excluido-fiscal')?.checked;
+        const ivaRate = excluidoFiscal ? 0 : (parseFloat(taxRateSelect?.value) || 0);
         const irpfRate = parseFloat(retRateSelect?.value) || 0;
         const preciosConIva = document.getElementById('factura-precio-con-iva')?.checked !== false;
 
+        // Mostrar/ocultar selector de IVA y retención según excluido fiscal
+        const ivaRow = document.getElementById('factura-tax-row');
+        const retRow = document.getElementById('factura-retention-row');
+        const excluidoBadge = document.getElementById('factura-excluido-badge');
+        if (excluidoFiscal) {
+            if (ivaRow) ivaRow.style.display = 'none';
+            if (retRow) retRow.style.display = 'none';
+            if (excluidoBadge) excluidoBadge.style.display = 'block';
+        } else {
+            if (ivaRow) ivaRow.style.display = '';
+            if (retRow) retRow.style.display = '';
+            if (excluidoBadge) excluidoBadge.style.display = 'none';
+        }
+
         let base, iva, irpf;
         if (preciosConIva) {
-            // Precios YA incluyen IVA: descontar
-            base = totalSum / (1 + (ivaRate - irpfRate) / 100);
-            iva = base * (ivaRate / 100);
-            irpf = base * (irpfRate / 100);
+            base = excluidoFiscal ? totalSum : (totalSum / (1 + (ivaRate - irpfRate) / 100));
+            iva = excluidoFiscal ? 0 : (base * (ivaRate / 100));
+            irpf = excluidoFiscal ? 0 : (base * (irpfRate / 100));
         } else {
-            // Precios SIN IVA: añadir
             base = totalSum;
-            iva = base * (ivaRate / 100);
-            irpf = base * (irpfRate / 100);
+            iva = excluidoFiscal ? 0 : (base * (ivaRate / 100));
+            irpf = excluidoFiscal ? 0 : (base * (irpfRate / 100));
             totalSum = base + iva - irpf;
         }
 
-        document.getElementById('factura-subtotal').textContent = this.formatPrice(base);
-        document.getElementById('factura-iva').textContent = `+${this.formatPrice(iva)}`;
-        document.getElementById('factura-retention').textContent = `-${this.formatPrice(irpf)}`;
-        document.getElementById('factura-total').textContent = this.formatPrice(totalSum);
+        const moneda = document.getElementById('factura-moneda')?.value === 'EUR' ? '€' :
+            document.getElementById('factura-moneda')?.value === 'USD' ? '$' :
+            document.getElementById('factura-moneda')?.value === 'GBP' ? '£' :
+            document.getElementById('factura-moneda')?.value === 'MXN' ? 'MX$' :
+            document.getElementById('factura-moneda')?.value === 'ARS' ? 'AR$' : '€';
+
+        document.getElementById('factura-subtotal').textContent = `${this.formatPrice(base)} ${moneda}`;
+        document.getElementById('factura-iva').textContent = excluidoFiscal ? `EXENTO` : `+${this.formatPrice(iva)} ${moneda}`;
+        document.getElementById('factura-retention').textContent = excluidoFiscal ? `-0.00 ${moneda}` : `-${this.formatPrice(irpf)} ${moneda}`;
+        document.getElementById('factura-total').textContent = `${this.formatPrice(totalSum)} ${moneda}`;
+
+        // Compute estimated cost and margin
+        let costeSum = 0;
+        try {
+            if (!this._allInventario || this._allInventario.length === 0) {
+                this._allInventario = await db.getAllProductos().catch(() => []);
+            }
+            lineas.forEach(linea => {
+                const concepto = (linea.querySelector('.linea-concepto').value || '').trim();
+                const cantidad = parseFloat(linea.querySelector('.linea-cantidad').value) || 0;
+                if (concepto && this._allInventario.length > 0) {
+                    const match = this._allInventario.find(p =>
+                        (p.nombre || '').toLowerCase() === concepto.toLowerCase()
+                    );
+                    if (match) {
+                        const costeUnit = Number(match.precioCompra || match.cost || 0);
+                        costeSum += costeUnit * cantidad;
+                    }
+                }
+            });
+        } catch (e) {}
+        const costeEl = document.getElementById('factura-coste-repuestos');
+        const margenEl = document.getElementById('factura-margen-neto');
+        if (costeEl) costeEl.textContent = `${this.formatPrice(costeSum)} ${moneda}`;
+        if (margenEl) margenEl.textContent = `${this.formatPrice(base - costeSum)} ${moneda}`;
     }
 
     /** Cambia entre Factura y Presupuesto */
@@ -196,13 +332,13 @@ class InvoicesUI {
         const title = document.getElementById('modal-factura-title');
         const saveBtn = document.getElementById('btn-guardar-factura');
         if (tipo === 'presupuesto') {
-            btnF.style.background = 'var(--bg-card)'; btnF.style.color = 'var(--text-secondary)'; btnF.style.border = '1px solid var(--border-color)';
-            btnP.style.background = 'var(--electric-cyan)'; btnP.style.color = '#000'; btnP.style.border = 'none';
+            if (btnF) btnF.classList.remove('active');
+            if (btnP) btnP.classList.add('active');
             title.textContent = 'Nuevo Presupuesto';
             if (saveBtn) saveBtn.textContent = 'Guardar Presupuesto';
         } else {
-            btnP.style.background = 'var(--bg-card)'; btnP.style.color = 'var(--text-secondary)'; btnP.style.border = '1px solid var(--border-color)';
-            btnF.style.background = 'var(--electric-cyan)'; btnF.style.color = '#000'; btnF.style.border = 'none';
+            if (btnP) btnP.classList.remove('active');
+            if (btnF) btnF.classList.add('active');
             title.textContent = 'Nueva Factura';
             if (saveBtn) saveBtn.textContent = 'Guardar Factura';
         }
@@ -213,9 +349,11 @@ class InvoicesUI {
         document.getElementById('factura-metodo-pago').value = metodo;
         document.querySelectorAll('.metodo-pago-btn').forEach(btn => {
             const isActive = btn.dataset.metodo === metodo;
-            btn.style.background = isActive ? 'var(--electric-cyan)' : 'var(--bg-card)';
-            btn.style.color = isActive ? '#000' : 'var(--text-primary)';
-            btn.style.borderColor = isActive ? 'var(--electric-cyan)' : 'var(--border-color)';
+            if (isActive) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
         });
         // Si es efectivo, marcar por defecto "cobrado en efectivo"
         const cobradoCheck = document.getElementById('factura-cobrado-efectivo');
@@ -237,10 +375,17 @@ class InvoicesUI {
         // Highlight botones
         document.querySelectorAll('.irpf-quick-btn').forEach(btn => {
             const isActive = parseFloat(btn.dataset.pct) === pct;
-            btn.style.background = isActive ? 'var(--electric-cyan)' : 'var(--bg-card)';
-            btn.style.color = isActive ? '#000' : 'var(--text-primary)';
-            btn.style.borderColor = isActive ? 'var(--electric-cyan)' : 'var(--border-color)';
+            if (isActive) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
         });
+        this.updateTotales();
+    }
+
+    /** Cuando cambia la moneda, actualiza el símbolo en los totales */
+    onMonedaChange() {
         this.updateTotales();
     }
 
@@ -249,9 +394,11 @@ class InvoicesUI {
         const pct = parseFloat(document.getElementById('factura-ret-rate')?.value) || 0;
         document.querySelectorAll('.irpf-quick-btn').forEach(btn => {
             const isActive = parseFloat(btn.dataset.pct) === pct;
-            btn.style.background = isActive ? 'var(--electric-cyan)' : 'var(--bg-card)';
-            btn.style.color = isActive ? '#000' : 'var(--text-primary)';
-            btn.style.borderColor = isActive ? 'var(--electric-cyan)' : 'var(--border-color)';
+            if (isActive) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
         });
         this.updateTotales();
     }
@@ -353,8 +500,9 @@ class InvoicesUI {
         const numero = document.getElementById('factura-numero').value || 'BORRADOR';
         const fecha = new Date(document.getElementById('factura-fecha').value).getTime() || Date.now();
         const notas = document.getElementById('factura-notas').value;
-        const ivaRate = parseFloat(document.getElementById('factura-tax-rate')?.value) || 0;
-        const irpfRate = parseFloat(document.getElementById('factura-ret-rate')?.value) || 0;
+        const excluidoFiscal = document.getElementById('factura-excluido-fiscal')?.checked;
+        const ivaRate = excluidoFiscal ? 0 : (parseFloat(document.getElementById('factura-tax-rate')?.value) || 0);
+        const irpfRate = excluidoFiscal ? 0 : (parseFloat(document.getElementById('factura-ret-rate')?.value) || 0);
         const lineasEls = document.querySelectorAll('.factura-linea');
         const lineas = [];
         lineasEls.forEach(el => {
@@ -364,8 +512,8 @@ class InvoicesUI {
             if (concepto) lineas.push({ concepto, cantidad, precio });
         });
         const totalSum = lineas.reduce((a, l) => a + l.cantidad * l.precio, 0);
-        const subtotal = totalSum / (1 + (ivaRate - irpfRate) / 100);
-        const tempFactura = { numero, fecha, lineas, subtotal, iva: subtotal * ivaRate / 100, irpf: subtotal * irpfRate / 100, impuestos: ivaRate, retencion: irpfRate, total: totalSum, notas, cliente_id: clienteId };
+        const subtotal = excluidoFiscal ? totalSum : (totalSum / (1 + (ivaRate - irpfRate) / 100));
+        const tempFactura = { numero, fecha, lineas, subtotal, iva: 0, irpf: 0, impuestos: ivaRate, retencion: irpfRate, total: totalSum, notas, cliente_id: clienteId, excluido_fiscal: excluidoFiscal || false };
         await this.generatePDFFromObject(tempFactura);
     }
 
@@ -382,8 +530,10 @@ class InvoicesUI {
     /**
      * Renderiza la lista de facturas
      */
-    async render() {
+    async render(params = null) {
         try {
+            this.currentParams = params;
+            this.filterClienteId = (params && params.clienteId) ? params.clienteId : null;
             this.clientes = await db.getAllClientes();
             this.facturas = await db.getAllFacturas();
 
@@ -409,14 +559,29 @@ class InvoicesUI {
                 this.facturas = await db.getAllFacturas();
             }
 
+            // Filtrar por cliente si se especificó
+            if (this.filterClienteId) {
+                this.facturas = this.facturas.filter(f => f.cliente_id === this.filterClienteId);
+            }
+
+            // Poblar filtro cliente y reflejar selección
+            this.populateClienteFilter();
+            const filterSelect = document.getElementById('filter-fac-cliente');
+            if (filterSelect && this.filterClienteId) {
+                filterSelect.value = this.filterClienteId;
+            }
+
             // Filtrar por búsqueda
             if (this.searchQuery) {
                 const query = this.searchQuery.toLowerCase();
                 this.facturas = this.facturas.filter(f =>
-                    f.numero?.toLowerCase().startsWith(query) ||
-                    this.getClienteName(f.cliente_id).toLowerCase().startsWith(query)
+                    f.numero?.toLowerCase().includes(query) ||
+                    this.getClienteName(f.cliente_id).toLowerCase().includes(query)
                 );
             }
+
+            // Aplicar filtros adicionales
+            this.facturas = this.applyFilters(this.facturas);
 
             // Ordenar por fecha (más recientes primero)
             this.facturas.sort((a, b) => b.fecha_creacion - a.fecha_creacion);
@@ -506,11 +671,26 @@ class InvoicesUI {
                             <line x1="9" y1="15" x2="15" y2="15"></line>
                         </svg>
                     </button>
+                    <button class="btn btn-icon btn-sm btn-share" data-action="share" data-id="${factura.id}" title="Compartir PDF" style="color: var(--electric-blue);">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <circle cx="6" cy="12" r="3"></circle>
+                            <circle cx="18" cy="19" r="3"></circle>
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                        </svg>
+                    </button>
                     <button class="btn btn-icon btn-sm btn-print" data-action="print" data-id="${factura.id}" title="${i18n.t('btn_print')}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="6 9 6 2 18 2 18 9"></polyline>
                             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
                             <rect x="6" y="14" width="12" height="8"></rect>
+                        </svg>
+                    </button>
+                    <button class="btn btn-icon btn-sm btn-rectify" data-action="rectify" data-id="${factura.id}" title="Rectificar / Nota crédito" style="color: var(--electric-purple);">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="1 4 1 10 7 10"></polyline>
+                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
                         </svg>
                     </button>
                     <button class="btn btn-icon btn-sm btn-edit" data-action="edit" data-id="${factura.id}" title="${i18n.t('btn_edit')}">
@@ -559,9 +739,82 @@ class InvoicesUI {
         // Generar PDF
         document.querySelectorAll('#facturas-grid .btn-pdf').forEach(btn => {
             btn.addEventListener('click', async (e) => {
-                e.stopPropagation(); // Evitar abrir modal
+                e.stopPropagation();
                 const id = btn.dataset.id;
                 await this.generatePDF(id);
+            });
+        });
+
+        // Compartir PDF
+        document.querySelectorAll('#facturas-grid .btn-share').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.id;
+                const factura = await db.getFactura(id);
+                if (!factura) return;
+                if (factura.pdf_data) {
+                    try {
+                        const byteString = atob(factura.pdf_data.split(',')[1]);
+                        const ab = new ArrayBuffer(byteString.length);
+                        const ia = new Uint8Array(ab);
+                        for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+                        const blob = new Blob([ab], { type: 'application/pdf' });
+                        const file = new File([blob], `Factura_${factura.numero || id}.pdf`, { type: 'application/pdf' });
+                        if (navigator.share) {
+                            await navigator.share({ title: `Factura ${factura.numero || id}`, files: [file] });
+                        } else {
+                            window.open(URL.createObjectURL(blob), '_blank');
+                        }
+                    } catch (e) {
+                        if (e.name !== 'AbortError') console.error('Error sharing PDF:', e);
+                    }
+                } else {
+                    app.showToast('Genera el PDF primero con el botón 👁️', 'info');
+                }
+            });
+        });
+
+        // Rectificar / Nota de crédito
+        document.querySelectorAll('#facturas-grid .btn-rectify').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.id;
+                const factura = await db.getFactura(id);
+                if (!factura) return;
+
+                const motivo = await new Promise(resolve => {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.placeholder = 'Motivo de la rectificación...';
+                    app.showPromptModal
+                        ? app.showPromptModal(i18n.t('inv_rectify_title') || 'Rectificar factura', 'Indica el motivo de la rectificación:', input, resolve)
+                        : resolve(prompt('Motivo de la rectificación:', ''));
+                });
+                if (!motivo) return;
+
+                const rectificativa = {
+                    id: 'rect_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+                    cliente_id: factura.cliente_id,
+                    numero: (factura.numero || 'F-' + new Date().toISOString().slice(0, 10)) + '-R',
+                    fecha: Date.now(),
+                    fecha_creacion: Date.now(),
+                    total: -(parseFloat(factura.total) || 0),
+                    subtotal: -(parseFloat(factura.subtotal) || 0),
+                    iva: -(parseFloat(factura.iva) || 0),
+                    irpf: -(parseFloat(factura.irpf) || 0),
+                    impuestos: factura.impuestos || 21,
+                    retencion: factura.retencion || 0,
+                    tipo: factura.tipo || 'FR',
+                    metodo_pago: factura.metodo_pago || '',
+                    estado: 'emitida',
+                    notas: `Rectificativa de ${factura.numero || id}. Motivo: ${motivo}`,
+                    factura_original_id: factura.id,
+                    lineas: (factura.lineas || []).map(l => ({ ...l, cantidad: -(l.cantidad || 0) })),
+                    ultima_modificacion: Date.now()
+                };
+                await db.saveFactura(rectificativa);
+                app.showToast(i18n.t('toast_rectify_ok') || 'Nota de crédito creada', 'success');
+                this.render(this.currentParams);
             });
         });
 
@@ -658,12 +911,16 @@ class InvoicesUI {
         const clienteTelefono = cliente ? cliente.telefono || '' : '';
 
         // Cargar Datos de Empresa y Logo
-        // Cargar Datos de Empresa y Logo
         const companyName = (await db.getConfig('company_name')) || 'Mi Empresa de Reparaciones';
+        const companyLegalName = (await db.getConfig('company_legal_name')) || '';
+        const taxEntity = (await db.getConfig('tax_entity')) || 'autonomo';
+        const issuerName = taxEntity === 'autonomo' && companyLegalName ? companyLegalName : companyName;
         const companyDni = (await db.getConfig('company_dni')) || '';
         const companyAddress = (await db.getConfig('company_address')) || 'Calle Principal, 123, Madrid';
         const companyPhone = (await db.getConfig('company_phone')) || '91 123 45 67';
         const companyEmail = (await db.getConfig('company_email')) || 'contacto@ejemplo.com';
+        const legalGdpr = (await db.getConfig('legal_gdpr_text')) || '';
+        const legalWarranty = (await db.getConfig('legal_warranty_text')) || '';
         const logo = await db.getConfig('app_logo');
 
         let lineasHtml = '';
@@ -787,7 +1044,7 @@ class InvoicesUI {
                 <div class="info-container">
                     <div class="info-col emisor">
                         <h3>Emisor:</h3>
-                        <div class="name">${this.escapeHtml(companyName)}</div>
+                        <div class="name">${this.escapeHtml(issuerName)}</div>
                         <p>${this.escapeHtml(companyAddress)}</p>
                         ${companyDni ? `<p>NIF/CIF: ${this.escapeHtml(companyDni)}</p>` : ''}
                         <p>Tel: ${this.escapeHtml(companyPhone)}</p>
@@ -817,25 +1074,42 @@ class InvoicesUI {
                     </tbody>
                 </table>
 
+                ${factura.excluido_fiscal ? `
+                <div style="margin: 16px 0; padding: 10px; background: #fff3cd; border: 2px solid #ffc107; border-radius: 6px; text-align: center; font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #856404;">
+                    EXCLUIDO FISCAL / EXENTO DE IVA
+                </div>
+                ` : ''}
                 <div class="totals-container">
                     <div class="totals-box">
                         <div class="total-row">
                             <span>Base Imponible:</span>
-                            <span>${this.formatPrice(factura.subtotal)}</span>
+                            <span>${this.formatPrice(factura.subtotal)} ${factura.monedaSimbolo || '€'}</span>
                         </div>
+                        ${!factura.excluido_fiscal ? `
                         <div class="total-row">
                             <span>${this.escapeHtml(factura.tax_label || window.app_tax_label || 'IVA')} (${factura.impuestos !== undefined ? factura.impuestos : (window.app_tax_rate || 21)}%):</span>
-                            <span>${this.formatPrice(factura.iva)}</span>
+                            <span>${this.formatPrice(factura.iva)} ${factura.monedaSimbolo || '€'}</span>
                         </div>
                         ${factura.retencion > 0 ? `
                         <div class="total-row">
                             <span>${this.escapeHtml(factura.ret_label || 'IRPF')} (${factura.retencion}%):</span>
-                            <span> - ${this.formatPrice(factura.irpf)}</span>
+                            <span> - ${this.formatPrice(factura.irpf)} ${factura.monedaSimbolo || '€'}</span>
+                        </div>
+                        ` : ''}
+                        ` : ''}
+                        ${factura.costeTotalRepuestos > 0 ? `
+                        <div class="total-row" style="font-size:0.85rem; color:#666;">
+                            <span>Coste Repuestos:</span>
+                            <span>${this.formatPrice(factura.costeTotalRepuestos)} ${factura.monedaSimbolo || '€'}</span>
+                        </div>
+                        <div class="total-row" style="font-size:0.85rem; color:#666;">
+                            <span>Margen Neto:</span>
+                            <span>${this.formatPrice(factura.margenNeto)} ${factura.monedaSimbolo || '€'}</span>
                         </div>
                         ` : ''}
                         <div class="total-row final">
                             <span>TOTAL A PAGAR:</span>
-                            <span>${this.formatPrice(factura.total)}</span>
+                            <span>${this.formatPrice(factura.total)} ${factura.monedaSimbolo || '€'}</span>
                         </div>
                     </div>
                 </div>
@@ -846,8 +1120,19 @@ class InvoicesUI {
                 </div>
                 ` : ''}
                 
-                <div class="footer">
-                    <p>Gracias por su confianza</p>
+                <div class="footer" style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 40px;">
+                    <div style="flex: 0 0 100px; text-align: left;">
+                        ${(() => {
+                            const qrData = encodeURIComponent(factura.numero || factura.id || 'INVALID');
+                            return `<img src="https://chart.googleapis.com/chart?chs=90x90&cht=qr&chl=${qrData}&choe=UTF-8" alt="QR" style="width:90px; height:90px;" onerror="this.style.display='none'">`;
+                        })()}
+                        <p style="margin: 4px 0 0 0; font-size: 8px; color: #999; font-style: italic;">Documento validado digitalmente</p>
+                    </div>
+                    <div style="flex: 1; text-align: center;">
+                        <p style="margin: 0; font-size: 12px; color: #999;">Gracias por su confianza</p>
+                        ${legalWarranty ? `<p style="margin-top: 10px; font-size: 12px; color: #666;">${this.escapeHtml(legalWarranty)}</p>` : ''}
+                        ${legalGdpr ? `<p style="margin-top: 6px; font-size: 11px; color: #999; font-style: italic;">${this.escapeHtml(legalGdpr)}</p>` : ''}
+                    </div>
                 </div>
 
                 <div class="no-print" style="position: fixed; top: 20px; right: 20px; z-index: 1000;">
@@ -919,6 +1204,9 @@ class InvoicesUI {
 
             // Load Data
             try {
+                // Pre-load inventory for cost calculation
+                this._allInventario = await db.getAllProductos().catch(() => []);
+
                 // Cargar clientes
                 const clientes = await db.getAllClientes();
                 selectCliente.innerHTML = `<option value="">${i18n.t('rep_sel_client')}</option>` +
@@ -989,6 +1277,24 @@ class InvoicesUI {
                                 retRateSelect.innerHTML += `<option value="${factura.retencion}">${factura.retencion}%</option>`;
                             }
                             retRateSelect.value = factura.retencion;
+                        }
+                        if (factura.excluido_fiscal) {
+                            document.getElementById('factura-excluido-fiscal').checked = true;
+                        }
+
+                        // Cargar moneda
+                        if (factura.monedaCodigo) {
+                            document.getElementById('factura-moneda').value = factura.monedaCodigo;
+                        }
+                        // Cargar coste/margen
+                        const costeEl = document.getElementById('factura-coste-repuestos');
+                        const margenEl = document.getElementById('factura-margen-neto');
+                        const monedaS = factura.monedaSimbolo || '€';
+                        if (costeEl && factura.costeTotalRepuestos !== undefined) {
+                            costeEl.textContent = `${this.formatPrice(factura.costeTotalRepuestos)} ${monedaS}`;
+                        }
+                        if (margenEl && factura.margenNeto !== undefined) {
+                            margenEl.textContent = `${this.formatPrice(factura.margenNeto)} ${monedaS}`;
                         }
 
                         // Cargar datos del cliente
@@ -1073,14 +1379,22 @@ class InvoicesUI {
             const totalSum = lineas.reduce((acc, l) => acc + (l.cantidad * l.precio), 0);
 
             // Obtener tasas seleccionadas
-            const ivaRate = parseFloat(document.getElementById('factura-tax-rate').value) || 0;
-            const irpfRate = parseFloat(document.getElementById('factura-ret-rate').value) || 0;
+            const excluidoFiscal = document.getElementById('factura-excluido-fiscal')?.checked;
+            const ivaRate = excluidoFiscal ? 0 : (parseFloat(document.getElementById('factura-tax-rate').value) || 0);
+            const irpfRate = excluidoFiscal ? 0 : (parseFloat(document.getElementById('factura-ret-rate').value) || 0);
             const taxLabel = document.getElementById('factura-tax-label').textContent.replace(':', '').trim();
             const retLabel = document.getElementById('factura-ret-label').textContent.replace(':', '').trim();
 
-            const subtotal = totalSum / (1 + (ivaRate - irpfRate) / 100);
-            const iva = subtotal * (ivaRate / 100);
-            const irpf = subtotal * (irpfRate / 100);
+            const subtotal = excluidoFiscal ? totalSum : (totalSum / (1 + (ivaRate - irpfRate) / 100));
+            const iva = excluidoFiscal ? 0 : (subtotal * (ivaRate / 100));
+            const irpf = excluidoFiscal ? 0 : (subtotal * (irpfRate / 100));
+
+            const monedaSimbolo = document.getElementById('factura-moneda')?.value === 'EUR' ? '€' :
+                document.getElementById('factura-moneda')?.value === 'USD' ? '$' :
+                document.getElementById('factura-moneda')?.value === 'GBP' ? '£' :
+                document.getElementById('factura-moneda')?.value === 'MXN' ? 'MX$' :
+                document.getElementById('factura-moneda')?.value === 'ARS' ? 'AR$' : '€';
+            const monedaCodigo = document.getElementById('factura-moneda')?.value || 'EUR';
 
             const factura = {
                 cliente_id: document.getElementById('factura-cliente').value,
@@ -1099,7 +1413,10 @@ class InvoicesUI {
                 total: totalSum,
                 notas: document.getElementById('factura-notas').value.trim() || null,
                 metodo_pago: document.getElementById('factura-metodo-pago')?.value || 'EFECTIVO',
-                cobrado_efectivo: document.getElementById('factura-cobrado-efectivo')?.checked || false
+                cobrado_efectivo: document.getElementById('factura-cobrado-efectivo')?.checked || false,
+                excluido_fiscal: excluidoFiscal || false,
+                monedaSimbolo,
+                monedaCodigo
             };
 
             if (!factura.cliente_id) {

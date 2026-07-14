@@ -41,7 +41,7 @@ Rol: Actúa como un **Senior Full-Stack Engineer** con 10 años de experiencia, 
 
 - **App:** ReparApp Gestion (gestión de reparaciones, clientes, inventario, facturación, TPV)
 - **Shell:** Electron (main.js + preload.js)
-- **DB Local:** IndexedDB v12 (`GestionAppDB`, stores: clientes, reparaciones, facturas, products, users, config, citas, caja, gastos, ingresos_extra, handles, sucursales)
+- **DB Local:** IndexedDB v18 (`GestionAppDB`, stores: clientes, reparaciones, facturas, products, users, config, citas, reparacion_items, caja, gastos, ingresos_extra, handles, sucursales)
 - **DB Nube:** Supabase PostgreSQL (REST API vía supabase-client.js)
 - **Sync:** sync_secure.js (bidireccional, resolución por timestamp)
 - **Auth:** Supabase Auth (admin) + PIN local (empleados)

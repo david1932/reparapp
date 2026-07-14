@@ -2816,3 +2816,713 @@ input[type="date"]:focus {
     text-shadow: var(--text-glow-pink);
     box-shadow: 0 0 10px rgba(255, 0, 85, 0.2);
 }
+
+/* ============================================================
+   CYBERPUNK NEON OVERRIDES - UNIFICACIÓN GLOBAL
+   ============================================================ */
+
+/* Root / Variable overrides if not defined */
+:root {
+    --text-glow-yellow: 0 0 6px rgba(255, 204, 0, 0.8);
+    --text-glow-green: 0 0 6px rgba(57, 255, 20, 0.8);
+}
+
+/* -------------------------------------------------------
+   1. BUTTONS & ACTIONS
+   ------------------------------------------------------- */
+
+/* General button tag fallback (handles unclassed buttons) */
+button:not(.btn):not(.btn-icon):not(.segmented-option):not(.cita-filter-tab):not(.key):not(.pe-color-btn):not(.settings-tab-btn):not(.auth-tab):not(.modal-close):not(.btn-sync):not(.btn-sync-mobile):not(.btn-logout-sidebar):not(.btn-reconnect):not(.btn-dismiss):not(.btn-link):not(.btn-link-simple):not(.info-modal-btn):not(.irpf-quick-btn):not(.metodo-pago-btn):not(.btn-sig-clear):not(.btn-sig-local):not(.btn-sig-cancel-qr):not(.btn-auth-primary):not(.action-card) {
+    border-radius: 0 !important;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: rgba(0, 240, 255, 0.05) !important;
+    color: var(--cyber-cyan) !important;
+    border: 1px solid rgba(0, 240, 255, 0.4) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+button:not(.btn):not(.btn-icon):not(.segmented-option):not(.cita-filter-tab):not(.key):not(.pe-color-btn):not(.settings-tab-btn):not(.auth-tab):not(.modal-close):not(.btn-sync):not(.btn-sync-mobile):not(.btn-logout-sidebar):not(.btn-reconnect):not(.btn-dismiss):not(.btn-link):not(.btn-link-simple):not(.info-modal-btn):not(.irpf-quick-btn):not(.metodo-pago-btn):not(.btn-sig-clear):not(.btn-sig-local):not(.btn-sig-cancel-qr):not(.btn-auth-primary):not(.action-card):hover {
+    background: rgba(0, 240, 255, 0.12) !important;
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.35) !important;
+    color: #fff !important;
+}
+
+/* Specific warning button theme → Amarillo neón */
+.btn-warning {
+    background: rgba(255, 204, 0, 0.1) !important;
+    color: var(--cyber-yellow) !important;
+    border: 1px solid rgba(255, 204, 0, 0.5) !important;
+    text-shadow: var(--text-glow-yellow) !important;
+}
+
+.btn-warning:hover {
+    background: rgba(255, 204, 0, 0.2) !important;
+    border-color: var(--cyber-yellow) !important;
+    box-shadow: 0 0 12px rgba(255, 204, 0, 0.45) !important;
+    color: #fff !important;
+}
+
+/* Specific accent button theme → Verde neón */
+.btn-accent {
+    background: rgba(57, 255, 20, 0.1) !important;
+    color: var(--cyber-green) !important;
+    border: 1px solid rgba(57, 255, 20, 0.5) !important;
+    text-shadow: var(--text-glow-green) !important;
+}
+
+.btn-accent:hover {
+    background: rgba(57, 255, 20, 0.2) !important;
+    border-color: var(--cyber-green) !important;
+    box-shadow: 0 0 12px rgba(57, 255, 20, 0.45) !important;
+    color: #fff !important;
+}
+
+/* Specific cyan button theme → Cian neón */
+.btn-cyan {
+    background: rgba(0, 240, 255, 0.1) !important;
+    color: var(--cyber-cyan) !important;
+    border: 1px solid rgba(0, 240, 255, 0.5) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+.btn-cyan:hover {
+    background: rgba(0, 240, 255, 0.2) !important;
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.45) !important;
+    color: #fff !important;
+}
+
+/* Specific disconnect button theme → Rosa neón */
+.btn-disconnect {
+    background: rgba(255, 0, 85, 0.1) !important;
+    color: var(--cyber-pink) !important;
+    border: 1px solid rgba(255, 0, 85, 0.5) !important;
+    text-shadow: var(--text-glow-pink) !important;
+}
+
+.btn-disconnect:hover {
+    background: rgba(255, 0, 85, 0.2) !important;
+    border-color: var(--cyber-pink) !important;
+    box-shadow: 0 0 12px rgba(255, 0, 85, 0.45) !important;
+    color: #fff !important;
+}
+
+/* -------------------------------------------------------
+   2. FILTERS, SELECTS & TOGGLES
+   ------------------------------------------------------- */
+
+/* Dropdowns & select inputs */
+.form-select,
+select.form-input,
+#metrics-period {
+    border-radius: 0 !important;
+    background-color: #080820 !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    font-family: inherit;
+    transition: all 0.2s ease;
+}
+
+.form-select:focus,
+select.form-input:focus,
+#metrics-period:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.3) !important;
+    outline: none;
+}
+
+#metrics-period {
+    font-size: 0.75rem !important;
+    padding: 3px 8px !important;
+    height: auto !important;
+}
+
+/* Segmented Options - Force sharp corners */
+.segmented-option {
+    border-radius: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+/* -------------------------------------------------------
+   3. INPUTS & SEARCH BARS
+   ------------------------------------------------------- */
+
+/* Search inputs → forzar estilo cyberpunk */
+.search-input {
+    border-radius: 0 !important;
+    background: #080820 !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+}
+
+.search-input:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.3) !important;
+}
+
+/* Text inputs, number inputs, password inputs → sin bordes redondeados */
+.form-input:not(select) {
+    border-radius: 0 !important;
+}
+
+/* Lock pin input on lock screen overlay */
+#lock-pin {
+    border-radius: 0 !important;
+    border: 2px solid var(--border-color) !important;
+    background: #080820 !important;
+    color: var(--text-primary) !important;
+    letter-spacing: 8px !important;
+}
+
+#lock-pin:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.35) !important;
+    outline: none;
+}
+
+/* Range inputs → neon accent */
+input[type="range"] {
+    accent-color: var(--cyber-cyan) !important;
+}
+
+/* POS discount input */
+#pos-discount-pct {
+    border-radius: 0 !important;
+    border: 1px solid var(--border-color) !important;
+    background: #080820 !important;
+    color: var(--text-primary) !important;
+}
+
+#pos-discount-pct:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.3) !important;
+    outline: none;
+}
+
+/* -------------------------------------------------------
+   4. KEYPADS & PIN DISPLAYS
+   ------------------------------------------------------- */
+
+/* PIN Keypad Keys (Login screen) */
+.key {
+    border-radius: 0 !important;
+    border: 1px solid var(--border-color) !important;
+    background: rgba(5, 5, 18, 0.8) !important;
+    color: var(--text-primary) !important;
+    transition: all 0.2s ease !important;
+    clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
+}
+
+.key:hover {
+    border-color: var(--cyber-cyan) !important;
+    background: rgba(0, 240, 255, 0.1) !important;
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.3) !important;
+    transform: translateY(-1px) !important;
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+.key:active {
+    transform: scale(0.95) !important;
+    box-shadow: 0 0 6px rgba(0, 240, 255, 0.5) !important;
+}
+
+.key.delete {
+    color: var(--cyber-pink) !important;
+    border-color: rgba(255, 0, 85, 0.3) !important;
+}
+
+.key.delete:hover {
+    border-color: var(--cyber-pink) !important;
+    background: rgba(255, 0, 85, 0.1) !important;
+    box-shadow: 0 0 10px rgba(255, 0, 85, 0.3) !important;
+    text-shadow: var(--text-glow-pink) !important;
+}
+
+.key.empty {
+    background: transparent !important;
+    border: none !important;
+    pointer-events: none;
+    clip-path: none;
+}
+
+/* PIN dots */
+.pin-dot {
+    border-radius: 0 !important;
+    width: 18px !important;
+    height: 18px !important;
+    border: 2px solid var(--border-color) !important;
+    transition: all 0.2s ease !important;
+}
+
+.pin-dot.filled {
+    background: var(--cyber-pink) !important;
+    border-color: var(--cyber-pink) !important;
+    box-shadow: 0 0 12px rgba(255, 0, 85, 0.6) !important;
+    transform: scale(1.15) !important;
+}
+
+/* -------------------------------------------------------
+   5. ACTIVATION OVERLAY
+   ------------------------------------------------------- */
+
+/* Card Container */
+#license-overlay > div {
+    border-radius: 0 !important;
+    border: 2px solid var(--cyber-pink) !important;
+    box-shadow: 0 0 30px rgba(255, 0, 85, 0.4) !important;
+    background: #070719 !important;
+    backdrop-filter: blur(20px) !important;
+}
+
+/* Icon box */
+#license-overlay > div > div:first-child {
+    border-radius: 0 !important;
+    background: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple)) !important;
+    box-shadow: 0 0 15px rgba(255, 0, 85, 0.5) !important;
+    border: 1px solid rgba(255, 0, 85, 0.4) !important;
+}
+
+/* Activation Button */
+#btn-activate {
+    border-radius: 0 !important;
+    background: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple)) !important;
+    box-shadow: 0 0 15px rgba(255, 0, 85, 0.5) !important;
+    border: none !important;
+    text-transform: uppercase !important;
+    letter-spacing: 1px !important;
+    font-weight: 700 !important;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+    transition: all 0.2s ease;
+}
+
+#btn-activate:hover {
+    filter: brightness(1.2) !important;
+    box-shadow: 0 0 25px rgba(255, 0, 85, 0.7) !important;
+}
+
+/* Fields on Activation */
+#lic-name,
+#lic-key {
+    border-radius: 0 !important;
+    background: #080820 !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    transition: all 0.2s ease;
+}
+
+#lic-name:focus,
+#lic-key:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.3) !important;
+    outline: none;
+}
+
+/* License error message */
+#lic-error {
+    border-radius: 0 !important;
+    border: 1px solid rgba(255, 0, 85, 0.4) !important;
+    background: rgba(255, 0, 85, 0.1) !important;
+    color: var(--cyber-pink) !important;
+}
+
+/* Fingerprint display */
+#lic-fingerprint {
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+/* -------------------------------------------------------
+   6. LOGIN CARDS & CONTROLS
+   ------------------------------------------------------- */
+
+.auth-card {
+    border-radius: 0 !important;
+    border: 2px solid var(--cyber-cyan) !important;
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.3) !important;
+    background: #070719 !important;
+}
+
+.auth-icon {
+    border-radius: 0 !important;
+    background: rgba(0, 240, 255, 0.08) !important;
+    border: 1px solid rgba(0, 240, 255, 0.3) !important;
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.2) !important;
+}
+
+.auth-icon.empleado {
+    background: rgba(255, 204, 0, 0.08) !important;
+    border-color: rgba(255, 204, 0, 0.3) !important;
+    box-shadow: 0 0 10px rgba(255, 204, 0, 0.2) !important;
+}
+
+.auth-header h2,
+.auth-header h3 {
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+    text-transform: uppercase !important;
+    letter-spacing: 2px !important;
+}
+
+.auth-error {
+    border-radius: 0 !important;
+    border: 1px solid rgba(255, 0, 85, 0.4) !important;
+    background: rgba(255, 0, 85, 0.1) !important;
+    color: var(--cyber-pink) !important;
+}
+
+/* Auth tab buttons */
+.auth-tab {
+    border-radius: 0 !important;
+    border: 1px solid #151535 !important;
+    background: #000 !important;
+    color: var(--text-secondary) !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 1px !important;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+.auth-tab:hover {
+    border-color: rgba(0, 240, 255, 0.4) !important;
+    color: var(--cyber-cyan) !important;
+    background: rgba(0, 240, 255, 0.05) !important;
+}
+
+.auth-tab.active {
+    border-color: var(--cyber-pink) !important;
+    color: var(--cyber-pink) !important;
+    text-shadow: var(--text-glow-pink) !important;
+    box-shadow: 0 0 12px rgba(255, 0, 85, 0.3) !important;
+}
+
+/* Auth inputs */
+.auth-input {
+    border-radius: 0 !important;
+    background: #080820 !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    transition: all 0.2s ease;
+    width: 100%;
+}
+
+.auth-input:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.3) !important;
+    outline: none;
+}
+
+.auth-input::placeholder {
+    color: var(--text-muted) !important;
+    font-style: italic;
+}
+
+/* Auth primary button */
+.btn-auth-primary {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    border-radius: 0 !important;
+    background: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple)) !important;
+    box-shadow: 0 0 15px rgba(255, 0, 85, 0.5) !important;
+    border: none !important;
+    color: #fff !important;
+    font-weight: 700 !important;
+    font-size: 0.95rem;
+    text-transform: uppercase !important;
+    letter-spacing: 1px !important;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+.btn-auth-primary:hover {
+    filter: brightness(1.15) !important;
+    box-shadow: 0 0 25px rgba(255, 0, 85, 0.7) !important;
+}
+
+/* Auth link buttons */
+.btn-link-simple {
+    background: transparent !important;
+    border: none !important;
+    color: var(--text-secondary) !important;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: color 0.2s;
+}
+
+.btn-link-simple:hover {
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+/* Auth brand heading */
+.auth-brand {
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow:
+        0 0 10px var(--cyber-cyan),
+        0 0 20px rgba(0, 240, 255, 0.4),
+        0 0 40px rgba(0, 240, 255, 0.15);
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+.auth-subtitle {
+    color: var(--text-secondary);
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+/* Auth form groups */
+.auth-form-group {
+    position: relative;
+    margin-bottom: 16px;
+}
+
+.auth-form-group .input-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 20px;
+    z-index: 2;
+}
+
+.auth-form-group .auth-input {
+    padding-left: 42px !important;
+}
+
+/* Auth divider */
+.auth-divider {
+    display: flex;
+    align-items: center;
+    margin: 16px 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-color);
+}
+
+.auth-divider span {
+    padding: 0 12px;
+}
+
+/* Auth error message */
+.auth-error-msg {
+    color: var(--cyber-pink);
+    text-align: center;
+    font-size: 0.85rem;
+    min-height: 1.2em;
+}
+
+/* Auth views */
+.auth-view {
+    display: none;
+}
+
+.auth-view.active-view {
+    display: block;
+}
+
+/* Auth tabs container */
+.auth-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+}
+
+.auth-tabs .auth-tab {
+    flex: 1;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.85rem;
+}
+
+/* Auth content wrapper */
+.auth-content-wrapper {
+    padding: 24px;
+}
+
+/* Hidden input (for PIN) */
+.hidden-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+/* Pin pad (second login screen) */
+.pin-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    max-width: 220px;
+    margin: 20px auto;
+}
+
+.pin-pad .key {
+    padding: 14px;
+    font-size: 1.2rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+/* Pin display (second login screen) */
+.pin-display {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+    margin: 16px 0;
+}
+
+/* -------------------------------------------------------
+   7. DASHBOARD ACTION CARDS
+   ------------------------------------------------------- */
+
+.action-card {
+    border-radius: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+}
+
+.action-card:hover {
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.3) !important;
+}
+
+.action-icon {
+    border-radius: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+/* -------------------------------------------------------
+   8. INFO MODAL CYBERPUNK
+   ------------------------------------------------------- */
+
+.info-modal-container {
+    border-radius: 0 !important;
+    border: 2px solid var(--cyber-pink) !important;
+    box-shadow: 0 0 30px rgba(255, 0, 85, 0.3) !important;
+}
+
+.info-modal-icon {
+    border-radius: 0 !important;
+}
+
+.info-modal-btn {
+    border-radius: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+/* -------------------------------------------------------
+   9. IRPF & METODO PAGO BUTTONS
+   ------------------------------------------------------- */
+
+.irpf-quick-btn {
+    border-radius: 0 !important;
+}
+
+.metodo-pago-btn {
+    border-radius: 0 !important;
+}
+
+/* -------------------------------------------------------
+   10. TOAST NOTIFICATIONS
+   ------------------------------------------------------- */
+
+.toast {
+    border-radius: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+}
+
+/* -------------------------------------------------------
+   11. DEBUG TERMINAL
+   ------------------------------------------------------- */
+
+#debug-terminal-input {
+    background: transparent !important;
+    border: none !important;
+    color: var(--cyber-green) !important;
+    font-family: monospace !important;
+}
+
+#debug-terminal-input::placeholder {
+    color: rgba(57, 255, 20, 0.4) !important;
+}
+
+/* -------------------------------------------------------
+   12. UNIFIED CYBERPUNK BUTTONS, TOGGLES & SIDEBAR NAVIGATION
+   ------------------------------------------------------- */
+
+/* Override rounded corners on sidebar navigation and misc buttons */
+.nav-item,
+.btn-sync,
+.btn-logout-sidebar,
+.btn-reconnect,
+.btn-dismiss,
+.view-mode-toggle,
+.view-mode-toggle .btn-icon {
+    border-radius: 0 !important;
+}
+
+/* Standard styling for inactive/unselected states of specific toggles */
+#btn-tipo-factura,
+#btn-tipo-presupuesto,
+.metodo-pago-btn,
+.irpf-quick-btn,
+#btn-pos-split-toggle {
+    background: rgba(0, 240, 255, 0.05) !important;
+    color: var(--text-secondary) !important;
+    border: 1px solid var(--border-color) !important;
+    transition: all 0.2s ease !important;
+    border-radius: 0 !important;
+}
+
+/* Hover styling for these toggle buttons */
+#btn-tipo-factura:hover,
+#btn-tipo-presupuesto:hover,
+.metodo-pago-btn:hover,
+.irpf-quick-btn:hover,
+#btn-pos-split-toggle:hover {
+    background: rgba(0, 240, 255, 0.12) !important;
+    border-color: var(--cyber-cyan) !important;
+    color: var(--text-primary) !important;
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.2) !important;
+}
+
+/* Active/selected styling for these toggle buttons */
+#btn-tipo-factura.active,
+#btn-tipo-presupuesto.active,
+.metodo-pago-btn.active,
+.irpf-quick-btn.active,
+#btn-pos-split-toggle.active {
+    background: rgba(0, 240, 255, 0.18) !important;
+    border-color: var(--cyber-cyan) !important;
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.4) !important;
+}

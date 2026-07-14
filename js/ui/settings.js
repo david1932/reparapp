@@ -44,7 +44,8 @@ class SettingsUI {
             await db.saveConfig('company_legal_name', companyLegalName);
             await db.saveConfig('company_address', companyAddress);
             await db.saveConfig('company_phone', companyPhone);
-            await db.saveConfig('company_email', '');
+            const companyEmail = document.getElementById('company-email')?.value || '';
+            await db.saveConfig('company_email', companyEmail);
 
             await db.saveConfig('tracking_url', trackingUrl);
             await db.saveConfig('pos_printer_name', posPrinterName);
@@ -189,6 +190,9 @@ class SettingsUI {
         try { await this.loadSettings(); } catch(e) { console.error('Error in loadSettings:', e); }
         try { await this.loadTemplates(); } catch(e) { console.error('Error in loadTemplates:', e); }
         try { await this.loadFolderPaths(); } catch(e) { console.error('Error in loadFolderPaths:', e); }
+        try { await this.initBiometric(); } catch(e) { console.error('Error in initBiometric:', e); }
+        try { this.updateDriveUI(); } catch(e) { console.error('Error in updateDriveUI:', e); }
+        try { this.updateCalendarUI(); } catch(e) { console.error('Error in updateCalendarUI:', e); }
 
         // Inicializar selector de idioma
         const langSelector = document.getElementById('app-language-selector');
@@ -420,6 +424,7 @@ class SettingsUI {
         const companyTaxId = await db.getConfig('company_dni');
         const companyAddress = await db.getConfig('company_address');
         const companyPhone = await db.getConfig('company_phone');
+        const companyEmail = await db.getConfig('company_email');
         const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
 
         const elName = document.getElementById('company-name');
@@ -427,12 +432,14 @@ class SettingsUI {
         const elTaxId = document.getElementById('company-tax-id');
         const elAddress = document.getElementById('company-address');
         const elPhone = document.getElementById('company-phone');
+        const elEmail = document.getElementById('company-email');
 
         if (elName) elName.value = companyName || '';
         if (elLegalName) elLegalName.value = companyLegalName || '';
         if (elTaxId) elTaxId.value = companyTaxId || '';
         if (elAddress) elAddress.value = companyAddress || '';
         if (elPhone) elPhone.value = companyPhone || '';
+        if (elEmail) elEmail.value = companyEmail || '';
 
         // Aplicar modo entidad
         this.setEntityMode(taxEntity);
@@ -554,11 +561,6 @@ class SettingsUI {
         await this.loadSoundPaths();
         const soundContainer = document.getElementById('sound-pickers-container');
         if (soundContainer) soundContainer.style.display = window.systemSoundsEnabled ? 'block' : 'none';
-
-        // Cargar Google Client ID
-        const googleId = await db.getConfig('google_client_id');
-        const elGoogleId = document.getElementById('drive-client-id');
-        if (elGoogleId) elGoogleId.value = googleId || '';
 
         // Cargar Datos Legales (usar textos de Android como defecto)
         const DEFAULT_GDPR = 'Conforme al RGPD, sus datos serán tratados para gestionar su reparación. Tiene derecho a acceso, rectificación y supresión. Al firmar, acepta las condiciones.';
@@ -713,109 +715,254 @@ class SettingsUI {
     /**
      * Conectar con Google Drive
      */
-    handleConnectDrive() {
+    async handleConnectDrive() {
         if (!window.googleDriveManager) return;
 
-        window.googleDriveManager.authenticate((token) => {
-            app.showToast(i18n.t('set_drive_connected'), 'success');
+        try {
+            await window.googleDriveManager.authenticate(() => {
+                app.showToast(i18n.t('set_drive_connected'), 'success');
+                this.updateDriveUI();
+            });
+        } catch (e) {
+            console.error('handleConnectDrive error:', e);
+        }
+    }
 
-            // Actualizar UI
-            const btnConnect = document.getElementById('btn-connect-drive');
-            const btnBackup = document.getElementById('btn-backup-drive');
-            const statusText = document.querySelector('#drive-status-text') || document.createElement('span');
-
-            if (btnConnect) btnConnect.style.display = 'none';
-            if (btnBackup) btnBackup.disabled = false;
-
-            // Opcional: Mostrar info de usuario, guardar token temporalmente, etc.
+    async handleDisconnectDrive() {
+        if (!window.googleDriveManager) return;
+        app.showConfirm('Desconectar Google Drive', '¿Eliminar la conexión con Google Drive?', async () => {
+            window.googleDriveManager.clearToken();
+            this.updateDriveUI();
+            app.showToast('Drive desconectado', 'info');
         });
     }
 
     /**
-     * Subir Backup a Drive
+     * Subir copia a Drive con selector de tipo (JSON rápido / ZIP completo)
      */
-    async handleDriveBackup() {
-
-        if (!window.googleDriveManager || !window.googleDriveManager.accessToken) {
+    async handleDriveUpload() {
+        if (!window.googleDriveManager) return;
+        if (!window.googleDriveManager.accessToken && !window.googleDriveManager.refreshToken) {
             app.showInfoModal({ type: 'warning', title: i18n.t('set_drive_no_token_title', 'Drive no Conectado'), message: i18n.t('set_drive_no_token') });
             return;
         }
+        if (!await window.googleDriveManager.ensureToken()) return;
 
+        const html = `
+            <p style="margin-bottom:12px;font-size:0.9rem;color:var(--text-secondary);">Selecciona el tipo de copia a subir a Google Drive:</p>
+            <button class="btn btn-primary btn-sm" id="btn-drive-upload-json" style="width:100%;margin-bottom:8px;justify-content:center;">
+                📄 Backup JSON (rápido, solo datos)
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btn-drive-upload-zip" style="width:100%;justify-content:center;">
+                📦 Backup ZIP Completo (datos + PDFs + fotos)
+            </button>
+            <p style="margin-top:10px;font-size:0.75rem;color:var(--text-secondary);">ZIP incluye CSVs, PDFs de facturas y fotos comprimidas (como Android).</p>
+        `;
+
+        const modal = this._createDriveModal('Subir Copia a Google Drive', html);
+        modal.querySelector('#btn-drive-upload-json').addEventListener('click', () => { this._doDriveUploadJson(); modal.remove(); });
+        modal.querySelector('#btn-drive-upload-zip').addEventListener('click', () => { this._doDriveUploadZip(); modal.remove(); });
+    }
+
+    async _doDriveUploadJson() {
         try {
-            app.showToast(i18n.t('toast_generating_backup', 'Generando copia...'), 'info');
+            app.showToast('Generando copia JSON...', 'info');
             const data = await this.generateBackupData();
-
             const jsonString = JSON.stringify(data, null, 2);
             const fileName = `reparapp_backup_${new Date().toISOString().slice(0, 10)}.json`;
-
-            app.showToast(i18n.t('toast_uploading_drive', 'Subiendo a Google Drive...'), 'info');
+            app.showToast('Subiendo a Google Drive...', 'info');
             await window.googleDriveManager.uploadFile(jsonString, fileName);
-
-            app.showInfoModal({ type: 'success', title: i18n.t('set_backup_success_title'), message: i18n.t('set_backup_success_msg') });
-            app.showToast(i18n.t('set_backup_success_msg'), 'success');
-
+            app.showInfoModal({ type: 'success', title: 'Copia Subida', message: `Backup JSON subido correctamente como "${fileName}".` });
         } catch (error) {
-            console.error('Error Drive Backup:', error);
-            app.showInfoModal({
-                type: 'error',
-                title: i18n.t('set_drive_sync_error'),
-                message: i18n.t('set_drive_sync_error_causes').replace('{error}', error.message)
-            });
-            app.showToast(i18n.t('toast_error') + ': ' + error.message, 'error');
+            console.error('Error Drive Upload JSON:', error);
+            app.showInfoModal({ type: 'error', title: 'Error al Subir', message: error.message });
+        }
+    }
+
+    async _doDriveUploadZip() {
+        try {
+            if (!window.backupManager) {
+                app.showToast('BackupManager no disponible', 'error');
+                return;
+            }
+            app.showToast('Generando ZIP completo...', 'info');
+            const blob = await window.backupManager.exportHybridZipAsBlob();
+            const fileName = `reparapp_backup_${new Date().toISOString().slice(0, 10)}.zip`;
+            app.showToast('Subiendo ZIP a Google Drive...', 'info');
+            await window.googleDriveManager.uploadZip(blob, fileName);
+            app.showInfoModal({ type: 'success', title: 'Copia Subida', message: `ZIP completo subido correctamente como "${fileName}".` });
+        } catch (error) {
+            console.error('Error Drive Upload ZIP:', error);
+            app.showInfoModal({ type: 'error', title: 'Error al Subir ZIP', message: error.message });
         }
     }
 
     /**
-     * Restaura una copia desde Drive
+     * Muestra modal con la lista de copias en Google Drive (como Android)
      */
-    async handleDriveRestore() {
-        if (!window.googleDriveManager || !window.googleDriveManager.accessToken) {
-            app.showInfoModal({ type: 'warning', title: i18n.t('set_drive_no_token_title', 'Drive no Conectado'), message: i18n.t('set_drive_no_token') });
+    async handleDriveShowBackups() {
+        if (!window.googleDriveManager) return;
+        if (!window.googleDriveManager.accessToken && !window.googleDriveManager.refreshToken) {
+            app.showInfoModal({ type: 'warning', title: 'Drive no Conectado', message: 'Conecta Google Drive primero.' });
             return;
         }
+        if (!await window.googleDriveManager.ensureToken()) return;
+
+        const refreshList = async (modalBody) => {
+            modalBody.innerHTML = '<p style="text-align:center;color:var(--text-secondary);">Buscando copias...</p>';
+            try {
+                const files = await window.googleDriveManager.listBackups();
+                if (!files || files.length === 0) {
+                    modalBody.innerHTML = '<p style="text-align:center;color:var(--text-secondary);padding:20px 0;">No hay copias en Google Drive. Usa "Subir Copia" para crear la primera.</p>';
+                    return;
+                }
+                let rows = '';
+                files.forEach((f, i) => {
+                    const sizeStr = f.size ? (f.size / 1024).toFixed(0) + ' KB' : '—';
+                    const dateStr = f.createdTime ? new Date(f.createdTime).toLocaleString() : '—';
+                    rows += `
+                        <tr>
+                            <td style="padding:6px 8px;font-size:0.85rem;">${f.name || '—'}</td>
+                            <td style="padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);white-space:nowrap;">${dateStr}</td>
+                            <td style="padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);white-space:nowrap;">${sizeStr}</td>
+                            <td style="padding:6px 8px;white-space:nowrap;">
+                                <button class="btn-restore-drive" data-id="${f.id}" data-name="${f.name}" style="background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.4);color:#10b981;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:0.75rem;margin-right:4px;">Restaurar</button>
+                                <button class="btn-delete-drive" data-id="${f.id}" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.4);color:#ef4444;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:0.75rem;">Eliminar</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                modalBody.innerHTML = `
+                    <table style="width:100%;border-collapse:collapse;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--border-color);">
+                                <th style="text-align:left;padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);">Nombre</th>
+                                <th style="text-align:left;padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);">Fecha</th>
+                                <th style="text-align:left;padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);">Tamaño</th>
+                                <th style="text-align:left;padding:6px 8px;font-size:0.8rem;color:var(--text-secondary);">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                `;
+                modalBody.querySelectorAll('.btn-restore-drive').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this._doDriveRestoreSelected(btn.dataset.id, btn.dataset.name);
+                    });
+                });
+                modalBody.querySelectorAll('.btn-delete-drive').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this._doDriveDeleteBackup(btn.dataset.id);
+                    });
+                });
+            } catch (error) {
+                console.error('Error listing Drive backups:', error);
+                modalBody.innerHTML = `<p style="color:#ef4444;">Error al listar copias: ${error.message}</p>`;
+            }
+        };
+
+        const html = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span style="font-size:0.85rem;color:var(--text-secondary);" id="drive-backup-count"></span>
+                <button id="btn-drive-refresh-list" style="background:none;border:1px solid var(--border-color);color:var(--text-secondary);padding:4px 12px;border-radius:6px;cursor:pointer;font-size:0.8rem;">⟳ Refrescar</button>
+            </div>
+            <div id="drive-backup-list-body" style="max-height:400px;overflow-y:auto;min-height:60px;"></div>
+        `;
+
+        const modal = this._createDriveModal('Copias en Google Drive', html);
+        const modalBody = modal.querySelector('#drive-backup-list-body');
+
+        modal.querySelector('#btn-drive-refresh-list').addEventListener('click', () => refreshList(modalBody));
+
+        await refreshList(modalBody);
+    }
+
+    async _doDriveRestoreSelected(fileId, fileName) {
+        this._closeDriveModal();
+        if (!confirm(`¿Restaurar copia "${fileName}"?\n\n⚠️ Se BORRARÁN todos los datos actuales y se reemplazarán con los de la copia.\n\n¿Continuar?`)) return;
 
         try {
-            app.showToast(i18n.t('set_drive_finding_backups'), 'info');
-            const files = await window.googleDriveManager.listBackups();
+            app.showToast('Descargando copia de Drive...', 'info');
+            console.log('[DRIVE RESTORE] Step 1: Downloading file:', fileId, fileName);
+            const blob = await window.googleDriveManager.downloadFileAsBlob(fileId);
+            console.log('[DRIVE RESTORE] Step 2: Downloaded blob size:', blob.size, 'type:', blob.type);
 
-            if (!files || files.length === 0) {
-                app.showInfoModal({ type: 'info', title: i18n.t('set_drive_no_backups_title', 'Sin Copias'), message: i18n.t('set_drive_no_backups') });
-                return;
-            }
+            app.showToast('Borrando datos actuales...', 'info');
+            console.log('[DRIVE RESTORE] Step 3: Wiping database...');
+            await db.wipeDatabase();
+            console.log('[DRIVE RESTORE] Step 4: Database wiped');
 
-            // Simple selection for now: Most recent one
-            const latest = files[0];
-            const confirmMsg = i18n.t('set_drive_restore_confirm')
-                .replace('{name}', latest.name)
-                .replace('{date}', latest.createdTime);
+            app.showToast('Importando datos...', 'info');
 
-            app.showConfirm(i18n.t('set_drive_restore_title'), confirmMsg, async () => {
-                try {
-                    app.showToast(i18n.t('set_drive_downloading'), 'info');
-                    const fileContent = await window.googleDriveManager.downloadFile(latest.id);
-
-                    // Parse JSON
-                    let data;
-                    if (typeof fileContent === 'string') {
-                        data = JSON.parse(fileContent);
-                    } else {
-                        data = fileContent;
-                    }
-
-                    app.showToast(i18n.t('set_drive_restoring'), 'info');
-                    await this.importData(data); // Reutilize importData
-                } catch (err) {
-                    console.error('Error in selection restore:', err);
-                    app.showInfoModal({ type: 'error', title: i18n.t('set_drive_restore_error_title', 'Error de Restauración'), message: i18n.t('set_drive_restore_error') + err.message });
+            const isZip = fileName.endsWith('.zip');
+            console.log('[DRIVE RESTORE] Step 5: isZip =', isZip);
+            if (isZip) {
+                if (typeof JSZip === 'undefined') {
+                    throw new Error('JSZip library not loaded. Check internet connection for CDN.');
                 }
-            });
-            return;
-
-        } catch (error) {
-            console.error('Error Drive Restore:', error);
-            app.showInfoModal({ type: 'error', title: i18n.t('set_drive_restore_full_error_title', 'Error al Restaurar'), message: i18n.t('set_drive_restore_full_error') + error.message });
-            app.showToast(i18n.t('toast_error') + ': ' + error.message, 'error');
+                console.log('[DRIVE RESTORE] Step 6: Calling importZipFile...');
+                await window.backupManager.importZipFile(blob);
+                console.log('[DRIVE RESTORE] Step 7: importZipFile completed');
+            } else {
+                console.log('[DRIVE RESTORE] Step 6: Calling importFromBlob...');
+                await window.backupManager.importFromBlob(blob, fileName);
+                console.log('[DRIVE RESTORE] Step 7: importFromBlob completed');
+            }
+        } catch (err) {
+            console.error('[DRIVE RESTORE] ERROR:', err);
+            app.showInfoModal({ type: 'error', title: 'Error de Restauración', message: err.message });
         }
+    }
+
+    async _doDriveDeleteBackup(fileId) {
+        this._closeDriveModal();
+        app.showConfirm('Eliminar Copia', '¿Eliminar esta copia de seguridad de Google Drive?\n\nEsta acción no se puede deshacer.', async () => {
+            try {
+                await window.googleDriveManager.deleteFile(fileId);
+                app.showToast('Copia eliminada de Google Drive', 'success');
+                this.handleDriveShowBackups();
+            } catch (err) {
+                console.error('Error deleting from Drive:', err);
+                app.showInfoModal({ type: 'error', title: 'Error al Eliminar', message: err.message });
+            }
+        });
+    }
+
+    _closeDriveModal() {
+        const m = document.getElementById('drive-custom-modal');
+        if (m) m.remove();
+        const o = document.getElementById('drive-custom-overlay');
+        if (o) o.remove();
+    }
+
+    _createDriveModal(title, bodyHtml) {
+        const existing = document.getElementById('drive-custom-modal');
+        if (existing) existing.remove();
+        const existingOverlay = document.getElementById('drive-custom-overlay');
+        if (existingOverlay) existingOverlay.remove();
+
+        const modal = document.createElement('div');
+        modal.id = 'drive-custom-modal';
+        modal.style = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--glass-bg);backdrop-filter:blur(10px);padding:25px;border-radius:15px;border:1px solid rgba(255,255,255,0.1);z-index:10000;box-shadow:0 10px 40px rgba(0,0,0,0.5);width:600px;max-width:92vw;max-height:85vh;display:flex;flex-direction:column;';
+        modal.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;flex-shrink:0;">
+                <h3 style="margin:0;font-size:1.1rem;">${title}</h3>
+                <button class="drive-modal-close" style="background:none;border:none;color:var(--text-secondary);font-size:22px;cursor:pointer;line-height:1;">&times;</button>
+            </div>
+            <div style="flex:1;overflow-y:auto;">${bodyHtml}</div>
+        `;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'drive-custom-overlay';
+        overlay.style = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;';
+
+        const close = () => { modal.remove(); overlay.remove(); };
+        modal.querySelector('.drive-modal-close').addEventListener('click', close);
+        overlay.addEventListener('click', close);
+
+        document.body.appendChild(overlay);
+        document.body.appendChild(modal);
+        return modal;
     }
 
     /* GESTIÓN DE PLANTILLAS WHATSAPP */
@@ -829,12 +976,15 @@ class SettingsUI {
 
             const tplPendiente = await db.getConfig('tpl_pendiente') || defaults.pendiente;
             const tplEntregado = await db.getConfig('tpl_entregado') || defaults.entregado;
+            const tplEntregadoDomicilio = await db.getConfig('tpl_entregado_domicilio') || defaults.entregado_domicilio;
 
             const elPendiente = document.getElementById('tpl-pendiente');
             const elEntregado = document.getElementById('tpl-entregado');
+            const elEntregadoDomicilio = document.getElementById('tpl-entregado-domicilio');
 
             if (elPendiente) elPendiente.value = tplPendiente;
             if (elEntregado) elEntregado.value = tplEntregado;
+            if (elEntregadoDomicilio) elEntregadoDomicilio.value = tplEntregadoDomicilio;
 
         } catch (error) {
             console.error('Error loading templates:', error);
@@ -848,9 +998,11 @@ class SettingsUI {
         try {
             const tplPendiente = document.getElementById('tpl-pendiente').value.trim();
             const tplEntregado = document.getElementById('tpl-entregado').value.trim();
+            const tplEntregadoDomicilio = document.getElementById('tpl-entregado-domicilio').value.trim();
 
             await db.setConfig('tpl_pendiente', tplPendiente);
             await db.setConfig('tpl_entregado', tplEntregado);
+            await db.setConfig('tpl_entregado_domicilio', tplEntregadoDomicilio);
 
             app.showToast(i18n.t('tpl_save_success'), 'success');
         } catch (error) {
@@ -870,6 +1022,7 @@ class SettingsUI {
                 const defaults = this.getDefaultTemplates();
                 document.getElementById('tpl-pendiente').value = defaults.pendiente;
                 document.getElementById('tpl-entregado').value = defaults.entregado;
+                document.getElementById('tpl-entregado-domicilio').value = defaults.entregado_domicilio;
                 app.showToast(i18n.t('tpl_restore_info'), 'info');
             }
         );
@@ -881,9 +1034,11 @@ class SettingsUI {
     getDefaultTemplates() {
         const reception = i18n.t('tpl_default_reception');
         const delivery = i18n.t('tpl_default_delivery');
+        const deliveryDomicilio = i18n.t('tpl_default_delivery_domicilio');
         return {
             pendiente: reception !== 'tpl_default_reception' ? reception : '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí: {TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
-            entregado: delivery !== 'tpl_default_delivery' ? delivery : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!'
+            entregado: delivery !== 'tpl_default_delivery' ? delivery : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!',
+            entregado_domicilio: deliveryDomicilio !== 'tpl_default_delivery_domicilio' ? deliveryDomicilio : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 En breve lo recibirá en su domicilio.\n¡Gracias por su confianza!'
         };
     }
 
@@ -895,8 +1050,14 @@ class SettingsUI {
         const reparaciones = await db.getAllReparaciones();
         const config = await db.getAllConfig();
         const facturas = await db.getAllFacturas();
-        // const inventory = await db.getAllProducts(); // TODO: Implement inventory
-        const inventory = [];
+        const inventory = await db.getAllProducts().catch(() => []);
+        const gastos = await db.getAllGastos().catch(() => []);
+        const ingresos = await db.getAllIngresosExtra().catch(() => []);
+        const proveedores = await db.getAllProveedores().catch(() => []);
+        const stockMovements = await db.getAllStockMovements().catch(() => []);
+        const recordatorios = await db.getAllRecordatorios().catch(() => []);
+        const presupuestos = await db.getAllPresupuestos().catch(() => []);
+        const citas = await db.getAllCitas().catch(() => []);
 
         return {
             version: '1.0',
@@ -906,9 +1067,69 @@ class SettingsUI {
                 reparaciones,
                 config,
                 facturas,
-                inventory
+                inventory,
+                gastos,
+                ingresos,
+                proveedores,
+                stockMovements,
+                recordatorios,
+                presupuestos,
+                citas
             }
         };
+    }
+
+    async initBiometric() {
+        const statusEl = document.getElementById('biometric-status');
+        const enrollBtn = document.getElementById('btn-biometric-enroll');
+        const disableBtn = document.getElementById('btn-biometric-disable');
+        if (!statusEl || !window.biometricAuth) return;
+
+        try {
+            const available = await biometricAuth.isAvailable();
+            const enabled = await biometricAuth.isEnabled();
+            if (available) {
+                statusEl.innerHTML = '✅ Windows Hello disponible';
+                if (enabled) {
+                    enrollBtn.style.display = 'none';
+                    disableBtn.style.display = 'inline-block';
+                    statusEl.innerHTML = '✅ Biometría activada — usa tu huella para acceder';
+                } else {
+                    enrollBtn.style.display = 'inline-block';
+                    disableBtn.style.display = 'none';
+                }
+            } else {
+                statusEl.innerHTML = '❌ No disponible en este dispositivo';
+                enrollBtn.style.display = 'none';
+                disableBtn.style.display = 'none';
+            }
+
+            enrollBtn.onclick = async () => {
+                enrollBtn.disabled = true;
+                enrollBtn.textContent = 'Configurando...';
+                try {
+                    await biometricAuth.enroll('employee', 'Técnico');
+                    statusEl.innerHTML = '✅ Biometría activada correctamente';
+                    enrollBtn.style.display = 'none';
+                    disableBtn.style.display = 'inline-block';
+                    app.showToast('Huella registrada correctamente', 'success');
+                } catch (e) {
+                    app.showToast('Error: ' + e.message, 'error');
+                }
+                enrollBtn.disabled = false;
+                enrollBtn.innerHTML = '🔐 Activar huella digital';
+            };
+
+            disableBtn.onclick = async () => {
+                await biometricAuth.disable();
+                statusEl.innerHTML = '✅ Biometría desactivada';
+                enrollBtn.style.display = 'inline-block';
+                disableBtn.style.display = 'none';
+                app.showToast('Biometría desactivada', 'info');
+            };
+        } catch (e) {
+            statusEl.innerHTML = '❌ Error: ' + e.message;
+        }
     }
 
     /**
@@ -1199,36 +1420,51 @@ class SettingsUI {
      * @param {boolean} silent - If true, suppressed success toasts (only errors)
      */
     async performAutoBackup(silent = true) {
+        const dateStr = new Date().toISOString().replace(/[:.]/g, '-');
+
+        // 1) LOCAL: guardar en carpeta local si configurada
         try {
             const handle = await db.getDirectoryHandle();
-            if (!handle) return; // Not configured
-
-            // Verify permission
-            const permission = await handle.queryPermission({ mode: 'readwrite' });
-            if (permission !== 'granted') {
-                // If we are running silently (background), we can't ask for permission 
-                // as it requires user gesture. We just exit.
-                // If not silent, we could try requestPermission() but strict browsers might block it if not direct click.
-                return;
+            if (handle) {
+                const permission = await handle.queryPermission({ mode: 'readwrite' });
+                if (permission === 'granted') {
+                    const exportData = await db.exportData();
+                    const fileName = `reparapp_autobackup_${dateStr}.json`;
+                    const fileHandle = await handle.getFileHandle(fileName, { create: true });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(JSON.stringify(exportData, null, 2));
+                    await writable.close();
+                    if (!silent) app.showToast('Copia local completada', 'success');
+                }
             }
-
-            // Prepare Data
-            const exportData = await db.exportData();
-            const dateStr = new Date().toISOString().replace(/[:.]/g, '-');
-            const fileName = `reparapp_autobackup_${dateStr}.json`;
-
-            // Write File
-            const fileHandle = await handle.getFileHandle(fileName, { create: true });
-            const writable = await fileHandle.createWritable();
-            await writable.write(JSON.stringify(exportData, null, 2));
-            await writable.close();
-
-            if (!silent) app.showToast('Copia automática completada', 'success');
-
         } catch (error) {
-            console.error('AutoBackup failed:', error);
-            if (!silent) app.showToast('Error en copia automática: ' + error.message, 'error');
+            console.error('AutoBackup local failed:', error);
+            if (!silent) app.showToast('Error en copia local: ' + error.message, 'error');
         }
+
+        // 2) DRIVE: si Drive conectado y toggle activo, subir copia
+        try {
+            const driveConfig = await db.getConfig('auto_backup_drive').catch(() => null);
+            if (driveConfig && driveConfig.enabled && window.googleDriveManager && window.googleDriveManager.isConnected()) {
+                const data = await this.generateBackupData();
+                const jsonString = JSON.stringify(data, null, 2);
+                const fileName = `reparapp_auto_drive_${dateStr}.json`;
+                await window.googleDriveManager.uploadFile(jsonString, fileName);
+                if (!silent) app.showToast('Copia subida a Drive', 'success');
+            }
+        } catch (error) {
+            console.error('AutoBackup Drive failed:', error);
+        }
+    }
+
+    /**
+     * Activa/desactiva toggle de autobackup a Drive
+     */
+    async _onDriveAutoBackupToggle() {
+        const el = document.getElementById('drive-autobackup-enabled');
+        if (!el || typeof db === 'undefined') return;
+        const config = { enabled: el.checked };
+        await db.saveConfig('auto_backup_drive', config).catch(() => {});
     }
 
     // ===== AUTO-BACKUP SCHEDULER =====
@@ -1248,10 +1484,23 @@ class SettingsUI {
         minSel.addEventListener('change', saveConfig);
         enabledChk.addEventListener('change', saveConfig);
 
+        // Load Drive auto-backup config
+        this._loadDriveAutoBackupConfig();
+
         // Start scheduler loop (check every 60 seconds)
         this._autoBackupInterval = setInterval(() => this._checkAutoBackupTrigger(), 60000);
         // Also check immediately after a short delay
         setTimeout(() => this._checkAutoBackupTrigger(), 10000);
+    }
+
+    async _loadDriveAutoBackupConfig() {
+        try {
+            const config = await db.getConfig('auto_backup_drive').catch(() => null);
+            const el = document.getElementById('drive-autobackup-enabled');
+            if (el && config) {
+                el.checked = config.enabled === true;
+            }
+        } catch (e) { /* ignore */ }
     }
 
     async _loadAutoBackupSchedule() {
@@ -1569,10 +1818,15 @@ class SettingsUI {
 
         // Datos de Empresa
         const companyName = (await db.getConfig('company_name')) || 'Mi Empresa';
+        const companyLegalName = (await db.getConfig('company_legal_name')) || '';
+        const taxEntity = (await db.getConfig('tax_entity')) || 'autonomo';
+        const issuerName = taxEntity === 'autonomo' && companyLegalName ? companyLegalName : companyName;
         const companyAddress = (await db.getConfig('company_address')) || '';
         const companyDni = (await db.getConfig('company_dni')) || '';
         const companyPhone = (await db.getConfig('company_phone')) || '';
         const companyEmail = (await db.getConfig('company_email')) || '';
+        const legalGdpr = (await db.getConfig('legal_gdpr_text')) || '';
+        const legalWarranty = (await db.getConfig('legal_warranty_text')) || '';
         const logo = await db.getConfig('app_logo');
 
         // Formatos
@@ -1614,10 +1868,11 @@ class SettingsUI {
                 <div style="display: flex; justify-content: space-between; margin-bottom: 40px;">
                     <div style="width: 45%;">
                         <h3 style="border-bottom: 1px solid #eee;">Emisor</h3>
-                        <p><strong>${escapeHtml(companyName)}</strong><br>
+                        <p><strong>${escapeHtml(issuerName)}</strong><br>
                         ${escapeHtml(companyAddress)}<br>
                         ${companyDni}<br>
-                        ${escapeHtml(companyPhone)}</p>
+                        ${escapeHtml(companyPhone)}<br>
+                        ${escapeHtml(companyEmail)}</p>
                     </div>
                     <div style="width: 45%;">
                         <h3 style="border-bottom: 1px solid #eee;">Cliente</h3>
@@ -1644,6 +1899,11 @@ class SettingsUI {
                     <p><strong>Subtotal:</strong> ${formatPrice(factura.subtotal)}</p>
                     <p><strong>IVA:</strong> ${formatPrice(factura.iva)}</p>
                     <h3 style="border-top: 2px solid #333; padding-top: 10px; display: inline-block;">Total: ${formatPrice(factura.total)}</h3>
+                </div>
+
+                <div style="margin-top: 30px; padding-top: 15px; border-top: 1px solid #ddd; font-size: 12px; color: #666;">
+                    ${legalWarranty ? `<p style="margin-bottom: 6px;">${escapeHtml(legalWarranty)}</p>` : ''}
+                    ${legalGdpr ? `<p style="font-style: italic; color: #999;">${escapeHtml(legalGdpr)}</p>` : ''}
                 </div>
             </div>
         `;
@@ -3242,6 +3502,304 @@ class SettingsUI {
             win.document.close();
         } else {
             alert('Por favor, permite las ventanas emergentes (pop-ups) para ver la previsualización.');
+        }
+    }
+
+    // ── Google Calendar ──
+
+    async toggleCalendarConnect() {
+        if (!window.googleCalendar) return;
+        try {
+            if (window.googleCalendar.isConnected()) {
+                window.googleCalendar.clearToken();
+                app.showToast('Desconectado de Google Calendar', 'info');
+                this.updateCalendarUI();
+            } else {
+                const ok = await window.googleCalendar.authenticate();
+                if (ok) {
+                    app.showToast('Conectado a Google Calendar', 'success');
+                    this.updateCalendarUI();
+                } else {
+                    app.showToast('Error al conectar Google Calendar', 'error');
+                }
+            }
+        } catch (e) {
+            console.error('toggleCalendarConnect error:', e);
+        }
+    }
+
+    async handleSyncAllCalendar() {
+        if (window.googleCalendar) {
+            await window.googleCalendar.syncAllExisting();
+        }
+    }
+
+    updateCalendarUI() {
+        const statusText = document.getElementById('calendar-status-text');
+        const btn = document.getElementById('btn-calendar-connect');
+        const btnIcon = document.getElementById('calendar-btn-icon');
+        const btnText = document.getElementById('calendar-btn-text');
+        const connected = window.googleCalendar && window.googleCalendar.isConnected();
+        if (statusText) {
+            const email = window.googleCalendar ? window.googleCalendar.userEmail : null;
+            statusText.textContent = connected
+                ? (email ? `Conectado como ${email}` : 'Conectado')
+                : 'Desconectado';
+        }
+        if (btn) {
+            btn.className = connected ? 'btn btn-disconnect' : 'btn btn-warning';
+            if (connected) {
+                btn.style.borderColor = '';
+                btn.style.color = '';
+            } else {
+                btn.style.borderColor = '';
+                btn.style.color = '';
+            }
+        }
+        if (btnIcon) btnIcon.textContent = connected ? '⛔' : '📅';
+        if (btnText) btnText.textContent = connected ? 'Desconectar Google Calendar' : 'Conectar Google Calendar';
+    }
+
+    updateDriveUI() {
+        const statusText = document.getElementById('drive-status-text');
+        const btnConnect = document.getElementById('btn-drive-connect');
+        const btnDisconnect = document.getElementById('btn-drive-disconnect');
+        const btnUpload = document.getElementById('btn-drive-upload');
+        const btnList = document.getElementById('btn-drive-list');
+        const autoRow = document.getElementById('drive-autobackup-row');
+        const photoSyncRow = document.getElementById('drive-photo-sync-row');
+        const connected = window.googleDriveManager && window.googleDriveManager.isConnected();
+        if (statusText) {
+            const email = window.googleDriveManager ? window.googleDriveManager.userEmail : null;
+            statusText.textContent = connected
+                ? (email ? `Conectado como ${email}` : 'Conectado')
+                : 'Desconectado';
+        }
+        if (btnConnect) btnConnect.style.display = connected ? 'none' : '';
+        if (btnDisconnect) btnDisconnect.style.display = connected ? 'flex' : 'none';
+        if (btnUpload) btnUpload.disabled = !connected;
+        if (btnList) btnList.disabled = !connected;
+        if (autoRow) autoRow.style.display = connected ? 'flex' : 'none';
+        if (photoSyncRow) {
+            photoSyncRow.style.display = connected ? 'block' : 'none';
+            if (connected) this._updatePhotoSyncStatus();
+        }
+    }
+
+    async _updatePhotoSyncStatus() {
+        const statusEl = document.getElementById('drive-photo-sync-status');
+        if (!statusEl || !db) return;
+        try {
+            const all = await db.getAllReparaciones();
+            const withPhotos = all.filter(r => (r.photos?.length || r.firmaEntrada || r.firmaRecogida));
+            const synced = all.filter(r => r.driveSyncStatus === 'synced');
+            if (withPhotos.length === 0) {
+                statusEl.textContent = 'Sin reparaciones con fotos';
+            } else if (synced.length >= withPhotos.length) {
+                statusEl.textContent = `✅ ${synced.length}/${withPhotos.length} sincronizadas`;
+            } else if (synced.length > 0) {
+                statusEl.textContent = `⚠️ ${synced.length}/${withPhotos.length} sincronizadas (${withPhotos.length - synced.length} pendientes)`;
+            } else {
+                statusEl.textContent = `🔄 0/${withPhotos.length} sincronizadas`;
+            }
+        } catch (e) {
+            statusEl.textContent = 'Error al obtener estado';
+        }
+    }
+
+    async handleDriveSyncAllRepairs() {
+        if (!window.googleDriveManager || !db) return;
+        if (!window.googleDriveManager.accessToken && !window.googleDriveManager.refreshToken) {
+            app.showToast('Drive no conectado', 'error');
+            return;
+        }
+        if (!await window.googleDriveManager.ensureToken()) return;
+        const statusEl = document.getElementById('drive-photo-sync-status');
+        if (statusEl) statusEl.textContent = 'Sincronizando...';
+        try {
+            // Obtener reparaciones del servidor para tener los Drive IDs aunque no estén localmente
+            let serverMap = new Map();
+            try {
+                if (window.supabaseClient) {
+                    const serverReps = await window.supabaseClient.getReparaciones();
+                    if (Array.isArray(serverReps)) {
+                        for (const sr of serverReps) {
+                            let rawPhotos = sr.fotos_drive_ids ?? sr.fotosDriveIds ?? null;
+                            if (typeof rawPhotos === 'string') try { rawPhotos = JSON.parse(rawPhotos); } catch (e) { rawPhotos = []; }
+                            if (!Array.isArray(rawPhotos)) rawPhotos = [];
+                            const drivePhotos = rawPhotos;
+                            const firmaEntId = sr.firma_entrada_drive_id || sr.firmaEntradaDriveId;
+                            const firmaRecId = sr.firma_recogida_drive_id || sr.firmaRecogidaDriveId;
+                            if (drivePhotos.length > 0 || firmaEntId || firmaRecId) {
+                                serverMap.set(sr.id, {
+                                    fotosDriveIds: Array.isArray(drivePhotos) ? drivePhotos : [],
+                                    firmaEntradaDriveId: firmaEntId || null,
+                                    firmaRecogidaDriveId: firmaRecId || null
+                                });
+                            }
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('No se pudieron obtener reparaciones del servidor:', e);
+            }
+
+            const all = await db.getAllReparaciones();
+
+            // Normalizar fotosDriveIds: puede venir como string JSON desde IndexedDB/Supabase
+            for (const r of all) {
+                let ids = r.fotosDriveIds ?? r.fotos_drive_ids ?? null;
+                if (typeof ids === 'string') try { ids = JSON.parse(ids); } catch (e) { ids = null; }
+                if (Array.isArray(ids) && ids.length) {
+                    r.fotosDriveIds = ids;
+                } else {
+                    delete r.fotosDriveIds;
+                }
+            }
+
+            // Resetear driveSyncStatus para reparaciones con contenido local sin su correspondiente Drive ID
+            // (útil cuando una ejecución anterior marcó synced pero faltó subir fotos/firmas)
+            for (const r of all) {
+                const sd = serverMap.get(r.id);
+                const needsUpload = (r.photos?.length && !r.fotosDriveIds?.length) ||
+                                    (r.firmaEntrada && !r.firmaEntradaDriveId) ||
+                                    (r.firmaRecogida && !r.firmaRecogidaDriveId);
+                const needsDownload = (sd?.fotosDriveIds?.length && !r.photos?.length) ||
+                                      (sd?.firmaEntradaDriveId && !r.firmaEntrada) ||
+                                      (sd?.firmaRecogidaDriveId && !r.firmaRecogida);
+                if ((needsUpload || needsDownload) && r.driveSyncStatus === 'synced') {
+                    r.driveSyncStatus = null;
+                    console.log(`Drive: reseteado driveSyncStatus para ${r.id?.slice(0,8)}`);
+                }
+            }
+
+            // Reparaciones que necesitan SUBIR fotos/firmas locales a Drive
+            const uploadPending = all.filter(r =>
+                (r.photos?.length || r.firmaEntrada || r.firmaRecogida) &&
+                r.driveSyncStatus !== 'synced'
+            );
+            // Reparaciones que necesitan DESCARGAR fotos/firmas desde Drive
+            const downloadPending = all.filter(r => {
+                const sd = serverMap.get(r.id);
+                const drivePhotos = r.fotosDriveIds ?? r.fotos_drive_ids ?? sd?.fotosDriveIds ?? [];
+                const hasRemotePhotos = drivePhotos.length > 0 && !r.photos?.length;
+                const firmaEntId = r.firmaEntradaDriveId || sd?.firmaEntradaDriveId;
+                const firmaRecId = r.firmaRecogidaDriveId || sd?.firmaRecogidaDriveId;
+                const hasRemoteFirmaEnt = firmaEntId && !r.firmaEntrada;
+                const hasRemoteFirmaRec = firmaRecId && !r.firmaRecogida;
+                return hasRemotePhotos || hasRemoteFirmaEnt || hasRemoteFirmaRec;
+            });
+            // Unir ambos conjuntos sin duplicados
+            const pendingMap = new Map();
+            for (const r of uploadPending) pendingMap.set(r.id, r);
+            for (const r of downloadPending) pendingMap.set(r.id, r);
+
+            // Suplementar Drive IDs del servidor para reparaciones que no los tienen localmente
+            for (const [id, rep] of pendingMap) {
+                const sd = serverMap.get(id);
+                if (!sd) continue;
+                if (!rep.fotosDriveIds?.length && sd.fotosDriveIds?.length) {
+                    rep.fotosDriveIds = sd.fotosDriveIds;
+                }
+                if (!rep.firmaEntradaDriveId && sd.firmaEntradaDriveId) {
+                    rep.firmaEntradaDriveId = sd.firmaEntradaDriveId;
+                }
+                if (!rep.firmaRecogidaDriveId && sd.firmaRecogidaDriveId) {
+                    rep.firmaRecogidaDriveId = sd.firmaRecogidaDriveId;
+                }
+            }
+
+            const pending = Array.from(pendingMap.values());
+            if (pending.length === 0) {
+                app.showToast('Todas las reparaciones ya están sincronizadas', 'success');
+                if (statusEl) statusEl.textContent = '✅ Completado';
+                return;
+            }
+            if (typeof app !== 'undefined' && app.progress) app.progress.show('Sincronizando fotos con Drive...');
+            let done = 0;
+            for (const rep of pending) {
+                const pct = Math.round((done / pending.length) * 100);
+                const dispName = [rep.marca, rep.modelo].filter(Boolean).join(' ') || rep.dispositivo || rep.id?.slice(0,8) || '';
+                const statusText = `[${done + 1}/${pending.length}] ${dispName}`;
+                if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, statusText);
+                let changed = false;
+                try {
+                    // ── SUBIR fotos/firmas locales a Drive ──
+                    if ((rep.photos?.length || rep.firmaEntrada || rep.firmaRecogida) &&
+                        rep.driveSyncStatus !== 'synced') {
+                        if (rep.photos?.length) {
+                            if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, `${statusText} — subiendo ${rep.photos.length} foto(s)...`);
+                            if (typeof app !== 'undefined' && app.progress) app.progress.log(`⬆️ 📷 ${rep.photos.length} foto(s) — ${dispName.slice(0, 40)}`, 'drive');
+                            const photoResult = await window.googleDriveManager.uploadRepairPhotosToDrive(
+                                rep.sucursal_id || 'default', rep.id, rep.photos
+                            );
+                            if (photoResult?.driveIds?.length) {
+                                rep.fotosDriveIds = photoResult.driveIds;
+                                rep.driveFolderId = photoResult.folderId;
+                                changed = true;
+                            }
+                        }
+                        if (rep.firmaEntrada || rep.firmaRecogida) {
+                            if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, `${statusText} — subiendo firmas...`);
+                            if (typeof app !== 'undefined' && app.progress) app.progress.log(`⬆️ ✍️ Firmas — ${dispName.slice(0, 40)}`, 'drive');
+                            const sigResult = await window.googleDriveManager.uploadSignaturesToDrive(
+                                rep.sucursal_id || 'default', rep.id, rep.firmaEntrada, rep.firmaRecogida
+                            );
+                            if (sigResult) {
+                                if (sigResult.firmaEntradaDriveId) rep.firmaEntradaDriveId = sigResult.firmaEntradaDriveId;
+                                if (sigResult.firmaRecogidaDriveId) rep.firmaRecogidaDriveId = sigResult.firmaRecogidaDriveId;
+                                if (sigResult.folderId && !rep.driveFolderId) rep.driveFolderId = sigResult.folderId;
+                                changed = true;
+                            }
+                        }
+                    }
+
+                    // ── DESCARGAR fotos/firmas desde Drive ──
+                    const drivePhotos = rep.fotosDriveIds ?? rep.fotos_drive_ids ?? [];
+                    if (drivePhotos.length > 0 && !rep.photos?.length) {
+                        if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, `${statusText} — descargando ${drivePhotos.length} foto(s) desde Drive...`);
+                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`⬇️ 📷 ${drivePhotos.length} foto(s) — ${dispName.slice(0, 40)}`, 'drive');
+                        const downloaded = await window.googleDriveManager.downloadRepairPhotosFromDrive(drivePhotos);
+                        if (downloaded && downloaded.length) {
+                            rep.photos = downloaded.filter(Boolean);
+                            changed = true;
+                        }
+                    }
+                    if (rep.firmaEntradaDriveId && !rep.firmaEntrada) {
+                        if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, `${statusText} — descargando firma de entrada...`);
+                        try {
+                            rep.firmaEntrada = await window.googleDriveManager.downloadSignatureAsBase64(rep.firmaEntradaDriveId);
+                            changed = true;
+                        } catch (e) {
+                            console.error(`Error downloading entrada signature for ${rep.id}:`, e);
+                        }
+                    }
+                    if (rep.firmaRecogidaDriveId && !rep.firmaRecogida) {
+                        if (typeof app !== 'undefined' && app.progress) app.progress.update(pct, `${statusText} — descargando firma de recogida...`);
+                        try {
+                            rep.firmaRecogida = await window.googleDriveManager.downloadSignatureAsBase64(rep.firmaRecogidaDriveId);
+                            changed = true;
+                        } catch (e) {
+                            console.error(`Error downloading recogida signature for ${rep.id}:`, e);
+                        }
+                    }
+
+                    if (changed) rep.driveSyncStatus = 'synced';
+                    await db.saveReparacion(rep);
+                    if (changed) done++;
+                    if (typeof app !== 'undefined' && app.progress) app.progress.log(`✅ ${dispName.slice(0, 40)}`, 'success');
+                } catch (e) {
+                    console.error(`Error syncing repair ${rep.id}:`, e);
+                }
+            }
+            if (typeof app !== 'undefined' && app.progress) app.progress.finish(`${done} reparaciones sincronizadas con Drive`);
+            app.showToast(`${done} reparaciones sincronizadas con Drive`, 'success');
+            this._updatePhotoSyncStatus();
+        } catch (e) {
+            console.error('Error in bulk Drive sync:', e);
+            app.showToast('Error en sincronización masiva: ' + e.message, 'error');
+        } finally {
+            if (typeof app !== 'undefined' && app.progress) app.progress.hide();
         }
     }
 }

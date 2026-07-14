@@ -561,6 +561,9 @@ class ManagerUI {
         const safeQuarter = this.getQuarter(dateObj);
         const safeYear = dateObj.getFullYear();
 
+        const porcDeducibleEl = document.getElementById('gasto-porcentaje-deducible');
+        const porcentajeDeducible = porcDeducibleEl ? parseInt(porcDeducibleEl.value) || 100 : 100;
+
         const expense = {
             fecha: fechaVal,
             trimestre: safeQuarter,
@@ -570,6 +573,7 @@ class ManagerUI {
             concepto: finalConcepto,
             categoria: catEl ? catEl.value : 'otros',
             deducible_irpf: irpfEl ? (irpfEl.checked ? 1 : 0) : 0,
+            porcentajeDeducible,
             base: base,
             iva_rate: rate,
             iva_cuota: iva,
@@ -652,6 +656,7 @@ class ManagerUI {
 
             qGastos.forEach(g => {
                 const tr = document.createElement('tr');
+                const pct = g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100;
                 tr.innerHTML = `
                     <td style="white-space: nowrap;">${new Date(g.fecha).toLocaleDateString()}</td>
                     <td style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${g.proveedor}</td>
@@ -659,6 +664,7 @@ class ManagerUI {
                     <td style="text-align: right; white-space: nowrap;">${this.formatPrice(g.base)}</td>
                     <td style="text-align: right; white-space: nowrap;">${this.formatPrice(g.iva_cuota)}</td>
                     <td style="text-align: right; white-space: nowrap;"><b>${this.formatPrice(g.total)}</b></td>
+                    <td style="text-align: center; white-space: nowrap; font-size:0.85rem; color:${pct < 100 ? '#f59e0b' : 'var(--text-secondary)'};">${pct}%</td>
                     <td style="white-space: nowrap;">
                          <button class="btn-edit-gasto" data-id="${g.id}" title="${i18n.t('btn_edit')}" style="background: none; border: none; cursor: pointer; font-size: 1.2rem; margin-right: 5px; padding: 0;">✏️</button>
                         <button class="btn-delete-gasto" data-id="${g.id}" title="${i18n.t('btn_delete')}" style="background: none; border: none; cursor: pointer; font-size: 1.2rem; padding: 0; filter: grayscale(100%) brightness(40%) sepia(100%) hue-rotate(-50deg) saturate(600%) contrast(0.8);">🗑️</button>
@@ -797,28 +803,61 @@ class ManagerUI {
             });
         }
 
-        // Totals for calculations
-        // We use displayedIncomes since it has normalized fields
+        // Store for detail modal
+        this._lastFiscalData = { gastos: qGastos, facturas: qFacturas, extra: qExtra, incomes: displayedIncomes, isAnnual, isIntl };
 
-        // 4. Calc Totals (Modelo 303)
-        // IVA Devengado (Facturas + Extra)
-        const totalIvaRepercutido = displayedIncomes.reduce((acc, i) => acc + (i.iva_cuota || 0), 0);
-        // IVA Soportado (Gastos)
-        const totalIvaSoportado = qGastos.reduce((acc, g) => acc + (g.iva_cuota || 0), 0);
+        // 4. Fiscal Engine Calculations (Modelo 303 + Modelo 130)
+        let resultIva = 0, compensacionPrevia = 0, ivaPendiente = 0;
+        let rendimientoNeto = 0, pagoImpuesto = 0, retencionesSoportadas = 0, pagosPrevios130 = 0;
+        let rates303 = null;
 
-        const resultIva = totalIvaRepercutido - totalIvaSoportado;
+        if (!isAnnual && window.FiscalEngine) {
+            const fe = new FiscalEngine();
+            try {
+                const m303 = await fe.calculateModelo303(this.currentYear, this.currentQuarter);
+                rates303 = m303.rates;
+                resultIva = m303.vareFinal;  // after carry-forward
+                compensacionPrevia = m303.compensacionPrevia;
+                ivaPendiente = m303.ivaPendiente;
+                // Auto-save result for carry-forward tracking
+                await fe.saveModelo303Result(m303);
+            } catch (e) { console.error('Modelo303 calc error:', e); }
+        }
+
+        // Fallback / Annual: use simple aggregation
+        if (isAnnual || !window.FiscalEngine || rates303 === null) {
+            const totalIvaRepercutido = displayedIncomes.reduce((acc, i) => acc + (i.iva_cuota || 0), 0);
+            const totalIvaSoportado = qGastos.reduce((acc, g) => acc + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0);
+            resultIva = totalIvaRepercutido - totalIvaSoportado;
+        }
 
         document.getElementById('tax-iva-balance').textContent = this.formatPrice(resultIva);
-        document.getElementById('tax-iva-balance').style.color = resultIva > 0 ? '#ef4444' : '#10b981'; // Red = To Pay
+        document.getElementById('tax-iva-balance').style.color = resultIva > 0 ? '#ef4444' : '#10b981';
 
-        // 5. Calc Net Yield & Irpf/Tax
-        const totalIngresosBase = displayedIncomes.reduce((acc, i) => acc + (i.base || 0), 0);
-        const totalGastosBase = qGastos.reduce((acc, g) => acc + (g.base || 0), 0);
-        const rendimientoNeto = totalIngresosBase - totalGastosBase;
-
-        // Simplified calculation for Pago Fraccionado (España: 20%) or International
+        // 5. Modelo 130 / IS
         const yieldTaxRate = isIntl ? (parseFloat(await db.getConfig('intl_yield_tax')) || 0) : 20;
-        const pagoImpuesto = Math.max(0, rendimientoNeto * (yieldTaxRate / 100));
+
+        let m130Calculated = false;
+        if (!isAnnual && window.FiscalEngine) {
+            const fe = new FiscalEngine();
+            try {
+                const m130 = await fe.calculateModelo130(this.currentYear, this.currentQuarter, await db.getConfig('tax_entity') || 'autonomo', yieldTaxRate);
+                rendimientoNeto = m130.rendimientoNeto;
+                retencionesSoportadas = m130.retencionesSoportadas;
+                pagosPrevios130 = m130.pagosPrevios;
+                pagoImpuesto = m130.cuotaDiferencial;
+                await fe.saveModelo130Result(m130);
+                m130Calculated = true;
+            } catch (e) { console.error('Modelo130 calc error:', e); }
+        }
+
+        // Fallback / Annual: simplified calculation (only if engine did not run)
+        if (!m130Calculated) {
+            const totalIngresosBase = displayedIncomes.reduce((acc, i) => acc + (i.base || 0), 0);
+            const totalGastosBase = qGastos.reduce((acc, g) => acc + ((g.deducible_irpf === 0 ? 0 : (g.base || 0))), 0);
+            rendimientoNeto = totalIngresosBase - totalGastosBase;
+            pagoImpuesto = Math.max(0, rendimientoNeto * (yieldTaxRate / 100));
+        }
 
         const lblIrpf = document.getElementById('label-irpf-summary');
         const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
@@ -839,6 +878,141 @@ class ManagerUI {
             elNetResult.textContent = this.formatPrice(rendimientoNeto);
             elNetResult.style.color = rendimientoNeto >= 0 ? 'var(--electric-cyan)' : '#ef4444';
         }
+
+        // Show/hide carry-forward indicator
+        const cfEl = document.getElementById('tax-carryforward');
+        if (cfEl) {
+            if (ivaPendiente < 0) {
+                cfEl.textContent = `Arrastre: ${this.formatPrice(ivaPendiente)}`;
+                cfEl.style.display = 'block';
+            } else if (compensacionPrevia < 0) {
+                cfEl.textContent = `Arrastre usado: ${this.formatPrice(compensacionPrevia)}`;
+                cfEl.style.display = 'block';
+            } else {
+                cfEl.style.display = 'none';
+            }
+        }
+
+        // Enable detail button
+        const btnDetalle = document.getElementById('btn-fiscal-detalle');
+        if (btnDetalle) {
+            btnDetalle.style.display = 'inline-flex';
+            btnDetalle.onclick = () => this._showFiscalDetalle(rates303, {
+                resultIva, compensacionPrevia, ivaPendiente,
+                rendimientoNeto, pagoImpuesto, retencionesSoportadas, pagosPrevios130,
+                totalRepercutido: displayedIncomes.reduce((s, i) => s + (i.iva_cuota || 0), 0),
+                totalSoportado: qGastos.reduce((s, g) => s + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0)
+            }, { isIntl, taxEntity, yieldTaxRate });
+        }
+    }
+
+    _showFiscalDetalle(rates303, totals, meta) {
+        const existing = document.getElementById('modal-fiscal-detalle');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.id = 'modal-fiscal-detalle';
+        overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:10000;';
+
+        const modal = document.createElement('div');
+        modal.style.cssText = 'background:var(--bg-primary);border:1px solid var(--border-color);border-radius:12px;padding:24px;max-width:650px;width:90%;max-height:85vh;overflow-y:auto;';
+
+        const close = () => overlay.remove();
+        let html = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h2 style="margin:0;font-size:1.25rem;">${i18n.t('ges_fiscal_detail_title') || 'Detalle Fiscal'}</h2>
+            <button onclick="this.closest('.modal-overlay').remove()" style="background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--text-secondary);">&times;</button>
+        </div>`;
+
+        // Modelo 303 section
+        html += `<h3 style="margin:12px 0 8px;font-size:1rem;color:#a855f7;">IVA &mdash; Modelo 303</h3>`;
+
+        if (rates303) {
+            html += `<table style="width:100%;border-collapse:collapse;font-size:0.85rem;margin-bottom:10px;">
+                <tr style="border-bottom:1px solid var(--border-color);">
+                    <th style="padding:6px 8px;text-align:left;">Tipo</th>
+                    <th style="padding:6px 8px;text-align:right;">Base Reperc.</th>
+                    <th style="padding:6px 8px;text-align:right;">IVA Reperc.</th>
+                    <th style="padding:6px 8px;text-align:right;">Base Soport.</th>
+                    <th style="padding:6px 8px;text-align:right;">IVA Soport.</th>
+                </tr>`;
+            for (const [rate, r] of Object.entries(rates303)) {
+                html += `<tr>
+                    <td style="padding:4px 8px;font-weight:600;">${rate}%</td>
+                    <td style="padding:4px 8px;text-align:right;">${this.formatPrice(r.baseRepercutido)}</td>
+                    <td style="padding:4px 8px;text-align:right;">${this.formatPrice(r.ivaRepercutido)}</td>
+                    <td style="padding:4px 8px;text-align:right;">${this.formatPrice(r.baseSoportado)}</td>
+                    <td style="padding:4px 8px;text-align:right;">${this.formatPrice(r.ivaSoportado)}</td>
+                </tr>`;
+            }
+            html += `</table>`;
+        }
+
+        html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;font-size:0.85rem;">
+            <div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+                <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_fiscal_repercutido') || 'IVA Repercutido'}</div>
+                <div style="font-weight:600;">${this.formatPrice(totals.totalRepercutido)}</div>
+            </div>
+            <div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+                <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_fiscal_soportado') || 'IVA Soportado'}</div>
+                <div style="font-weight:600;">${this.formatPrice(totals.totalSoportado)}</div>
+            </div>
+        </div>`;
+
+        if (totals.compensacionPrevia < 0) {
+            html += `<div style="padding:6px 10px;background:rgba(16,185,129,0.1);border-left:3px solid #10b981;margin:6px 0;font-size:0.85rem;border-radius:4px;">
+                <strong>${i18n.t('ges_fiscal_carryforward') || 'Compensación arrastre anterior'}:</strong> ${this.formatPrice(totals.compensacionPrevia)}
+            </div>`;
+        }
+
+        html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-top:2px solid #a855f7;font-weight:700;font-size:0.9rem;margin:8px 0;">
+            <span>${i18n.t('ges_fiscal_iva_result') || 'Resultado IVA'}</span>
+            <span style="color:${totals.resultIva > 0 ? '#ef4444' : '#10b981'};">${this.formatPrice(totals.resultIva)}</span>
+        </div>`;
+
+        if (totals.ivaPendiente < 0) {
+            html += `<div style="padding:6px 10px;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;margin:6px 0;font-size:0.85rem;border-radius:4px;">
+                <strong>${i18n.t('ges_fiscal_pending') || 'A compensar próximo trimestre'}:</strong> ${this.formatPrice(totals.ivaPendiente)}
+            </div>`;
+        }
+
+        // Modelo 130 section
+        html += `<h3 style="margin:16px 0 8px;font-size:1rem;color:#a855f7;">${meta.isIntl ? (i18n.t('ges_fiscal_is_title') || 'Impuesto Sociedades') : (i18n.t('ges_fiscal_irpf_title') || 'IRPF &mdash; Modelo 130')}</h3>`;
+        html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.85rem;">`;
+        html += `<div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+            <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_net_result') || 'Rendimiento Neto'}</div>
+            <div style="font-weight:600;">${this.formatPrice(totals.rendimientoNeto)}</div>
+        </div>`;
+        html += `<div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+            <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_fiscal_rate') || 'Tipo'} (${meta.yieldTaxRate}%)</div>
+            <div style="font-weight:600;">${this.formatPrice(totals.rendimientoNeto > 0 ? totals.rendimientoNeto * meta.yieldTaxRate / 100 : 0)}</div>
+        </div>`;
+        html += `<div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+            <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_fiscal_retenciones') || 'Retenciones soportadas'}</div>
+            <div style="font-weight:600;color:#10b981;">-${this.formatPrice(totals.retencionesSoportadas)}</div>
+        </div>`;
+        html += `<div style="padding:8px;background:var(--bg-secondary);border-radius:6px;">
+            <div style="color:var(--text-secondary);font-size:0.75rem;">${i18n.t('ges_fiscal_prev_payments') || 'Pagos previos'}</div>
+            <div style="font-weight:600;color:#10b981;">-${this.formatPrice(totals.pagosPrevios130)}</div>
+        </div>`;
+        html += `</div>`;
+
+        html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-top:2px solid #a855f7;font-weight:700;font-size:0.9rem;margin:8px 0;">
+            <span>${i18n.t('ges_fiscal_payment') || 'Pago fraccionado'}</span>
+            <span style="color:${totals.pagoImpuesto > 0 ? '#ef4444' : '#10b981'};">${this.formatPrice(totals.pagoImpuesto)}</span>
+        </div>`;
+
+        if (!rates303) {
+            html += `<div style="padding:10px;background:rgba(245,158,11,0.1);border-radius:6px;margin:10px 0;font-size:0.85rem;">
+                ${i18n.t('ges_fiscal_annual_only') || 'Vista anual: desglose por tipo disponible solo en vista trimestral'}
+            </div>`;
+        }
+
+        modal.innerHTML = html;
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     }
 
     // Open Ingreso Modal
@@ -1108,6 +1282,13 @@ class ManagerUI {
         if (document.getElementById('gasto-deducible-irpf')) {
             document.getElementById('gasto-deducible-irpf').checked = !!gasto.deducible_irpf;
         }
+
+        // Load porcentajeDeducible
+        const porcEl = document.getElementById('gasto-porcentaje-deducible');
+        const porcValEl = document.getElementById('gasto-porcentaje-deducible-val');
+        const pct = gasto.porcentajeDeducible !== undefined ? gasto.porcentajeDeducible : 100;
+        if (porcEl) porcEl.value = pct;
+        if (porcValEl) porcValEl.textContent = pct + '%';
 
         // Trigger calc
         this.calcBreakdown();

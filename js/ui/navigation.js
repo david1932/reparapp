@@ -6,7 +6,7 @@
 class Navigation {
     constructor() {
         this.currentView = 'dashboard';
-        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos'];
+        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos', 'proveedores', 'caja-historico', 'stats', 'cliente-detalle', 'recordatorios', 'presupuestos'];
         this.userRole = 'employee'; // Por defecto restringido
     }
 
@@ -22,6 +22,9 @@ class Navigation {
 
         // Aplicar permisos iniciales
         this.applyPermissions();
+
+        // Info icon click handlers
+        this.initInfoIcons();
 
         // Event listeners para nav items
         document.querySelectorAll('.nav-item').forEach(item => {
@@ -40,6 +43,88 @@ class Navigation {
                 }
             });
         });
+    }
+
+    /**
+     * Inicializa los iconos de información en la navegación
+     */
+    initInfoIcons() {
+        document.querySelectorAll('.nav-info-icon').forEach(icon => {
+            icon.addEventListener('click', async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const view = icon.dataset.view;
+                const count = await this._getViewCount(view);
+                this._showCountPopup(icon, view, count);
+            });
+        });
+        // Cerrar popup al hacer clic fuera
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.nav-info-popup') && !e.target.closest('.nav-info-icon')) {
+                document.querySelectorAll('.nav-info-popup').forEach(p => p.remove());
+            }
+        });
+    }
+
+    async _getViewCount(viewName) {
+        try {
+            switch (viewName) {
+                case 'clientes': {
+                    const data = await db.getAllClientes();
+                    return data.length;
+                }
+                case 'reparaciones': {
+                    const data = await db.getAllReparaciones();
+                    return data.length;
+                }
+                case 'facturas': {
+                    const data = await db.getAllFacturas();
+                    return data.length;
+                }
+                case 'inventory': {
+                    const data = await db.getAllProducts();
+                    return data.length;
+                }
+                default:
+                    return 0;
+            }
+        } catch (err) {
+            console.error('Error getting count for', viewName, err);
+            return '?';
+        }
+    }
+
+    _showCountPopup(icon, viewName, count) {
+        // Remove any existing popups
+        document.querySelectorAll('.nav-info-popup').forEach(p => p.remove());
+
+        const labels = {
+            clientes: 'Clientes',
+            reparaciones: 'Reparaciones',
+            facturas: 'Facturas',
+            inventory: 'Productos'
+        };
+
+        const popup = document.createElement('div');
+        popup.className = 'nav-info-popup';
+        popup.innerHTML = `<strong>${labels[viewName] || viewName}:</strong> ${count}`;
+        document.body.appendChild(popup);
+
+        // Position near the icon
+        const rect = icon.getBoundingClientRect();
+        popup.style.position = 'fixed';
+        popup.style.left = (rect.left - 10) + 'px';
+        popup.style.top = (rect.bottom + 4) + 'px';
+        popup.style.background = 'var(--card-bg, #1e1e2e)';
+        popup.style.color = 'var(--text-primary, #e0e0e0)';
+        popup.style.padding = '6px 12px';
+        popup.style.borderRadius = '6px';
+        popup.style.fontSize = '0.85rem';
+        popup.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+        popup.style.border = '1px solid var(--border-color, rgba(255,255,255,0.1))';
+        popup.style.zIndex = '9999';
+        popup.style.whiteSpace = 'nowrap';
+        popup.style.pointerEvents = 'none';
     }
 
     /**
@@ -155,7 +240,7 @@ class Navigation {
                 break;
             case 'facturas':
                 if (typeof invoicesUI !== 'undefined') {
-                    invoicesUI.render();
+                    invoicesUI.render(params);
                 }
                 break;
             case 'inventory':
@@ -182,7 +267,39 @@ class Navigation {
             case 'pos':
                 if (typeof posUI !== 'undefined') {
                     posUI.renderProducts();
-                    // optional: re-render cart or keep state
+                }
+                break;
+            case 'gestor':
+                if (typeof managerUI !== 'undefined') {
+                    managerUI.init();
+                }
+                break;
+            case 'caja-historico':
+                if (typeof cajaHistoricoUI !== 'undefined') {
+                    cajaHistoricoUI.render();
+                }
+                break;
+            case 'presupuestos':
+                if (typeof budgetsUI !== 'undefined') {
+                    budgetsUI.render();
+                }
+                break;
+            case 'recordatorios':
+                if (typeof recordatoriosUI !== 'undefined') {
+                    recordatoriosUI.render();
+                }
+                break;
+            case 'cliente-detalle':
+                if (typeof clienteDetalleUI !== 'undefined') {
+                    const clienteId = params?.clienteId;
+                    if (clienteId) {
+                        clienteDetalleUI.showCliente(clienteId);
+                    }
+                }
+                break;
+            case 'stats':
+                if (typeof statsUI !== 'undefined') {
+                    statsUI.renderFullPage();
                 }
                 break;
         }

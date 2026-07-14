@@ -19,7 +19,7 @@
     <meta name="theme-color" content="#000000">
     <meta name="description" content="Gestión de Clientes y Reparaciones">
     <title>ReparApp - Clientes y Reparaciones</title>
-    <link rel="stylesheet" href="styles/main.css">
+    <link rel="stylesheet" href="styles/main.css?v=2">
     <link rel="stylesheet" href="styles/mobile.css" media="(max-width: 1024px)">
     <link rel="stylesheet" href="css/print.css">
     <link rel="stylesheet" href="styles/toast_styles.css">
@@ -55,6 +55,11 @@
         <aside class="sidebar">
             <div class="sidebar-header">
                 <div class="sidebar-logo">ReparApp</div>
+                <div class="user-badge" id="sidebar-user-badge">
+                    <span class="user-badge-avatar">👤</span>
+                    <span class="user-badge-name" id="sidebar-user-name">---</span>
+                    <span class="user-badge-role" id="sidebar-user-role">🔧 Técnico</span>
+                </div>
             </div>
 
             <nav class="sidebar-nav">
@@ -80,6 +85,7 @@
                         <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                     </svg>
                     <span data-i18n="nav_clientes">Clientes</span>
+                    <span class="nav-info-icon" data-view="clientes" title="Ver total">ℹ️</span>
                 </a>
                 <a href="#" class="nav-item" data-view="reparaciones">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -89,6 +95,7 @@
                         </path>
                     </svg>
                     <span data-i18n="nav_reparaciones">Reparaciones</span>
+                    <span class="nav-info-icon" data-view="reparaciones" title="Ver total">ℹ️</span>
                 </a>
                 <a href="#" class="nav-item" data-view="facturas">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -100,16 +107,7 @@
                         <polyline points="10 9 9 9 8 9"></polyline>
                     </svg>
                     <span data-i18n="nav_facturas">Facturas</span>
-                </a>
-                <a href="#" class="nav-item" data-view="citas">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                    </svg>
-                    <span data-i18n="nav_citas">Citas</span>
+                    <span class="nav-info-icon" data-view="facturas" title="Ver total">ℹ️</span>
                 </a>
                 <a href="#" class="nav-item" data-view="inventory">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -121,6 +119,17 @@
                         <line x1="12" y1="22.08" x2="12" y2="12"></line>
                     </svg>
                     <span data-i18n="nav_inventario">Inventario</span>
+                    <span class="nav-info-icon" data-view="inventory" title="Ver total">ℹ️</span>
+                </a>
+                <a href="#" class="nav-item" data-view="citas">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <span data-i18n="nav_citas">Citas</span>
                 </a>
                 <a href="#" class="nav-item" data-view="pos">
                     <span class="nav-icon">🛒</span>
@@ -131,10 +140,6 @@
                     <span class="nav-icon">💼</span>
                     <span data-i18n="nav_gestor">Gestor</span>
                     <span style="font-size: 10px; margin-left: 5px;">🔒</span>
-                </a>
-                                <a href="#" class="nav-item" data-view="proveedores">
-                    <span class="nav-icon">🤝</span>
-                    <span>Proveedores</span>
                 </a>
                 <a href="#" class="nav-item" data-view="settings">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -149,11 +154,6 @@
             </nav>
 
             <div class="sync-section">
-                <!-- User row -->
-                <div id="current-user-display" class="user-sidebar-info">
-                    <!-- Injected by AuthUI -->
-                </div>
-
                 <button class="btn-logout-sidebar" id="btn-logout">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -197,7 +197,7 @@
 
                     <!-- Stats Grid -->
                     <div class="stats-row glass-panel animate-enter animate-delay-1">
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('clientes')" title="Ver Clientes">
                             <div class="stat-icon-wrapper blue">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -211,7 +211,7 @@
                             </div>
                         </div>
                         <div class="stat-divider"></div>
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('reparaciones')" title="Ver Reparaciones en Taller">
                             <div class="stat-icon-wrapper purple">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -226,7 +226,7 @@
                             </div>
                         </div>
                         <div class="stat-divider"></div>
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="document.getElementById('filter-estado').value='listo'; document.getElementById('filter-estado').dispatchEvent(new Event('change')); navigation.navigateTo('reparaciones');" title="Ver Reparaciones Listas">
                             <div class="stat-icon-wrapper cyan">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -236,6 +236,82 @@
                             <div class="stat-info">
                                 <h4 id="stat-completadas" class="stat-value">0</h4>
                                 <p data-i18n="dash_stat_completed" class="stat-label">Listas</p>
+                            </div>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="stat-card stat-clickable" onclick="document.getElementById('filter-estado').value='recibido'; document.getElementById('filter-estado').dispatchEvent(new Event('change')); navigation.navigateTo('reparaciones');" title="Ver Reparaciones Pendientes">
+                            <div class="stat-icon-wrapper orange">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
+                                    stroke="currentColor" stroke-width="2">
+                                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                </svg>
+                            </div>
+                            <div class="stat-info">
+                                <h4 id="stat-pendientes" class="stat-value">0</h4>
+                                <p data-i18n="dash_stat_pending" class="stat-label">Pendientes</p>
+                            </div>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('reparaciones')" title="Ver Reparaciones Recientes">
+                            <div class="stat-icon-wrapper green">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
+                                    stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-info">
+                                <h4 id="stat-recientes" class="stat-value">0</h4>
+                                <p data-i18n="dash_stat_recent" class="stat-label">Recientes</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Stats Row 2: Ventas Hoy + Caja + Citas Hoy -->
+                    <div class="stats-row glass-panel animate-enter animate-delay-1" style="margin-top: var(--spacing-md);">
+                        <div class="stat-card">
+                            <div class="stat-icon-wrapper green">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
+                                    stroke="currentColor" stroke-width="2">
+                                    <line x1="12" y1="1" x2="12" y2="23"></line>
+                                    <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                                </svg>
+                            </div>
+                            <div class="stat-info">
+                                <h4 id="stat-ventas-hoy" class="stat-value">0.00 €</h4>
+                                <p data-i18n="dash_stat_revenue" class="stat-label">Ventas Hoy</p>
+                            </div>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="stat-card">
+                            <div class="stat-icon-wrapper cyan">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
+                                    stroke="currentColor" stroke-width="2">
+                                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                                </svg>
+                            </div>
+                            <div class="stat-info">
+                                <h4 id="stat-caja" class="stat-value">0.00 €</h4>
+                                <p data-i18n="dash_stat_cash" class="stat-label">Caja Actual</p>
+                            </div>
+                        </div>
+                        <div class="stat-divider"></div>
+                        <div class="stat-card">
+                            <div class="stat-icon-wrapper orange">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
+                                    stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </div>
+                            <div class="stat-info">
+                                <h4 id="stat-citas-hoy" class="stat-value">0</h4>
+                                <p data-i18n="dash_stat_citas_hoy" class="stat-label">Citas Hoy</p>
                             </div>
                         </div>
                     </div>
@@ -274,92 +350,97 @@
                             data-i18n="dash_btn_stock">Gestionar Stock</button>
                     </div>
 
+                    <!-- Quick Actions -->
+                    <div class="glass-panel animate-enter animate-delay-2" style="padding: 16px; margin-top: 12px;">
+                        <h3 class="section-title" style="margin-bottom: 12px;" data-i18n="dash_quick_actions">Acciones Rápidas</h3>
+                        <div class="quick-actions-grid" style="grid-template-columns: repeat(5, 1fr); gap: 10px;">
+                            <button class="action-card" onclick="clientsUI.openModal()">
+                                <div class="action-icon purple">👥</div>
+                                <span data-i18n="btn_new_client">Nuevo Cliente</span>
+                            </button>
+                            <button class="action-card" onclick="repairsUI.openModal()">
+                                <div class="action-icon blue">🔧</div>
+                                <span data-i18n="btn_new_repair">Nueva Reparación</span>
+                            </button>
+                            <button class="action-card" onclick="invoicesUI.openModal()">
+                                <div class="action-icon orange">📄</div>
+                                <span data-i18n="btn_new_invoice">Nueva Factura</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('pos')">
+                                <div class="action-icon cyan">🛒</div>
+                                <span data-i18n="nav_pos">TPV / Venta</span>
+                            </button>
+                            <button class="action-card" onclick="appointmentsUI.openModal()">
+                                <div class="action-icon orange">📅</div>
+                                <span data-i18n="btn_new_appointment">Nueva Cita</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('proveedores')">
+                                <div class="action-icon purple">🤝</div>
+                                <span>Proveedores</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('presupuestos')">
+                                <div class="action-icon blue">📋</div>
+                                <span>Presupuestos</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('recordatorios')">
+                                <div class="action-icon orange">⏰</div>
+                                <span>Recordatorios</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('stats')">
+                                <div class="action-icon cyan">📊</div>
+                                <span>Estadísticas</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('inventory')">
+                                <div class="action-icon blue">📦</div>
+                                <span data-i18n="nav_inventario">Inventario</span>
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Charts Row -->
                     <div class="stats-row animate-enter animate-delay-2"
-                        style="display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--spacing-lg); background: transparent; padding: 0; margin-top: var(--spacing-lg); box-shadow: none; border: none;">
-                        <div class="glass-panel" style="padding: 20px; overflow: hidden;">
-                            <h3 class="section-title" style="margin-bottom: 15px;" data-i18n="dash_chart_revenue">
+                        style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px; background: transparent; padding: 0; margin-top: 12px; box-shadow: none; border: none;">
+                        <div class="glass-panel" style="padding: 12px; overflow: hidden;">
+                            <h3 class="section-title" style="margin-bottom: 8px; font-size: 0.8rem;" data-i18n="dash_chart_revenue">
                                 Ingresos (Meses)</h3>
-                            <div style="position: relative; height: 220px; width: 100%;">
+                            <div style="position: relative; height: 140px; width: 100%;">
                                 <canvas id="chart-revenue"></canvas>
                             </div>
                         </div>
-                        <div class="glass-panel" style="padding: 20px; overflow: hidden;">
-                            <h3 class="section-title" style="margin-bottom: 15px;" data-i18n="dash_chart_status">Equipos
-                                por Estado</h3>
-                            <div style="position: relative; height: 220px; width: 100%;">
-                                <canvas id="chart-status"></canvas>
+                        <div class="glass-panel" style="padding: 12px; overflow: hidden;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                                <h3 class="section-title" style="margin:0; font-size:0.8rem;" data-i18n="dash_chart_metrics">Rendimiento</h3>
+                                <select id="metrics-period" class="form-select" style="font-size:0.7rem; padding:2px 6px; height:24px; cursor:pointer;">
+                                    <option value="7" style="background:#2a2a3a; color:#e0e0e0;">7d</option>
+                                    <option value="30" selected style="background:#2a2a3a; color:#e0e0e0;">30d</option>
+                                    <option value="90" style="background:#2a2a3a; color:#e0e0e0;">90d</option>
+                                </select>
+                            </div>
+                            <div style="position: relative; height: 140px; width: 100%;">
+                                <div id="chart-status-metrics" data-period="30" style="height:100%; width:100%;"></div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Quick Actions & Recent Repairs Split -->
-                    <div class="dashboard-split animate-enter animate-delay-2">
-
-                        <!-- Quick Actions Side -->
-                        <div class="dashboard-side">
-                            <h3 class="section-title" data-i18n="dash_quick_actions">Acciones Rápidas</h3>
-                            <div class="quick-actions-grid">
-                                <!-- Clientes -->
-                                <button class="action-card" onclick="clientsUI.openModal()">
-                                    <div class="action-icon purple">👥</div>
-                                    <span data-i18n="btn_new_client">Nuevo Cliente</span>
-                                </button>
-                                <!-- Reparaciones -->
-                                <button class="action-card" onclick="repairsUI.openModal()">
-                                    <div class="action-icon blue">🔧</div>
-                                    <span data-i18n="btn_new_repair">Nueva Reparación</span>
-                                </button>
-                                <!-- Facturas -->
-                                <button class="action-card" onclick="invoicesUI.openModal()">
-                                    <div class="action-icon orange">📄</div>
-                                    <span data-i18n="btn_new_invoice">Nueva Factura</span>
-                                </button>
-                                <!-- TPV -->
-                                <button class="action-card" onclick="navigation.navigateTo('pos')">
-                                    <div class="action-icon cyan">🛒</div>
-                                    <span data-i18n="nav_pos">TPV / Venta</span>
-                                </button>
+                    <!-- Sidebar panels -->
+                    <div class="dashboard-side-panels">
+                        <!-- Mini Stock Alert -->
+                        <div class="stock-alert-mini glass-panel" style="display: none;" id="dash-stock-alert">
+                            <div class="alert-header">
+                                <span style="color: var(--danger);">⚠️ Stock Bajo</span>
                             </div>
-
-                            <!-- Mini Stock Alert -->
-                            <div class="stock-alert-mini glass-panel" style="margin-top: 24px; display: none;"
-                                id="dash-stock-alert">
-                                <div class="alert-header">
-                                    <span style="color: var(--danger);">⚠️ Stock Bajo</span>
-                                </div>
-                                <ul id="dash-stock-list"></ul>
-                            </div>
+                            <ul id="dash-stock-list"></ul>
                         </div>
 
-                        <!-- Recent Repairs Main -->
-                        <div class="dashboard-main">
-                            <div class="section-header">
-                                <h3 class="section-title" data-i18n="dash_recent_repairs">Reparaciones Recientes</h3>
-                                <div class="view-mode-toggle">
-                                    <button class="btn-icon mode-list" title="Lista">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
-                                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <line x1="8" y1="6" x2="21" y2="6"></line>
-                                            <line x1="8" y1="12" x2="21" y2="12"></line>
-                                            <line x1="8" y1="18" x2="21" y2="18"></line>
-                                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                                        </svg>
-                                    </button>
-                                    <button class="btn-icon mode-large active" title="Tarjetas">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
-                                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                        </svg>
-                                    </button>
-                                </div>
+                        <!-- Proximas Citas -->
+                        <div class="stock-alert-mini glass-panel" id="dash-citas-panel">
+                            <div class="alert-header" style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="color: var(--electric-cyan);">📅 Próximas Citas</span>
+                                <a href="#" onclick="navigation.navigateTo('citas'); return false;" style="font-size: 0.8rem; color: var(--text-secondary); text-decoration: none;">Ver todas</a>
                             </div>
-
-                            <div class="cards-grid" id="dashboard-repairs">
-                                <!-- Dynamic Content -->
-                            </div>
+                            <ul id="dash-citas-list" style="list-style: none; padding: 0; margin: 8px 0 0 0;">
+                                <li style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 12px;">No hay citas próximas</li>
+                            </ul>
                         </div>
                     </div>
                 </div>
@@ -450,6 +531,8 @@
                                 data-i18n="ges_net_breakdown">Ingresos - Gastos</div>
                         </div>
                     </div>
+                    <!-- Carry-forward indicator -->
+                    <div id="tax-carryforward" style="display:none;margin-top:12px;padding:8px 14px;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;border-radius:6px;font-size:0.85rem;font-weight:500;color:var(--text-primary);"></div>
                     <!-- Export Controls -->
                     <div
                         style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
@@ -475,6 +558,9 @@
                             data-i18n="ges_export_quarter">Trimestre</button>
                         <button class="btn btn-secondary btn-sm" id="btn-export-year"
                             data-i18n="ges_export_year">Año</button>
+                        <span style="flex:1;"></span>
+                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-detalle"
+                            style="display:none;border-color:#a855f7;color:#a855f7;" data-i18n="ges_fiscal_detail_btn">📋 Ver Detalle</button>
                     </div>
                 </div>
 
@@ -553,6 +639,9 @@
                                                 <th style="padding: 12px; text-align: right; font-weight: 600; color: #a855f7;"
                                                     data-i18n="ges_th_total">
                                                     Total</th>
+                                                <th style="padding: 12px; text-align: center; font-weight: 600; color: #a855f7; font-size:0.8rem;"
+                                                    data-i18n="ges_th_deducible_pct">
+                                                    % Ded.</th>
                                                 <th style="padding: 12px;"></th>
                                             </tr>
                                         </thead>
@@ -697,8 +786,7 @@
                                     style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
                                     <label class="form-label" style="margin:0;"
                                         data-i18n="mod_expense_concepts">Conceptos</label>
-                                    <button type="button" id="btn-add-concepto-row"
-                                        style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 4px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer;">
+                                    <button type="button" id="btn-add-concepto-row" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 0.8rem;">
                                         + Añadir
                                     </button>
                                 </div>
@@ -765,6 +853,15 @@
                                         data-i18n="mod_expense_deducible">Deducible para IRPF (Modelo
                                         130)</span>
                                 </label>
+                            </div>
+
+                            <!-- Porcentaje Deducible (Android parity) -->
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="mod_expense_deducible_pct">% Deducible</label>
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    <input type="range" id="gasto-porcentaje-deducible" min="0" max="100" value="100" style="flex:1; accent-color:var(--electric-cyan);" oninput="document.getElementById('gasto-porcentaje-deducible-val').textContent = this.value + '%'">
+                                    <span id="gasto-porcentaje-deducible-val" style="font-weight:600; min-width:45px; text-align:right; color:var(--electric-cyan);">100%</span>
+                                </div>
                             </div>
 
                             <div style="margin-top: 20px; text-align: right;">
@@ -913,24 +1010,38 @@
                                 <!-- Tipo IVA -->
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                     <div class="form-group">
-                                        <label class="form-label" data-i18n="mod_income_vat_type">Tipo IVA
-                                            Repercutido</label>
+                                        <label class="form-label" id="label-ingreso-tax" data-i18n="mod_income_tax">IVA
+                                            Repercutido (%)</label>
                                         <select id="ingreso-iva-type" class="form-select">
-                                            <option value="21" data-i18n="mod_income_vat_21">21% (General)</option>
-                                            <option value="10" data-i18n="mod_income_vat_10">10% (Reducido)</option>
-                                            <option value="4" data-i18n="mod_income_vat_4">4% (Superreducido)</option>
-                                            <option value="0" data-i18n="mod_income_vat_0">0% (Exento)</option>
+                                            <option value="21">21%</option>
+                                            <option value="10">10%</option>
+                                            <option value="4">4%</option>
+                                            <option value="0">0%</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" id="label-ingreso-ret" data-i18n="mod_income_ret">Retención
+                                            IRPF (%)</label>
+                                        <select id="ingreso-irpf-type" class="form-select">
+                                            <option value="0">0%</option>
+                                            <option value="15">15%</option>
+                                            <option value="7">7%</option>
                                         </select>
                                     </div>
                                     <div
-                                        style="display: flex; justify-content: space-between; font-size: 0.85rem; color: #666;">
+                                        style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
                                         <span data-i18n="mod_income_calc_base">Base Imponible:</span> <b
                                             id="ingreso-calc-base">0.00 €</b>
                                         <span data-i18n="mod_income_calc_vat">Cuota IVA:</span> <b
                                             id="ingreso-calc-iva">0.00 €</b>
                                     </div>
                                     <div
-                                        style="margin-top: 10px; text-align: right; font-size: 1.1rem; font-weight: bold;">
+                                        style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
+                                        <span data-i18n="mod_income_calc_irpf">Retención IRPF:</span> <b
+                                            id="ingreso-calc-irpf" style="color:#ef4444;">0.00 €</b>
+                                    </div>
+                                    <div
+                                        style="margin-top: 10px; text-align: right; font-size: 1.1rem; font-weight: bold; grid-column: span 2;">
                                         <span data-i18n="mod_income_calc_total">Total:</span> <span
                                             id="ingreso-calc-total" style="color: #10b981;">0.00 €</span>
                                     </div>
@@ -974,7 +1085,7 @@
 
     <!-- MODAL NUEVA CITA -->
     <div class="modal-overlay" id="modal-cita">
-        <div class="modal" style="max-width: 500px;">
+        <div class="modal" style="max-width: 520px;">
             <div class="modal-header">
                 <h2 class="modal-title">Nueva Cita</h2>
                 <button class="modal-close" data-close-modal="modal-cita">&times;</button>
@@ -990,14 +1101,50 @@
                         </select>
                     </div>
 
+                    <div class="form-group">
+                        <label class="form-label">Teléfono</label>
+                        <input type="tel" id="cita-telefono" class="form-input" placeholder="Teléfono del cliente">
+                    </div>
+
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
                         <div class="form-group">
                             <label class="form-label">Fecha</label>
-                            <input type="date" id="cita-fecha" class="form-input" required>
+                            <input type="date" id="cita-fecha-native" style="display:none">
+                            <div class="cita-datetime-field" id="cita-fecha-display" onclick="appointmentsUI._openDatePicker()">
+                                <span id="cita-fecha-text" class="cita-datetime-text"></span>
+                                <svg class="cita-datetime-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label class="form-label">Hora</label>
-                            <input type="time" id="cita-hora" class="form-input" required>
+                            <input type="time" id="cita-hora-native" style="display:none">
+                            <div class="cita-datetime-field" id="cita-hora-display" onclick="appointmentsUI._openTimePicker()">
+                                <span id="cita-hora-text" class="cita-datetime-text"></span>
+                                <svg class="cita-datetime-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                        <div class="form-group">
+                            <label class="form-label">Duración</label>
+                            <select id="cita-duracion" class="form-select">
+                                <option value="15">15 min</option>
+                                <option value="30">30 min</option>
+                                <option value="45">45 min</option>
+                                <option value="60" selected>60 min</option>
+                                <option value="90">90 min</option>
+                                <option value="120">120 min</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Estado</label>
+                            <select id="cita-estado" class="form-select">
+                                <option value="pendiente">Pendiente</option>
+                                <option value="confirmada">Confirmada</option>
+                                <option value="completada">Completada</option>
+                                <option value="cancelada">Cancelada</option>
+                            </select>
                         </div>
                     </div>
 
@@ -1013,9 +1160,12 @@
                             placeholder="Detalles adicionales..."></textarea>
                     </div>
 
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-close-modal="modal-cita">Cancelar</button>
-                        <button type="submit" class="btn btn-primary">Guardar Cita</button>
+                    <div class="modal-footer" style="display: flex; justify-content: space-between;">
+                        <button type="button" class="btn btn-danger" id="btn-cita-delete" style="display:none;">Eliminar Cita</button>
+                        <div style="margin-left: auto;">
+                            <button type="button" class="btn btn-secondary" data-close-modal="modal-cita">Cancelar</button>
+                            <button type="submit" class="btn btn-primary">Guardar Cita</button>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -1157,6 +1307,22 @@
                     <span data-i18n="rep_btn_new">Nueva Reparación</span>
                 </button>
             </div>
+            <div class="filter-row">
+                <select class="form-select" id="filter-rep-cliente" style="width: 150px;">
+                    <option value="" data-i18n="filter_all_clientes">Todos los clientes</option>
+                </select>
+                <select class="form-select" id="filter-rep-dispositivo" style="width: 120px;">
+                    <option value="" data-i18n="filter_all_devices">Todos</option>
+                    <option value="movil">📱 Móvil</option>
+                    <option value="tablet">📟 Tablet</option>
+                    <option value="ordenador">💻 PC</option>
+                    <option value="videoconsola">🎮 Consola</option>
+                    <option value="otro">🔧 Otro</option>
+                </select>
+                <input type="date" class="form-input" id="filter-rep-desde" style="width: 140px;" title="Desde">
+                <input type="date" class="form-input" id="filter-rep-hasta" style="width: 140px;" title="Hasta">
+                <button class="btn btn-sm btn-secondary" id="btn-clear-rep-filters" onclick="window.repairsUI && repairsUI.clearFilters()" data-i18n="clear_filters">Limpiar</button>
+            </div>
         </header>
         <div class="content-body">
             <div class="cards-grid" id="reparaciones-grid">
@@ -1179,8 +1345,8 @@
     <div class="view" id="view-facturas">
         <header class="content-header">
             <h1 class="page-title" data-i18n="inv_title">Facturas</h1>
-            <div class="header-actions">
-                <div class="search-container">
+            <div style="flex: 1; text-align: center;">
+                <div class="search-container" style="width: 300px; position: relative; display: inline-block;">
                     <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2">
                         <circle cx="11" cy="11" r="8"></circle>
@@ -1189,6 +1355,8 @@
                     <input type="text" class="search-input" id="search-facturas" autocomplete="off"
                         placeholder="Buscar factura..." data-i18n-placeholder="inv_search_placeholder">
                 </div>
+            </div>
+            <div class="header-actions">
                 <div class="view-mode-toggle">
                     <button class="btn-icon mode-list" title="Lista" data-i18n-title="title_list">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -1228,6 +1396,27 @@
                     </svg>
                     <span data-i18n="inv_btn_new">Nueva Factura</span>
                 </button>
+            </div>
+
+            <div class="filter-row">
+                <select class="form-select" id="filter-fac-cliente" style="width: 150px;">
+                    <option value="" data-i18n="filter_all_clientes">Todos los clientes</option>
+                </select>
+                <select class="form-select" id="filter-fac-tipo" style="width: 130px;">
+                    <option value="" data-i18n="filter_all_types">Todos</option>
+                    <option value="factura">📄 Factura</option>
+                    <option value="presupuesto">📋 Presupuesto</option>
+                </select>
+                <select class="form-select" id="filter-fac-metodo" style="width: 140px;">
+                    <option value="" data-i18n="filter_all_payment">Todos</option>
+                    <option value="EFECTIVO">💵 Efectivo</option>
+                    <option value="TARJETA">💳 Tarjeta</option>
+                    <option value="TRANSFERENCIA">🏦 Transferencia</option>
+                    <option value="OTRO">🔧 Otro</option>
+                </select>
+                <input type="date" class="form-input" id="filter-fac-desde" style="width: 140px;" title="Desde">
+                <input type="date" class="form-input" id="filter-fac-hasta" style="width: 140px;" title="Hasta">
+                <button class="btn btn-sm btn-secondary" id="btn-clear-fac-filters" onclick="window.invoicesUI && invoicesUI.clearFilters()" data-i18n="clear_filters">Limpiar</button>
             </div>
         </header>
         <div class="content-body">
@@ -1342,6 +1531,18 @@
                     <button class="btn-icon" id="today-btn" title="Hoy">
                         <span style="font-size: 0.8rem;">Hoy</span>
                     </button>
+                    <span class="sep"></span>
+                    <button class="btn btn-sm" id="btn-view-toggle" title="Cambiar vista" style="margin-left: 8px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                        <span>Lista</span>
+                    </button>
+                </div>
+                <div class="cita-filter-bar">
+                    <button class="cita-filter-tab active" data-filter="todas">Todas</button>
+                    <button class="cita-filter-tab" data-filter="pendiente">Pendiente</button>
+                    <button class="cita-filter-tab" data-filter="confirmada">Confirmada</button>
+                    <button class="cita-filter-tab" data-filter="completada">Completada</button>
+                    <button class="cita-filter-tab" data-filter="cancelada">Cancelada</button>
                 </div>
                 <button class="btn btn-primary" id="btn-add-cita">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1353,11 +1554,16 @@
                 </button>
             </div>
         </header>
-        <div class="content-body" style="overflow: hidden;">
+        <div class="content-body" style="overflow: hidden;" id="citas-view-container">
             <div class="calendar-container">
                 <div class="calendar-main">
                     <div class="calendar-grid" id="calendar-grid">
                         <!-- Calendar Generated by JS -->
+                    </div>
+                    <div id="citas-list-view" style="display: none;">
+                        <div id="citas-list-container">
+                            <!-- List generated by JS -->
+                        </div>
                     </div>
                 </div>
                 <div class="calendar-sidebar">
@@ -1411,6 +1617,10 @@
                     </button>
                 </div>
                 <div style="display: flex; gap: var(--spacing-sm); align-items: center;">
+                    <button class="btn btn-secondary btn-sm" onclick="navigation.navigateTo('caja-historico')"
+                        title="Historial de Caja">
+                        📋
+                    </button>
                     <button class="btn btn-secondary" onclick="app.toggleFullscreen()">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
@@ -1501,18 +1711,24 @@
 
                 <!-- Cart Footer (Totals & Pay) -->
                 <div style="padding: 20px; background: var(--bg-card); border-top: 1px solid var(--border-color);">
-                    <div
-                        style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; color: var(--text-secondary);">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; color: var(--text-secondary);">
                         <span data-i18n="pos_subtotal">Subtotal</span>
                         <span id="pos-total-subtotal">0.00 €</span>
                     </div>
-                    <div
-                        style="display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 0.9rem; color: var(--text-secondary);">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; color: var(--text-secondary);">
                         <span data-i18n="pos_taxes">Impuestos</span>
                         <span id="pos-total-tax">0.00 €</span>
                     </div>
-                    <div
-                        style="display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.5rem; font-weight: bold; color: var(--electric-cyan);">
+                    <!-- Discount -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 0.85rem;">
+                        <span style="color: var(--text-secondary);" data-i18n="pos_discount">Dto.</span>
+                        <div style="display:flex;align-items:center;gap:4px;">
+                            <input type="number" id="pos-discount-pct" class="form-input" min="0" max="100" step="0.5" value="0" style="width:50px;text-align:right;padding:2px 4px;font-size:0.85rem;">
+                            <span style="color:var(--text-secondary);">%</span>
+                            <span id="pos-discount-amount" style="color:var(--text-secondary);width:60px;text-align:right;">0.00 €</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.5rem; font-weight: bold; color: var(--electric-cyan);">
                         <span data-i18n="pos_total">TOTAL</span>
                         <span id="pos-total-total">0.00 €</span>
                     </div>
@@ -1526,49 +1742,126 @@
         </div>
     </div>
 
+    <!-- VIEW HISTORIAL CAJA -->
+    <div class="view" id="view-caja-historico">
+        <header class="content-header">
+            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <button class="btn btn-secondary" onclick="navigation.navigateTo('pos')" style="padding: 6px 12px;">
+                        ← Volver a TPV
+                    </button>
+                    <h1 class="page-title">📋 Historial de Caja</h1>
+                </div>
+                <button class="btn btn-secondary btn-sm" onclick="window.cajaHistoricoUI.refresh()">
+                    🔄 Refrescar
+                </button>
+            </div>
+        </header>
+        <div class="content-body" style="padding: var(--spacing-lg);">
+            <div id="caja-historico-list" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            <div id="caja-historico-empty" style="text-align: center; padding: 60px 20px; color: var(--text-muted);">
+                <div style="font-size: 3rem; margin-bottom: 15px;">📭</div>
+                <p>No hay sesiones de caja guardadas.</p>
+                <p style="font-size: 0.85rem;">Las sesiones aparecerán aquí después de cerrar caja en el TPV.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="view" id="view-cliente-detalle">
+        <div class="content-body" style="padding: var(--spacing-lg);">
+            <div id="view-cliente-detalle-content"></div>
+        </div>
+    </div>
+
+    <div class="view" id="view-recordatorios">
+    </div>
+
+    <div class="view" id="view-stats">
+    </div>
+
+    <div class="view" id="view-presupuestos">
+    </div>
+
     <!-- MODAL COBRO POS -->
     <div class="modal-overlay" id="modal-pos-pay">
-        <div class="modal" style="max-width: 400px;">
+        <div class="modal" style="max-width: 480px;">
             <div class="modal-header">
-                <h2 class="modal-title">Finalizar Venta</h2>
+                <h2 class="modal-title" data-i18n="pos_pay_title">Finalizar Venta</h2>
                 <button class="modal-close" data-close-modal="modal-pos-pay">&times;</button>
             </div>
             <div class="modal-body">
                 <div style="text-align: center; margin-bottom: 20px;">
-                    <p style="color: var(--text-secondary); margin-bottom: 5px;">Total a Pagar</p>
-                    <h1 id="pos-pay-total" style="font-size: 2.5rem; color: var(--electric-cyan); margin: 0;">
-                        0.00 €</h1>
+                    <p style="color: var(--text-secondary); margin-bottom: 5px;" data-i18n="pos_total_to_pay">Total a Pagar</p>
+                    <h1 id="pos-pay-total" style="font-size: 2.5rem; color: var(--electric-cyan); margin: 0;">0.00 €</h1>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">Método de Pago</label>
-                    <div class="segmented-control" style="margin-bottom: 15px;">
-                        <button type="button" class="segmented-option active" data-method="cash" id="btn-pay-cash">
-                            <span>💵 Efectivo</span>
-                        </button>
-                        <button type="button" class="segmented-option" data-method="card" id="btn-pay-card">
-                            <span>💳 Tarjeta</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="pos-cash-container">
+                <!-- Single payment method area -->
+                <div id="pos-pay-methods-single">
                     <div class="form-group">
-                        <label class="form-label">Entregado</label>
-                        <input type="text" inputmode="decimal" id="pos-pay-amount" class="form-input"
-                            style="font-size: 1.2rem; text-align: center;" placeholder="0,00">
+                        <label class="form-label" data-i18n="pos_pay_method">Método de Pago</label>
+                        <div class="segmented-control" style="margin-bottom: 15px; flex-wrap: wrap;">
+                            <button type="button" class="segmented-option active" data-method="cash" id="btn-pay-cash"><span>💵 Efectivo</span></button>
+                            <button type="button" class="segmented-option" data-method="card" id="btn-pay-card"><span>💳 Tarjeta</span></button>
+                            <button type="button" class="segmented-option" data-method="transfer" id="btn-pay-transfer"><span>🏦 Transferencia</span></button>
+                            <button type="button" class="segmented-option" data-method="bizum" id="btn-pay-bizum"><span>📱 Bizum</span></button>
+                        </div>
                     </div>
-                    <div
-                        style="display: flex; justify-content: space-between; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 8px;">
-                        <span style="font-weight: bold;">Cambio:</span>
-                        <span id="pos-pay-change" style="font-weight: bold; color: var(--status-completed);">0.00
-                            €</span>
+
+                    <div id="pos-cash-container">
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="pos_pay_cash_received">Entregado</label>
+                            <input type="text" inputmode="decimal" id="pos-pay-amount" class="form-input" style="font-size: 1.2rem; text-align: center;" placeholder="0,00">
+                        </div>
+                        <!-- Denomination assistant -->
+                        <div id="pos-denom-section" style="margin-bottom:10px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                                <span style="font-size:0.8rem;color:var(--text-secondary);" data-i18n="pos_denom_title">Desglose billetes/monedas</span>
+                                <span id="pos-denom-total" style="font-weight:600;color:var(--electric-cyan);font-size:0.9rem;">0.00 €</span>
+                            </div>
+                            <div id="pos-denom-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 8px;">
+                            <span style="font-weight: bold;" data-i18n="pos_change">Cambio:</span>
+                            <span style="font-weight: bold; display:flex; flex-direction:column; align-items:flex-end;">
+                                <span id="pos-pay-change" style="font-weight: bold; color: var(--status-completed);">0.00 €</span>
+                                <span id="pos-change-denoms" style="font-size:0.7rem;color:var(--text-secondary);"></span>
+                            </span>
+                        </div>
                     </div>
+                </div>
+
+                <!-- Split toggle button -->
+                <div style="text-align:center;margin:10px 0;">
+                    <button type="button" id="btn-pos-split-toggle" class="btn btn-sm btn-secondary" style="font-size:0.8rem;padding:6px 12px;">🔀 Pago Mixto</button>
+                </div>
+
+                <!-- Split payment container (hidden by default) -->
+                <div id="pos-split-container" style="display:none;">
+                    <div style="font-size:0.9rem;font-weight:600;margin-bottom:8px;" data-i18n="pos_split_title">Distribuir pago</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div style="padding:8px;background:rgba(251,191,36,0.1);border-radius:8px;border:1px solid rgba(251,191,36,0.2);">
+                            <div style="font-size:0.75rem;color:#f59e0b;">💵 Efectivo</div>
+                            <input type="text" inputmode="decimal" id="pos-split-cash" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                        </div>
+                        <div style="padding:8px;background:rgba(99,102,241,0.1);border-radius:8px;border:1px solid rgba(99,102,241,0.2);">
+                            <div style="font-size:0.75rem;color:#6366f1;">💳 Tarjeta</div>
+                            <input type="text" inputmode="decimal" id="pos-split-card" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                        </div>
+                        <div style="padding:8px;background:rgba(16,185,129,0.1);border-radius:8px;border:1px solid rgba(16,185,129,0.2);">
+                            <div style="font-size:0.75rem;color:#10b981;">🏦 Transferencia</div>
+                            <input type="text" inputmode="decimal" id="pos-split-transfer" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                        </div>
+                        <div style="padding:8px;background:rgba(236,72,153,0.1);border-radius:8px;border:1px solid rgba(236,72,153,0.2);">
+                            <div style="font-size:0.75rem;color:#ec4899;">📱 Bizum</div>
+                            <input type="text" inputmode="decimal" id="pos-split-bizum" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                        </div>
+                    </div>
+                    <div id="pos-split-remaining" style="text-align:center;margin-top:8px;font-size:0.85rem;font-weight:500;"></div>
                 </div>
 
                 <!-- Client Selection Optional -->
                 <div class="form-group" style="margin-top: 15px;">
-                    <label class="form-label">Cliente (Opcional)</label>
+                    <label class="form-label" data-i18n="pos_client_optional">Cliente (Opcional)</label>
                     <select id="pos-client-select" class="form-select" style="width: 100%;">
                         <option value="">Cliente General / Contado</option>
                     </select>
@@ -1576,14 +1869,10 @@
 
                 <div id="pos-success-container" style="display: none; text-align: center; padding: 20px;">
                     <div style="font-size: 3rem; margin-bottom: 10px;">✅</div>
-                    <h3 style="color: var(--text-primary); margin-bottom: 20px;" data-i18n="pos_sale_success">
-                        Venta Finalizada</h3>
-
+                    <h3 style="color: var(--text-primary); margin-bottom: 20px;" data-i18n="pos_sale_success">Venta Finalizada</h3>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
-                        <button id="btn-pos-print-last" class="btn btn-primary full-width"
-                            style="background: var(--electric-cyan); color: #000;">
-                            <i class="fas fa-print"></i> <span data-i18n="pos_print_ticket">Imprimir
-                                Ticket</span>
+                        <button id="btn-pos-print-last" class="btn btn-cyan full-width">
+                            <i class="fas fa-print"></i> <span data-i18n="pos_print_ticket">Imprimir Ticket</span>
                         </button>
                         <button id="btn-pos-new-sale" class="btn btn-secondary full-width">
                             <i class="fas fa-plus"></i> <span data-i18n="pos_new_sale">Nueva Venta</span>
@@ -1592,10 +1881,8 @@
                 </div>
 
                 <div class="modal-buttons" id="pos-pay-actions">
-                    <button class="btn btn-secondary"
-                        onclick="document.getElementById('modal-pos-pay').classList.remove('active')">Cancelar</button>
-                    <button class="btn btn-primary" onclick="window.posUI.finalizeSale()">Confirmar
-                        Venta</button>
+                    <button class="btn btn-secondary" onclick="document.getElementById('modal-pos-pay').classList.remove('active')">Cancelar</button>
+                    <button class="btn btn-primary" id="btn-pos-confirm" data-i18n="pos_confirm_sale">Confirmar Venta</button>
                 </div>
             </div>
         </div>
@@ -1762,11 +2049,11 @@
                         Selecciona el tipo de datos que deseas importar desde tu archivo CSV:
                     </p>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
-                        <button class="btn btn-secondary" id="btn-import-type-clients" style="flex-direction: column; padding: 25px 15px; gap: 12px; font-size: 1.1rem; border-color: rgba(0, 255, 204, 0.2);">
+                        <button class="btn btn-secondary" id="btn-import-type-clients" style="flex-direction: column; padding: 25px 15px; gap: 12px; font-size: 1.1rem;">
                             <span style="font-size: 2.5rem;">👥</span>
                             <span>Clientes</span>
                         </button>
-                        <button class="btn btn-secondary" id="btn-import-type-stock" style="flex-direction: column; padding: 25px 15px; gap: 12px; font-size: 1.1rem; border-color: rgba(0, 255, 204, 0.2);">
+                        <button class="btn btn-secondary" id="btn-import-type-stock" style="flex-direction: column; padding: 25px 15px; gap: 12px; font-size: 1.1rem;">
                             <span style="font-size: 2.5rem;">📦</span>
                             <span>Inventario / Stock</span>
                         </button>
@@ -1850,38 +2137,56 @@
 
             <!-- CONFIGURACIÓN -->
             <style>
-                /* Estilos Pestañas Pro */
+                /* Estilos Pestañas Cyberpunk */
                 .settings-tabs {
                     display: flex;
-                    gap: 12px !important;
+                    gap: 6px !important;
                     margin-bottom: var(--spacing-md);
-                    background: var(--bg-secondary);
+                    background: #050512;
                     padding: 6px !important;
-                    border-radius: 12px;
-                    border: 1px solid var(--border-color);
+                    border-radius: 0;
+                    border: 1px solid var(--cyber-cyan);
+                    border-bottom: 2px solid var(--cyber-pink);
                     overflow-x: auto;
+                    box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
                 }
 
                 .settings-tab-btn {
                     flex: 1;
                     padding: 10px 16px;
-                    border: 3px solid transparent;
-                    background: transparent;
+                    border: 1px solid #151535;
+                    background: #000000;
                     color: var(--text-secondary);
-                    border-radius: 8px;
+                    border-radius: 0;
                     cursor: pointer;
-                    font-weight: 500;
-                    transition: all 0.2s ease;
+                    font-weight: 700;
+                    font-size: 0.8rem;
+                    letter-spacing: 1px;
+                    text-transform: uppercase;
+                    transition: all 0.2s ease-in-out;
                     display: flex;
                     align-items: center;
                     justify-content: center;
                     gap: 8px;
                     white-space: nowrap;
+                    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
                 }
 
                 .settings-tab-btn:hover {
-                    background: rgba(255, 255, 255, 0.05);
-                    color: var(--text-primary);
+                    background: rgba(0, 240, 255, 0.05);
+                    color: var(--cyber-cyan);
+                    border-color: rgba(0, 240, 255, 0.4);
+                    text-shadow: var(--text-glow-blue);
+                    box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+                }
+
+                .settings-tab-btn.active {
+                    background: #000000;
+                    color: var(--cyber-pink);
+                    border-color: var(--cyber-pink);
+                    border-bottom: 2px solid var(--cyber-pink);
+                    text-shadow: var(--text-glow-pink);
+                    box-shadow: 0 0 15px rgba(255, 0, 85, 0.4);
                 }
 
                 /* WhatsApp Template Textareas */
@@ -1892,12 +2197,6 @@
                     padding: 15px;
                     resize: vertical;
                     font-size: 0.95rem;
-                }
-
-                .settings-tab-btn.active {
-                    background: var(--bg-primary);
-                    color: var(--accent-color);
-                    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
                 }
 
                 .settings-tab-content {
@@ -2011,6 +2310,11 @@
                                     <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_field_phone">Teléfono</label>
                                     <input type="tel" class="form-input" id="company-phone" placeholder="+34 600 000 000"
                                         data-i18n-placeholder="set_field_phone_placeholder" style="padding: 8px;">
+                                </div>
+
+                                <div class="form-group" style="margin-bottom: var(--spacing-sm);">
+                                    <label class="form-label" style="font-size: 0.85rem;">Email</label>
+                                    <input type="email" class="form-input" id="company-email" placeholder="email@ejemplo.com" style="padding: 8px;">
                                 </div>
 
                                 <div style="text-align: center; margin-top: 12px;">
@@ -2511,11 +2815,21 @@
                                 </div>
                                 <div class="template-collapse">
                                     <div class="template-collapse-header" data-target="tpl-entregado">
-                                        <span class="form-label">Mensaje Entrega</span>
+                                        <span class="form-label">Mensaje Entrega — Recogida en taller</span>
                                         <span class="template-collapse-icon">➕</span>
                                     </div>
                                     <div class="template-collapse-body" id="body-tpl-entregado">
                                         <textarea id="tpl-entregado" class="form-input" rows="6"
+                                            placeholder="Hola {CLIENTE}, su {MODELO} ya está listo..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-entregado-domicilio">
+                                        <span class="form-label">Mensaje Entrega — A domicilio</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-entregado-domicilio">
+                                        <textarea id="tpl-entregado-domicilio" class="form-input" rows="6"
                                             placeholder="Hola {CLIENTE}, su {MODELO} ya está listo..."></textarea>
                                     </div>
                                 </div>
@@ -2587,39 +2901,82 @@
 
                 <div class="settings-column">
 
-                    <!-- GOOGLE DRIVE -->
+                    <!-- GOOGLE (Drive + Calendar) -->
                     <div class="card">
                         <div class="card-header">
                             <div>
-                                <h3 class="card-title" data-i18n="settings_drive_title">Google Drive</h3>
+                                <h3 class="card-title" data-i18n="settings_google_title">☁️ Google</h3>
                             </div>
                         </div>
                         <div class="card-body">
-                            <div id="cloud-sync-status"
-                                style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
-                                <span id="drive-status-text"
-                                    style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
-                                    data-i18n="set_drive_status_unknown">Estado Desconocido</span>
+                            <!-- Drive subsection -->
+                            <div style="margin-bottom: 16px;">
+                                <h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 10px; color: var(--text-primary);">&nbsp;—&nbsp;<span data-i18n="settings_drive_title">Drive</span></h4>
+                                <div id="cloud-sync-status"
+                                    style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
+                                    <span id="drive-status-text"
+                                        style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
+                                        data-i18n="set_drive_status_unknown">Estado Desconocido</span>
+                                </div>
+                                <button class="btn btn-warning" id="btn-drive-connect"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                                    onclick="window.settingsUI.handleConnectDrive()">
+                                    ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
+                                </button>
+                                <button class="btn btn-disconnect" id="btn-drive-disconnect"
+                                    style="width: 100%; display: none; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                                    onclick="window.settingsUI.handleDisconnectDrive()">
+                                    ⛔ <span>Desconectar Drive</span>
+                                </button>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                                    <button class="btn btn-secondary" id="btn-drive-upload"
+                                        style="display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.handleDriveUpload()">
+                                        📤 <span data-i18n="set_drive_btn_upload">Subir Copia</span>
+                                    </button>
+                                    <button class="btn btn-secondary" id="btn-drive-list"
+                                        style="display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.handleDriveShowBackups()">
+                                        📋 <span data-i18n="set_drive_btn_list">Ver Copias</span>
+                                    </button>
+                                </div>
+                                <div id="drive-autobackup-row" style="display: none; align-items: center; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--border-color);">
+                                    <input type="checkbox" id="drive-autobackup-enabled" style="accent-color: var(--accent-color);"
+                                        onchange="window.settingsUI._onDriveAutoBackupToggle()">
+                                    <label for="drive-autobackup-enabled" style="font-size: 0.8rem; color: var(--text-secondary); cursor: pointer;">
+                                        <span data-i18n="set_drive_autobackup_label">Subir copia automática también a Google Drive</span>
+                                    </label>
+                                </div>
+                                <!-- Drive Photo Sync Status -->
+                                <div id="drive-photo-sync-row" style="display: none; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-color);">
+                                    <h4 style="font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; color: var(--accent-color);">📸 Fotos en reparaciones</h4>
+                                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                        <span id="drive-photo-sync-status" style="font-size: 0.8rem; color: var(--text-secondary);"></span>
+                                    </div>
+                                </div>
                             </div>
-                            <details style="margin-bottom: 12px; border-bottom: 1px dashed var(--border-color); padding-bottom: 12px;">
-                                <summary style="font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 8px;" data-i18n="set_drive_advanced">⚙️ Configuración Avanzada (Opcional)</summary>
-                                <label style="font-size: 0.75rem; color: var(--text-secondary); display: block; margin-bottom: 4px;">Google Client ID (Personalizado)</label>
-                                <input type="text" id="drive-client-id" class="form-input" placeholder="Introduce tu Client ID..." style="font-size: 0.8rem; padding: 8px; width: 100%; background: var(--bg-primary);"
-                                    onchange="if(window.db) db.setConfig('google_client_id', this.value).then(()=> { app.showToast('Client ID actualizado. Reinicia para aplicar.', 'info'); })">
-                            </details>
-                            <button class="btn btn-warning" id="btn-drive-connect"
-                                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
-                                onclick="window.settingsUI.handleConnectDrive()">
-                                ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
-                            </button>
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                                <button class="btn btn-secondary" id="btn-backup-drive"
-                                    style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(34, 197, 94, 0.15)); border-color: rgba(16, 185, 129, 0.4);"
-                                    onclick="window.settingsUI.handleDriveBackup()">Guardar Copia</button>
-                                <button class="btn btn-secondary" id="btn-restore-drive"
-                                    style="display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(217, 119, 6, 0.25)); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 600;"
-                                    onclick="window.settingsUI.handleDriveRestore()">
-                                    <span data-i18n="set_drive_btn_restore">Restaurar</span>
+
+                            <hr style="border: none; border-top: 1px solid var(--border-color); margin: 16px 0;">
+
+                            <!-- Calendar subsection -->
+                            <div style="margin-top: 16px;">
+                                <h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 10px; color: var(--text-primary);">&nbsp;—&nbsp;<span data-i18n="settings_calendar_title">Calendar</span></h4>
+                                <div id="calendar-sync-status"
+                                    style="margin-bottom: var(--spacing-sm); padding: var(--spacing-sm); border-radius: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
+                                    <span id="calendar-status-text"
+                                        style="font-weight: bold; font-size: 0.8rem; color: var(--text-secondary);"
+                                        data-i18n="set_cal_status_disconnected">Desconectado</span>
+                                </div>
+                                <button class="btn btn-warning" id="btn-calendar-connect"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
+                                    onclick="window.settingsUI.toggleCalendarConnect()">
+                                    <span id="calendar-btn-icon">📅</span>
+                                    <span id="calendar-btn-text">Conectar Google Calendar</span>
+                                </button>
+                                <button class="btn btn-secondary" id="btn-calendar-sync-all"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600;"
+                                    onclick="window.settingsUI.handleSyncAllCalendar()">
+                                    🔄 <span data-i18n="set_cal_btn_sync_all">Sincronizar todas las citas</span>
                                 </button>
                             </div>
                         </div>
@@ -2652,7 +3009,7 @@
                                     <div id="export-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
                                         ZIP con backup_data.json (14 entidades sin wrapper) + metadata.json + CSVs + PDFs + fotos JPEG 40%.
                                     </div>
-                                    <button class="btn btn-primary btn-sm" id="btn-execute-export" style="width: 100%; justify-content: center;">
+                                    <button class="btn btn-primary" id="btn-execute-export" style="width: 100%; justify-content: center;">
                                         Exportar
                                     </button>
                                 </div>
@@ -2672,10 +3029,10 @@
                                     </div>
                                     <input type="file" id="backup-input-file" accept=".json,.zip,.csv" style="display: none;">
                                     <input type="file" id="import-input-csv" accept=".csv" style="display: none;">
-                                    <button class="btn btn-secondary btn-sm" id="btn-execute-import" style="width: 100%; justify-content: center; border-color: #ffa500; color: #ffa500;">
+                                    <button class="btn btn-warning" id="btn-execute-import" style="width: 100%; justify-content: center;">
                                         Importar
                                     </button>
-                                    <button class="btn btn-secondary btn-sm" id="btn-trigger-import-csv" style="display: none;">CSV</button>
+                                    <button class="btn btn-secondary" id="btn-trigger-import-csv" style="display: none;">CSV</button>
                                 </div>
 
                             </div>
@@ -2694,7 +3051,7 @@
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
                                 <div>
                                     <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_invoice">Carpeta Facturas</label>
-                                    <button class="btn btn-secondary btn-sm" id="btn-pick-invoice-folder"
+                                    <button class="btn btn-secondary" id="btn-pick-invoice-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickInvoiceFolder()">
                                         📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
@@ -2703,7 +3060,7 @@
                                 </div>
                                 <div>
                                     <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_ticket">Carpeta Tickets</label>
-                                    <button class="btn btn-secondary btn-sm" id="btn-pick-ticket-folder"
+                                    <button class="btn btn-secondary" id="btn-pick-ticket-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickTicketFolder()">
                                         📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
@@ -2732,7 +3089,7 @@
                                         <span data-i18n="set_backup_auto_enable">Automático</span>
                                     </label>
                                 </div>
-                                <button class="btn btn-primary btn-sm" id="btn-setup-autobackup"
+                                <button class="btn btn-primary" id="btn-setup-autobackup"
                                     data-i18n="set_backup_btn_setup"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
                                     📂 <span>Configurar Carpeta de Backup</span>
@@ -2783,6 +3140,28 @@
                                     onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
                                     🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AUTENTICACIÓN BIOMÉTRICA -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">🔒 Autenticación Biométrica</h3>
+                                <p class="card-subtitle">Windows Hello / Huella digital</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:12px;">
+                                Usa Windows Hello para acceder sin introducir PIN.
+                            </p>
+                            <div id="biometric-status" style="font-size:0.85rem; margin-bottom:12px; padding:8px 12px; border-radius:6px; background:var(--bg-secondary);">
+                                Comprobando disponibilidad...
+                            </div>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                                <button class="btn btn-primary" id="btn-biometric-enroll" style="display:none;">🔐 Activar huella digital</button>
+                                <button class="btn btn-secondary" id="btn-biometric-disable" style="display:none;">❌ Desactivar</button>
                             </div>
                         </div>
                     </div>
@@ -3436,6 +3815,10 @@
                             <input type="date" class="form-input" id="reparacion-fecha-entrega">
                         </div>
                         <div class="form-group">
+                            <label class="form-label">Fecha Estimada Finalización</label>
+                            <input type="date" class="form-input" id="reparacion-fecha-estimada">
+                        </div>
+                        <div class="form-group">
                             <label class="form-label">Meses de Garantía</label>
                             <select class="form-select" id="reparacion-garantia-meses">
                                 <option value="0">Sin garantía</option>
@@ -3538,6 +3921,14 @@
                             <input type="file" id="repair-photo-upload" hidden accept="image/*" multiple
                                 onchange="repUI.handlePhotoUpload(this.files)">
                         </div>
+                        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+                            <button type="button" class="btn btn-accent btn-sm" onclick="repUI.manualSyncToDrive()"
+                                style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.75rem;"
+                                id="btn-drive-sync-photos">
+                                ☁️ Google Drive
+                            </button>
+                            <span id="drive-sync-status" style="font-size: 0.7rem; color: var(--text-secondary);"></span>
+                        </div>
 
                         <p style="font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 8px; font-style: italic; opacity: 0.8;"
                             data-i18n="rep_photos_tip">
@@ -3553,7 +3944,7 @@
                     <!-- Sección: RGPD, Garantía y Firma del Cliente -->
                     <h4 style="color: var(--electric-cyan); margin: var(--spacing-lg) 0 var(--spacing-md); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;"
                         data-i18n="rep_section_legal">
-                        📋 Condiciones, RGPD y Firma</h4>
+                        📋 Condiciones, RGPD y Firmas</h4>
 
                     <!-- Legal Text Container -->
                     <div id="rgpd-legal-container"
@@ -3657,50 +4048,81 @@
                         </div>
                     </div>
 
-                    <!-- Signature Canvas (hidden until checkbox is checked for local signing) -->
-                    <div id="signature-canvas-area"
-                        style="opacity: 0.3; pointer-events: none; transition: all 0.3s ease;">
-                        <div style="background: white; border-radius: 8px; padding: 5px; margin-bottom: 10px;">
-                            <canvas id="signature-pad" width="400" height="150"
-                                style="width: 100%; height: 150px; cursor: crosshair; touch-action: none; background: #fff;"></canvas>
+                    <!-- ====== FIRMA DE RECEPCIÓN (ENTRADA) ====== -->
+                    <div class="sig-section" data-sig-type="entry" style="margin-bottom: 16px; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-size: 0.82rem; color: var(--electric-blue); font-weight: 600;">📥 Firma de Recepción (Entrada)</span>
+                            <span style="font-size: 0.72rem; color: var(--text-tertiary;" id="sig-status-entry">Sin firmar</span>
+                        </div>
+                        <div id="signature-canvas-area-entry"
+                            style="opacity: 0.3; pointer-events: none; transition: all 0.3s ease;">
+                            <div style="background: white; border-radius: 8px; padding: 5px; margin-bottom: 10px;">
+                                <canvas class="sig-pad" id="sig-pad-entry" width="400" height="150"
+                                    style="width: 100%; height: 150px; cursor: crosshair; touch-action: none; background: #fff;"></canvas>
+                            </div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                            <button type="button" class="btn-sig-clear btn btn-sm"
+                                data-sig-type="entry"
+                                style="color: var(--danger); background: rgba(255, 71, 87, 0.1);" data-i18n="btn_clear">
+                                🗑️ Limpiar
+                            </button>
+                            <button type="button" class="btn-sig-local btn btn-sm"
+                                data-sig-type="entry"
+                                style="color: var(--status-success); background: rgba(0, 255, 198, 0.1);"
+                                title="Firma sin Internet (Vía WiFi local)" data-i18n-title="btn_local_sig_title"
+                                data-i18n="btn_local_sig">
+                                📶 Local (Offline)
+                            </button>
+                        </div>
+                        <div class="sig-qr-container" id="sig-qr-entry"
+                            style="display: none; text-align: center; margin-top: 10px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px; border: 1px dashed var(--primary);">
+                            <div class="sig-qr-content" style="background: white; padding: 10px; display: inline-block; border-radius: 10px; margin-bottom: 10px;"></div>
+                            <div style="font-size: 0.75rem; color: var(--primary);"><span class="spinner-small"></span> Esperando firma...</div>
+                            <button type="button" class="btn-sig-cancel-qr btn btn-sm"
+                                style="margin-top: 10px; opacity: 0.6; cursor: pointer; border: none; background: transparent; color: white; text-decoration: underline;">
+                                Cancelar y firmar aquí
+                            </button>
                         </div>
                     </div>
 
-                    <div
-                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing-lg); gap: 10px;">
-                        <button type="button" id="btn-clear-signature" class="btn btn-sm"
-                            style="color: var(--danger); background: rgba(255, 71, 87, 0.1);" data-i18n="btn_clear">
-                            🗑️ Limpiar
-                        </button>
-
-                        <button type="button" id="btn-local-signature" class="btn btn-sm"
-                            style="color: var(--status-success); background: rgba(0, 255, 198, 0.1);"
-                            title="Firma sin Internet (Vía WiFi local)" data-i18n-title="btn_local_sig_title"
-                            data-i18n="btn_local_sig">
-                            📶 Local (Offline)
-                        </button>
-                        <span style="font-size: 0.75rem; color: var(--text-secondary); flex-grow: 1; text-align: right;"
-                            data-i18n="label_signature">✍️
-                            Firma</span>
-                    </div>
-
-                    <!-- QR Container for Remote Signature (Shared by local/remote flow) -->
-                    <div id="remote-signature-qr-container"
-                        style="display: none; text-align: center; margin-bottom: 20px; padding: 20px; background: rgba(255,255,255,0.05); border-radius: 16px; border: 1px dashed var(--primary);">
-                        <div id="remote-signature-qr"
-                            style="background: white; padding: 10px; display: inline-block; border-radius: 10px; margin-bottom: 10px;">
-                            <!-- QR Image will be injected here -->
+                    <!-- ====== FIRMA DE ENTREGA (RECOGIDA) ====== -->
+                    <div class="sig-section" data-sig-type="pickup" style="margin-bottom: 16px; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-size: 0.82rem; color: var(--status-completed); font-weight: 600;">📤 Firma de Entrega (Recogida)</span>
+                            <span style="font-size: 0.72rem; color: var(--text-tertiary);" id="sig-status-pickup">Sin firmar</span>
                         </div>
-                        <div
-                            style="font-size: 0.75rem; color: var(--primary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
-                            <div><span class="spinner-small"></span> Esperando firma...</div>
+                        <div id="signature-canvas-area-pickup"
+                            style="opacity: 0.3; pointer-events: none; transition: all 0.3s ease;">
+                            <div style="background: white; border-radius: 8px; padding: 5px; margin-bottom: 10px;">
+                                <canvas class="sig-pad" id="sig-pad-pickup" width="400" height="150"
+                                    style="width: 100%; height: 150px; cursor: crosshair; touch-action: none; background: #fff;"></canvas>
+                            </div>
                         </div>
-                        <button type="button" id="btn-cancel-remote-signature" class="btn btn-sm"
-                            style="margin-top: 15px; opacity: 0.6; cursor: pointer; border: none; background: transparent; color: white; text-decoration: underline;">
-                            Cancelar y firmar aquí
-                        </button>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                            <button type="button" class="btn-sig-clear btn btn-sm"
+                                data-sig-type="pickup"
+                                style="color: var(--danger); background: rgba(255, 71, 87, 0.1);" data-i18n="btn_clear">
+                                🗑️ Limpiar
+                            </button>
+                            <button type="button" class="btn-sig-local btn btn-sm"
+                                data-sig-type="pickup"
+                                style="color: var(--status-success); background: rgba(0, 255, 198, 0.1);"
+                                title="Firma sin Internet (Vía WiFi local)" data-i18n-title="btn_local_sig_title"
+                                data-i18n="btn_local_sig">
+                                📶 Local (Offline)
+                            </button>
+                        </div>
+                        <div class="sig-qr-container" id="sig-qr-pickup"
+                            style="display: none; text-align: center; margin-top: 10px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px; border: 1px dashed var(--primary);">
+                            <div class="sig-qr-content" style="background: white; padding: 10px; display: inline-block; border-radius: 10px; margin-bottom: 10px;"></div>
+                            <div style="font-size: 0.75rem; color: var(--primary);"><span class="spinner-small"></span> Esperando firma...</div>
+                            <button type="button" class="btn-sig-cancel-qr btn btn-sm"
+                                style="margin-top: 10px; opacity: 0.6; cursor: pointer; border: none; background: transparent; color: white; text-decoration: underline;">
+                                Cancelar y firmar aquí
+                            </button>
+                        </div>
                     </div>
-
 
                 </div>
                 <div class="modal-footer">
@@ -3994,8 +4416,8 @@
                     <!-- Tipo Factura / Presupuesto -->
                     <input type="hidden" id="factura-tipo" value="factura">
                     <div style="display: flex; align-items: center; gap: 8px; margin-bottom: var(--spacing-md);">
-                        <button type="button" id="btn-tipo-factura" class="btn btn-sm" onclick="window.invoicesUI.setTipo('factura')" style="flex:1; padding:8px; font-size:0.82rem; border-radius:var(--radius-sm); background:var(--electric-cyan); color:#000; border:none; font-weight:600; cursor:pointer;">🧾 Factura</button>
-                        <button type="button" id="btn-tipo-presupuesto" class="btn btn-sm" onclick="window.invoicesUI.setTipo('presupuesto')" style="flex:1; padding:8px; font-size:0.82rem; border-radius:var(--radius-sm); background:var(--bg-card); color:var(--text-secondary); border:1px solid var(--border-color); cursor:pointer;">📋 Presupuesto</button>
+                        <button type="button" id="btn-tipo-factura" class="btn btn-sm active" onclick="window.invoicesUI.setTipo('factura')" style="flex:1; padding:8px; font-size:0.82rem;">🧾 Factura</button>
+                        <button type="button" id="btn-tipo-presupuesto" class="btn btn-sm" onclick="window.invoicesUI.setTipo('presupuesto')" style="flex:1; padding:8px; font-size:0.82rem;">📋 Presupuesto</button>
                     </div>
 
                     <!-- Reparación asociada -->
@@ -4020,12 +4442,16 @@
                             <input type="checkbox" id="factura-precio-con-iva" checked onchange="window.invoicesUI.updateTotales()" style="accent-color:var(--electric-cyan); cursor:pointer; width:16px; height:16px;">
                             Precios con IVA incluido
                         </label>
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer; margin-left:auto;">
+                            <input type="checkbox" id="factura-excluido-fiscal" onchange="window.invoicesUI.updateTotales()" style="accent-color:var(--electric-cyan); cursor:pointer; width:16px; height:16px;">
+                            Excluido Fiscal / Exento IVA
+                        </label>
                     </div>
 
                     <!-- Sección: Datos Factura -->
 
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                    <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
                             <label class="form-label" data-i18n="inv_field_number">Número de Factura</label>
                             <input type="text" class="form-input" id="factura-numero" placeholder="FAC-2026-001"
@@ -4045,6 +4471,16 @@
                                     </svg>
                                 </button>
                             </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Moneda</label>
+                            <select class="form-select" id="factura-moneda" style="padding:8px;" onchange="window.invoicesUI.onMonedaChange()">
+                                <option value="EUR">€ EUR</option>
+                                <option value="USD">$ USD</option>
+                                <option value="GBP">£ GBP</option>
+                                <option value="MXN">MX$ MXN</option>
+                                <option value="ARS">AR$ ARS</option>
+                            </select>
                         </div>
                     </div>
 
@@ -4103,17 +4539,28 @@
                         </div>
                         <!-- IRPF Quick Buttons -->
                         <div style="display:flex; gap:4px; margin-bottom:var(--spacing-sm); flex-wrap:wrap;">
-                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="0" onclick="window.invoicesUI.setIrpfQuick(0)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--electric-cyan); color:#000; border:none;">0%</button>
-                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="7" onclick="window.invoicesUI.setIrpfQuick(7)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">7%</button>
-                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="15" onclick="window.invoicesUI.setIrpfQuick(15)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">15%</button>
-                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="19" onclick="window.invoicesUI.setIrpfQuick(19)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">19%</button>
-                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="21" onclick="window.invoicesUI.setIrpfQuick(21)" style="padding:3px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">21%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm active" data-pct="0" onclick="window.invoicesUI.setIrpfQuick(0)" style="padding:3px 8px; font-size:0.7rem;">0%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="7" onclick="window.invoicesUI.setIrpfQuick(7)" style="padding:3px 8px; font-size:0.7rem;">7%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="15" onclick="window.invoicesUI.setIrpfQuick(15)" style="padding:3px 8px; font-size:0.7rem;">15%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="19" onclick="window.invoicesUI.setIrpfQuick(19)" style="padding:3px 8px; font-size:0.7rem;">19%</button>
+                            <button type="button" class="irpf-quick-btn btn btn-sm" data-pct="21" onclick="window.invoicesUI.setIrpfQuick(21)" style="padding:3px 8px; font-size:0.7rem;">21%</button>
                         </div>
 
                         <div
                             style="display: flex; justify-content: space-between; font-size: 1.2rem; font-weight: 700; color: var(--electric-cyan); border-top: 1px solid var(--border-color); padding-top: var(--spacing-sm); align-items: center;">
                             <span data-i18n="inv_total">TOTAL:</span>
                             <span id="factura-total">0.00 €</span>
+                        </div>
+                        <div id="factura-excluido-badge" style="display:none; margin-top:6px; padding:4px 8px; background:#ffc107; color:#000; font-size:0.75rem; font-weight:700; text-align:center; border-radius:4px; text-transform:uppercase; letter-spacing:0.5px;">
+                            EXCLUIDO FISCAL / EXENTO DE IVA
+                        </div>
+                        <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.78rem; color:var(--text-muted);">
+                            <span>Coste Repuestos:</span>
+                            <span id="factura-coste-repuestos">0.00 €</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+                            <span>Margen Neto:</span>
+                            <span id="factura-margen-neto">0.00 €</span>
                         </div>
                     </div>
 
@@ -4122,10 +4569,10 @@
                     <div style="margin-top:var(--spacing-lg); margin-bottom:var(--spacing-sm);">
                         <label class="form-label" style="font-size:0.85rem; margin-bottom:6px;">Método de Pago</label>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="EFECTIVO" onclick="window.invoicesUI.setMetodoPago('EFECTIVO')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--electric-cyan); color:#000; border:none; font-weight:600;">💵 Efectivo</button>
-                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TARJETA" onclick="window.invoicesUI.setMetodoPago('TARJETA')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">💳 Tarjeta</button>
-                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TRANSFERENCIA" onclick="window.invoicesUI.setMetodoPago('TRANSFERENCIA')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">🏦 Transferencia</button>
-                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="OTRO" onclick="window.invoicesUI.setMetodoPago('OTRO')" style="flex:1; padding:8px; font-size:0.8rem; border-radius:var(--radius-sm); cursor:pointer; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color);">📄 Otro</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm active" data-metodo="EFECTIVO" onclick="window.invoicesUI.setMetodoPago('EFECTIVO')" style="flex:1; padding:8px; font-size:0.8rem;">💵 Efectivo</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TARJETA" onclick="window.invoicesUI.setMetodoPago('TARJETA')" style="flex:1; padding:8px; font-size:0.8rem;">💳 Tarjeta</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TRANSFERENCIA" onclick="window.invoicesUI.setMetodoPago('TRANSFERENCIA')" style="flex:1; padding:8px; font-size:0.8rem;">🏦 Transferencia</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="OTRO" onclick="window.invoicesUI.setMetodoPago('OTRO')" style="flex:1; padding:8px; font-size:0.8rem;">📄 Otro</button>
                         </div>
                         <div style="margin-top:6px; display:flex; align-items:center; gap:6px;">
                             <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer;">
@@ -4293,13 +4740,13 @@
     <!-- External Libs -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <!-- Scripts -->
     <script src="js/utils/csv.js"></script>
     <script src="js/utils/file-sync.js"></script>
 
     <script src="js/utils/google-drive.js"></script>
+    <script src="js/utils/google-calendar.js"></script>
     <!-- Scanner Library -->
     <script src="js/libs/html5-qrcode.min.js"></script>
 
@@ -4348,6 +4795,10 @@
                             <label class="form-label" data-i18n="wiz_shop_address">Dirección</label>
                             <input type="text" id="wizard-shop-address" class="form-input"
                                 placeholder="Calle Ejemplo, 12" data-i18n-placeholder="wiz_shop_address">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Email</label>
+                            <input type="email" id="wizard-shop-email" class="form-input" placeholder="email@ejemplo.com">
                         </div>
                         <div style="margin-top: 30px; display: flex; gap: 10px;">
                             <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()"
@@ -4474,8 +4925,8 @@
                 <label
                     style="display: block; color: #94a3b8; margin-bottom: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;"
                     data-i18n="lic_company">Nombre de Empresa / Titular</label>
-                <input type="text" id="lic-name" placeholder="Ej: Servicios Rápidos SL"
-                    style="width: 100%; padding: 14px; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255,255,255,0.1); color: white; border-radius: 12px; outline: none;"
+                <input type="text" id="lic-name" class="form-input" placeholder="Ej: Servicios Rápidos SL"
+                    style="width: 100%; padding: 14px; outline: none;"
                     data-i18n-placeholder="lic_company">
             </div>
 
@@ -4483,19 +4934,19 @@
                 <label
                     style="display: block; color: #94a3b8; margin-bottom: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;"
                     data-i18n="lic_key">Clave de Producto</label>
-                <input type="text" id="lic-key" placeholder="XXXX-XXXX-XXXX-XXXX"
-                    style="width: 100%; padding: 14px; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255,255,255,0.1); color: white; border-radius: 12px; font-family: monospace; letter-spacing: 2px; text-transform: uppercase; outline: none;"
+                <input type="text" id="lic-key" class="form-input" placeholder="XXXX-XXXX-XXXX-XXXX"
+                    style="width: 100%; padding: 14px; font-family: monospace; letter-spacing: 2px; text-transform: uppercase; outline: none;"
                     data-i18n-placeholder="lic_key">
             </div>
 
-            <button id="btn-activate"
-                style="width: 100%; padding: 16px; background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%); color: white; border: none; border-radius: 14px; font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2);"
+            <button id="btn-activate" class="btn btn-primary"
+                style="width: 100%; padding: 14px; font-size: 1rem;"
                 data-i18n="lic_activate">
                 ACTIVAR AHORA
             </button>
 
             <p id="lic-error"
-                style="color: #f87171; background: rgba(220, 38, 38, 0.1); padding: 12px; border-radius: 10px; margin-top: 20px; font-size: 13px; display: none;"
+                style="color: var(--cyber-pink); background: rgba(255, 0, 85, 0.1); border: 1px solid rgba(255, 0, 85, 0.4); padding: 12px; margin-top: 20px; font-size: 13px; display: none;"
                 data-i18n="lic_error">❌ Clave incorrecta para este equipo</p>
 
             <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.05);">
@@ -4589,6 +5040,9 @@
                     </div>
 
                     <div id="auth-error-empleado" class="auth-error-msg">PIN Incorrecto</div>
+                    <button id="btn-biometric-login" class="btn btn-secondary" style="display:none; margin-top:15px; width:100%; padding:12px;">
+                        <span class="material-icons" style="font-size:20px; vertical-align:middle;">fingerprint</span> Acceder con huella
+                    </button>
                 </div>
             </div>
         </div>
@@ -4629,19 +5083,26 @@
     <script src="js/sync_secure.js"></script>
     <script src="js/ui/navigation.js"></script>
     <script src="js/ui/clients.js"></script>
+    <script src="js/ui/cliente-detalle.js"></script>
+    <script src="js/ui/recordatorios.js"></script>
+    <script src="js/ui/budgets.js"></script>
     <script src="js/utils/sound-manager.js"></script>
+    <script src="js/utils/biometric-auth.js"></script>
     <script src="js/ui/repairs_v2.js?v=PRO_FINAL_SIGNATURE"></script> <!-- FINAL RELEASE -->
     <script src="js/ui/invoices.js"></script>
     <script src="js/ui/inventory.js"></script>
     <script src="js/ui/appointments.js"></script>
     <script src="js/ui/settings.js"></script>
+    <script src="js/utils/status-mapper.js"></script>
+    <script src="js/utils/fiscal-engine.js"></script>
     <script src="js/backup-manager.js"></script>
-    <script src="js/ui/manager.js?v=1.1.2"></script>
+    <script src="js/ui/manager.js?v=1.1.3"></script>
     <script src="js/ui/auth.js"></script>
     <script src="js/ui/progress.js"></script>
     <script src="js/ui/setup-wizard.js"></script>
     <script src="js/ui/help.js"></script>
     <script src="js/ui/pos.js"></script>
+    <script src="js/ui/caja-historico.js"></script>
     <script src="js/ui/stats.js"></script>
     <script src="js/utils/printer_v2.js"></script>
     <script src="js/security_manager.js"></script>
@@ -4651,19 +5112,40 @@
     <script src="js/ui/sucursales.js"></script>
     <script src="js/app.js?v=1.1.2"></script>
 <style>
-.settings-tab-btn { border: 3px solid transparent !important; margin: 6px !important; }
-.nav-item { border: 2px solid transparent !important; padding: 6px 12px !important; margin: 2px 6px !important; }
-.settings-tab-btn.active { border-bottom-color: var(--theme-border) !important; }
-.nav-item.active { border-left-color: var(--theme-border) !important; }
-.settings-tabs { gap: 12px !important; }
+/* === CYBERPUNK NEON OVERRIDES FINALES === */
+.settings-tab-btn { border: 1px solid #151535 !important; margin: 3px !important; border-radius: 0 !important; }
+.settings-tab-btn.active { border-color: var(--cyber-pink) !important; box-shadow: 0 0 15px rgba(255, 0, 85, 0.4) !important; color: var(--cyber-pink) !important; text-shadow: var(--text-glow-pink) !important; background: #000 !important; }
+.nav-item { border: 1px solid transparent !important; padding: 10px 14px !important; margin: 2px 4px !important; border-radius: var(--radius-sm) !important; }
+.nav-item.active { border-color: var(--cyber-pink) !important; border-left-width: 4px !important; border-left-color: var(--cyber-pink) !important; background: #000000 !important; box-shadow: 0 0 15px rgba(255, 0, 85, 0.3) !important; text-shadow: var(--text-glow-pink) !important; }
+.nav-info-icon { cursor: pointer; font-size: 0.75rem; margin-left: 4px; opacity: 0.5; transition: opacity 0.2s; display: inline-flex; align-items: center; line-height: 1; }
+select option { background: #050512; color: #e0e0e0; }
+.nav-info-icon:hover { opacity: 1; color: var(--cyber-cyan); }
+.settings-tabs { gap: 6px !important; }
 #export-select, #import-select { cursor: pointer; }
-#export-desc, #import-desc { font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4; border-left: 3px solid var(--accent-color); }
+#export-desc, #import-desc { font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: #050512; border-radius: 0; min-height: 2.4em; line-height: 1.4; border-left: 3px solid var(--cyber-cyan); }
 .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
 .switch input { opacity: 0; width: 0; height: 0; }
-.slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--bg-secondary); transition: 0.3s; border-radius: 24px; border: 1px solid var(--border-color); }
-.slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: var(--text-secondary); transition: 0.3s; border-radius: 50%; }
-input:checked + .slider { background-color: var(--accent-color); border-color: var(--accent-color); }
-input:checked + .slider:before { transform: translateX(18px); background-color: white; }
+.slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #050512; transition: 0.3s; border-radius: 24px; border: 1px solid var(--border-color); }
+.slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: var(--text-muted); transition: 0.3s; border-radius: 50%; }
+input:checked + .slider { background-color: rgba(255, 0, 85, 0.2); border-color: var(--cyber-pink); }
+input:checked + .slider:before { transform: translateX(18px); background-color: var(--cyber-pink); box-shadow: 0 0 8px var(--cyber-pink); }
+/* Card borders themed */
+.card { border-color: var(--border-color) !important; }
+.card:hover { border-color: var(--cyber-cyan) !important; }
+/* Modal cyberpunk override */
+.modal { border: 2px solid var(--cyber-pink) !important; border-radius: 0 !important; box-shadow: 0 0 30px rgba(255, 0, 85, 0.4) !important; background: #070719 !important; }
+.modal-header { border-bottom: 1px solid var(--border-color) !important; }
+.modal-title { color: var(--cyber-cyan) !important; text-shadow: var(--text-glow-blue) !important; letter-spacing: 1px !important; }
+.modal-close { color: var(--cyber-pink) !important; }
+/* Content header */
+.content-header { border-bottom: 1px solid var(--cyber-cyan) !important; background: #050512 !important; }
+.page-title { color: var(--cyber-cyan) !important; text-shadow: var(--text-glow-blue) !important; letter-spacing: 2px !important; text-transform: uppercase !important; font-size: 1.1rem !important; }
+/* Status badges */
+.status-badge { border-radius: 0 !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: 0.5px !important; }
+.status-badge.pending { background: rgba(255, 204, 0, 0.15) !important; color: var(--cyber-yellow) !important; border: 1px solid rgba(255, 204, 0, 0.4) !important; }
+.status-badge.in-progress { background: rgba(0, 240, 255, 0.15) !important; color: var(--cyber-cyan) !important; border: 1px solid rgba(0, 240, 255, 0.4) !important; }
+.status-badge.completed { background: rgba(57, 255, 20, 0.15) !important; color: var(--cyber-green) !important; border: 1px solid rgba(57, 255, 20, 0.4) !important; }
+.status-badge.cancelled { background: rgba(255, 0, 85, 0.15) !important; color: var(--cyber-pink) !important; border: 1px solid rgba(255, 0, 85, 0.4) !important; }
 </style>
 <script>
 window.refreshLicenseCard = async function() {

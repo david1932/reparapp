@@ -5,13 +5,88 @@ const http = require('http');
 const os = require('os');
 const { exec, execSync } = require('child_process');
 const licenseHandler = require('./src/main/license-handler');
+const electronOAuth = require('./src/main/electron-oauth');
 
 let mainWindow;
+let staticServer = null;
+const STATIC_SERVER_PORT = 3456; // Fixed port to keep consistent IndexedDB origin
 
-// Initialize License Handler
-// Moved to app.whenReady()
+const MIME_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.webm': 'video/webm',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg'
+};
 
-function createWindow() {
+function startStaticServer() {
+    return new Promise((resolve, reject) => {
+        staticServer = http.createServer((req, res) => {
+            // Normalize URL
+            let urlPath = req.url.split('?')[0];
+            if (urlPath === '/') urlPath = '/index.html';
+
+            const filePath = path.join(__dirname, urlPath);
+            const ext = path.extname(filePath).toLowerCase();
+
+            // Security: prevent directory traversal
+            if (!filePath.startsWith(__dirname)) {
+                res.writeHead(403);
+                res.end('Forbidden');
+                return;
+            }
+
+            fs.readFile(filePath, (err, data) => {
+                if (err) {
+                    res.writeHead(404);
+                    res.end('Not Found');
+                    return;
+                }
+                res.writeHead(200, {
+                    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+                    'Access-Control-Allow-Origin': '*',
+                    'Cross-Origin-Opener-Policy': 'same-origin',
+                    'Cross-Origin-Embedder-Policy': 'require-corp'
+                });
+                res.end(data);
+            });
+        });
+
+        staticServer.on('error', (e) => {
+            if (e.code === 'EADDRINUSE') {
+                console.warn(`Static server port ${STATIC_SERVER_PORT} in use, falling back to random port...`);
+                staticServer.close();
+                staticServer.listen(0, 'localhost', () => {
+                    const port = staticServer.address().port;
+                    console.log(`Static file server running on http://localhost:${port} (fallback)`);
+                    resolve(port);
+                });
+            } else {
+                reject(e);
+            }
+        });
+
+        staticServer.listen(STATIC_SERVER_PORT, 'localhost', () => {
+            const port = staticServer.address().port;
+            console.log(`Static file server running on http://localhost:${port}`);
+            resolve(port);
+        });
+    });
+}
+
+function createWindow(serverPort) {
     mainWindow = new BrowserWindow({
         width: 1280,
         height: 800,
@@ -29,7 +104,7 @@ function createWindow() {
         show: false
     });
 
-    mainWindow.loadFile('index.html');
+    mainWindow.loadURL(`http://localhost:${serverPort}/index.html`);
 
     // mainWindow.webContents.openDevTools(); // Uncomment for debug
 
@@ -47,11 +122,12 @@ function createWindow() {
     });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
     // Initialize License Handler safely
     licenseHandler.init();
 
-    createWindow();
+    const port = await startStaticServer();
+    createWindow(port);
 
     // Periodic license revalidation (every 2 hours, like Android LicenseWorker)
     setInterval(() => {
@@ -138,6 +214,10 @@ function startSignatureServer() {
 }
 
 app.on('window-all-closed', function () {
+    if (staticServer) {
+        staticServer.close();
+        staticServer = null;
+    }
     if (process.platform !== 'darwin') app.quit();
 });
 
@@ -373,6 +453,34 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText) => {
                 }
             });
         });
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
+// --- Google OAuth Handlers ---
+ipcMain.handle('oauth:authenticate', async (event, clientId, scope, clientSecret) => {
+    try {
+        const result = await electronOAuth.authenticate(clientId, scope, clientSecret);
+        return { success: true, data: result };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('oauth:refresh', async (event, clientId, refreshToken, clientSecret) => {
+    try {
+        const result = await electronOAuth.refreshToken(clientId, refreshToken, clientSecret);
+        return { success: true, data: result };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('oauth:revoke', async (event, token) => {
+    try {
+        const result = await electronOAuth.revokeToken(token);
+        return result;
     } catch (e) {
         return { success: false, error: e.message };
     }

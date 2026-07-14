@@ -127,11 +127,13 @@ class SetupWizard {
         const name = document.getElementById('wizard-shop-name').value;
         const nif = document.getElementById('wizard-shop-nif').value;
         const address = document.getElementById('wizard-shop-address').value;
+        const email = document.getElementById('wizard-shop-email')?.value || '';
 
         try {
             await db.setConfig('company_name', name);
             if (nif) await db.setConfig('company_dni', nif);
             if (address) await db.setConfig('company_address', address);
+            if (email) await db.setConfig('company_email', email);
 
             app.showToast(i18n.t('toast_saved'), 'success');
             this.nextStep();

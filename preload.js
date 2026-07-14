@@ -34,6 +34,12 @@ contextBridge.exposeInMainWorld('api', {
     }
 });
 
+contextBridge.exposeInMainWorld('oauthAPI', {
+    authenticate: (clientId, scope, clientSecret) => ipcRenderer.invoke('oauth:authenticate', clientId, scope, clientSecret),
+    refresh: (clientId, refreshToken, clientSecret) => ipcRenderer.invoke('oauth:refresh', clientId, refreshToken, clientSecret),
+    revoke: (token) => ipcRenderer.invoke('oauth:revoke', token)
+});
+
 contextBridge.exposeInMainWorld('soundAPI', {
     selectFile: () => ipcRenderer.invoke('sound:select-file'),
     readFile: (filePath) => ipcRenderer.invoke('sound:read-file', filePath)

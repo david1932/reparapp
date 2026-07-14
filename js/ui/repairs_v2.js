@@ -10,6 +10,9 @@ class RepairsUI {
         this.searchQuery = '';
         this.filterEstado = '';
         this.filterClienteId = null;
+        this.filterDispositivo = '';
+        this.filterDesde = '';
+        this.filterHasta = '';
         this.templates = null;
         this.usedParts = []; // Current repair parts
         this.repairPhotos = []; // Current repair photos (base64)
@@ -51,6 +54,34 @@ class RepairsUI {
             this.render();
         });
 
+        // Filtro cliente
+        document.getElementById('filter-rep-cliente')?.addEventListener('change', (e) => {
+            this.filterClienteId = e.target.value || null;
+            this.displayedCount = this.itemsPerPage;
+            this.render();
+        });
+
+        // Filtro dispositivo
+        document.getElementById('filter-rep-dispositivo')?.addEventListener('change', (e) => {
+            this.filterDispositivo = e.target.value;
+            this.displayedCount = this.itemsPerPage;
+            this.render();
+        });
+
+        // Filtro fecha desde
+        document.getElementById('filter-rep-desde')?.addEventListener('change', (e) => {
+            this.filterDesde = e.target.value;
+            this.displayedCount = this.itemsPerPage;
+            this.render();
+        });
+
+        // Filtro fecha hasta
+        document.getElementById('filter-rep-hasta')?.addEventListener('change', (e) => {
+            this.filterHasta = e.target.value;
+            this.displayedCount = this.itemsPerPage;
+            this.render();
+        });
+
         // Formulario (Submit)
         document.getElementById('form-reparacion')?.addEventListener('submit', (e) => {
             e.preventDefault();
@@ -79,34 +110,52 @@ class RepairsUI {
         // Restore saved view mode
         this.setViewMode(localStorage.getItem('repairs-view-mode') || 'mode-large');
 
-        // Signature Pad initialization
-        this.setupSignaturePad();
+        // Signature Pad initialization (two pads: entry + pickup)
+        this._sig = {};
+        this.setupSignaturePad('entry');
+        this.setupSignaturePad('pickup');
 
         // Pattern Lock initialization
         this.setupPatternLock();
 
-        // RGPD Checkbox toggle — enable signature pad when accepted
+        // RGPD Checkbox toggle — enable both signature pads when accepted
         document.getElementById('rgpd-accept-checkbox')?.addEventListener('change', (e) => {
-            const sigArea = document.getElementById('signature-canvas-area');
-            if (sigArea) {
+            document.querySelectorAll('#signature-canvas-area-entry, #signature-canvas-area-pickup').forEach(el => {
                 if (e.target.checked) {
-                    sigArea.style.opacity = '1';
-                    sigArea.style.pointerEvents = 'auto';
+                    el.style.opacity = '1';
+                    el.style.pointerEvents = 'auto';
                 } else {
-                    sigArea.style.opacity = '0.3';
-                    sigArea.style.pointerEvents = 'none';
+                    el.style.opacity = '0.3';
+                    el.style.pointerEvents = 'none';
                 }
+            });
+        });
+
+        // Botones Limpiar Firma (delegated)
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-sig-clear');
+            if (btn) {
+                const type = btn.dataset.sigType;
+                this.clearSignature(type);
             }
         });
 
-        // Botón Firma Local
-        document.getElementById('btn-local-signature')?.addEventListener('click', () => {
-            this.startLocalSignature();
+        // Botones Firma Local (delegated)
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-sig-local');
+            if (btn) {
+                const type = btn.dataset.sigType;
+                this.startLocalSignature(type);
+            }
         });
 
-        // Botón Limpiar Firma
-        document.getElementById('btn-clear-signature')?.addEventListener('click', () => {
-            this.clearSignature();
+        // Botones Cancelar QR (delegated)
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-sig-cancel-qr');
+            if (btn) {
+                const container = btn.closest('.sig-qr-container');
+                if (container) container.style.display = 'none';
+            }
         });
 
         // Parts Search initialization
@@ -129,6 +178,61 @@ class RepairsUI {
 
         // Save preference
         localStorage.setItem('repairs-view-mode', mode);
+    }
+
+    populateClienteFilter() {
+        const select = document.getElementById('filter-rep-cliente');
+        if (!select || select.dataset.populated) return;
+        select.dataset.populated = '1';
+        const currentVal = select.value;
+        select.innerHTML = '<option value="">Todos los clientes</option>';
+        (this.clientes || []).forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.nombre + (c.apellido ? ' ' + c.apellido : '');
+            select.appendChild(opt);
+        });
+        select.value = currentVal;
+    }
+
+    clearFilters() {
+        this.filterEstado = '';
+        this.filterClienteId = null;
+        this.filterDispositivo = '';
+        this.filterDesde = '';
+        this.filterHasta = '';
+        document.getElementById('filter-estado') && (document.getElementById('filter-estado').value = '');
+        document.getElementById('filter-rep-cliente') && (document.getElementById('filter-rep-cliente').value = '');
+        document.getElementById('filter-rep-dispositivo') && (document.getElementById('filter-rep-dispositivo').value = '');
+        document.getElementById('filter-rep-desde') && (document.getElementById('filter-rep-desde').value = '');
+        document.getElementById('filter-rep-hasta') && (document.getElementById('filter-rep-hasta').value = '');
+        this.searchQuery = '';
+        const searchInput = document.getElementById('search-reparaciones');
+        if (searchInput) searchInput.value = '';
+        this.displayedCount = this.itemsPerPage;
+        this.render();
+    }
+
+    applyFilters(repairs) {
+        if (this.filterClienteId) {
+            repairs = repairs.filter(r => r.cliente_id === this.filterClienteId);
+        }
+        if (this.filterDispositivo) {
+            repairs = repairs.filter(r => (r.dispositivo || '').toLowerCase() === this.filterDispositivo.toLowerCase());
+        }
+        if (this.filterDesde) {
+            const desde = new Date(this.filterDesde).getTime();
+            if (!isNaN(desde)) {
+                repairs = repairs.filter(r => (r.fecha_creacion || 0) >= desde);
+            }
+        }
+        if (this.filterHasta) {
+            const hasta = new Date(this.filterHasta).getTime() + 86400000; // end of day
+            if (!isNaN(hasta)) {
+                repairs = repairs.filter(r => (r.fecha_creacion || 0) <= hasta);
+            }
+        }
+        return repairs;
     }
 
 
@@ -163,7 +267,8 @@ class RepairsUI {
             try {
                 this.templates = {
                     pendiente: await db.getConfig('tpl_pendiente'),
-                    entregado: await db.getConfig('tpl_entregado')
+                    entregado: await db.getConfig('tpl_entregado'),
+                    entregado_domicilio: await db.getConfig('tpl_entregado_domicilio')
                 };
 
                 // AUTO-FIX: Corregir URLs locales hardcodeadas por error
@@ -204,10 +309,11 @@ class RepairsUI {
 
             this.trackingUrl = tUrl;
 
-            // Filtrar por cliente si es necesario
-            if (this.filterClienteId) {
-                this.reparaciones = this.reparaciones.filter(r => r.cliente_id === this.filterClienteId);
-            }
+            // Poblar filtro cliente
+            this.populateClienteFilter();
+
+            // Aplicar filtros adicionales (cliente, dispositivo, fecha)
+            this.reparaciones = this.applyFilters(this.reparaciones);
 
             // MIGRACIÓN DE ESTADOS ANTIGUOS (On-the-fly)
             let needsSave = false;
@@ -229,9 +335,7 @@ class RepairsUI {
             if (needsSave) {
                 // Refresh if data migrated to ensure filters work
                 this.reparaciones = await db.searchReparaciones(this.searchQuery, this.filterEstado || null);
-                if (this.filterClienteId) {
-                    this.reparaciones = this.reparaciones.filter(r => r.cliente_id === this.filterClienteId);
-                }
+                this.reparaciones = this.applyFilters(this.reparaciones);
             }
 
             // Ordenar por fecha de creación (más recientes primero)
@@ -548,6 +652,16 @@ class RepairsUI {
                         </div>
                         ` : ''}
 
+                        ${reparacion.fecha_fin_garantia ? (() => {
+                            const now = Date.now();
+                            const diasRestantes = Math.floor((reparacion.fecha_fin_garantia - now) / (24 * 60 * 60 * 1000));
+                            const garantiaActiva = diasRestantes > 0;
+                            return `
+                            <div class="card-info" style="margin-bottom: 2px; font-size: 0.75rem; display: flex; align-items: center; gap: 6px; text-align: left; width: 100%; color: ${garantiaActiva ? 'var(--electric-cyan)' : 'var(--status-rejected, #d32f2f)'};">
+                                <span>🛡️ Garantía expira: ${new Date(reparacion.fecha_fin_garantia).toLocaleDateString()} (${garantiaActiva ? diasRestantes + ' días' : 'expirada'})</span>
+                            </div>`;
+                        })() : ''}
+
                         <p style="color: var(--text-secondary); margin: 0; font-size: 0.8rem; text-align: left; width: 100%;">
                             <strong>${i18n.t('label_problem') || 'Problema'}:</strong> ${this.escapeHtml(reparacion.problema || reparacion.descripcion)}
                         </p>
@@ -558,16 +672,22 @@ class RepairsUI {
                         </p>
                         ` : ''}
 
-                        <div style="margin-top: 2px; text-align: left; width: 100%;">
-                            ${reparacion.rgpd_accepted ? `
-                            <div style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; color: var(--electric-cyan); background: rgba(0, 255, 198, 0.08); padding: 2px 6px; border-radius: 4px;">
-                                ✅ RGPD Firmado${reparacion.signature ? ' ✍️' : ''}
+                        <div style="margin-top: 2px; text-align: left; width: 100%; display: flex; flex-wrap: wrap; gap: 4px;">
+                            ${reparacion.firmaEntrada ? `
+                            <div style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.7rem; color: var(--electric-blue); background: rgba(30, 144, 255, 0.1); padding: 2px 6px; border-radius: 4px;">
+                                📥 Recepción ✍️
                             </div>
-                            ` : `
+                            ` : ''}
+                            ${reparacion.firmaRecogida ? `
+                            <div style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.7rem; color: var(--status-completed); background: rgba(0, 255, 198, 0.08); padding: 2px 6px; border-radius: 4px;">
+                                📤 Entrega ✍️
+                            </div>
+                            ` : ''}
+                            ${!reparacion.firmaEntrada && !reparacion.firmaRecogida ? `
                             <div style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; color: var(--text-muted); background: rgba(255, 255, 255, 0.03); padding: 2px 6px; border-radius: 4px;">
-                                ⚠️ Sin firma RGPD
+                                ⚠️ Sin firmas
                             </div>
-                            `}
+                            ` : ''}
                         </div>
                     </div>
                 </div>
@@ -607,6 +727,13 @@ class RepairsUI {
                                 <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
                                 <polyline points="7 23 3 19 7 15"></polyline>
                                 <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                            </svg>
+                        </button>
+
+                        <button class="btn btn-icon btn-sm btn-view" data-action="view" data-id="${reparacion.id}" title="Ver detalle" style="color: var(--electric-blue);">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
                             </svg>
                         </button>
 
@@ -716,6 +843,13 @@ class RepairsUI {
                 if (reparacion.checklist) repairPayload.checklist = reparacion.checklist;
                 if (reparacion.parts) repairPayload.parts = reparacion.parts;
 
+                // Google Drive fields
+                if (reparacion.fotosDriveIds?.length) repairPayload.fotos_drive_ids = reparacion.fotosDriveIds;
+                if (reparacion.driveFolderId) repairPayload.drive_folder_id = reparacion.driveFolderId;
+                if (reparacion.driveSyncStatus) repairPayload.drive_sync_status = reparacion.driveSyncStatus;
+                if (reparacion.firmaEntradaDriveId) repairPayload.firma_entrada_drive_id = reparacion.firmaEntradaDriveId;
+                if (reparacion.firmaRecogidaDriveId) repairPayload.firma_recogida_drive_id = reparacion.firmaRecogidaDriveId;
+
                 // Signature & RGPD Data
                 if (reparacion.signatureStrokes) repairPayload.signatureStrokes = reparacion.signatureStrokes;
                 if (reparacion.rgpd_accepted) {
@@ -786,6 +920,14 @@ class RepairsUI {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.sendWhatsAppPro(btn.dataset.id);
+            });
+        });
+
+        // Ver detalle
+        document.querySelectorAll('[data-action="view"]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.openModal(btn.dataset.id);
             });
         });
 
@@ -991,6 +1133,7 @@ class RepairsUI {
                         document.getElementById('reparacion-precio').value = reparacion.precio || '';
                         document.getElementById('reparacion-precio-final').value = reparacion.precio_final || '';
                         document.getElementById('reparacion-fecha-entrega').value = reparacion.fecha_entrega ? new Date(reparacion.fecha_entrega).toISOString().split('T')[0] : '';
+                        document.getElementById('reparacion-fecha-estimada').value = reparacion.fecha_estimada ? new Date(reparacion.fecha_estimada).toISOString().split('T')[0] : '';
                         document.getElementById('reparacion-pin').value = reparacion.pin || '';
                         document.getElementById('reparacion-notas').value = reparacion.notas || '';
                         document.getElementById('reparacion-garantia-meses').value = reparacion.garantia_meses !== undefined ? reparacion.garantia_meses : 3;
@@ -1012,40 +1155,43 @@ class RepairsUI {
                     });
                 }
 
-                // Clear/Load Signature & Pattern
-                this.clearSignature();
+                // Clear/Load Signatures & Pattern
+                this.clearSignature('entry');
+                this.clearSignature('pickup');
                 this.clearPattern();
-                if (currentRep?.signature) {
-                    this.lastSignatureImageBase64 = currentRep.signature;
-                    
-                    // Si no hay trazos pero sí imagen, cargarla como imagen de fondo para redibujarla
+
+                // Helper to load a signature into a pad
+                const loadSigToPad = (type, dataUrl, strokes) => {
+                    const stateKey = '_sig_' + type;
+                    const state = this[stateKey];
+                    if (!state || !dataUrl) return;
+
+                    state.lastSignatureImageBase64 = dataUrl;
                     const img = new Image();
                     img.onload = () => {
-                        this.lastSignatureImage = img;
-                        if (typeof this.redrawSignature === 'function') {
-                            this.redrawSignature();
-                        }
+                        state.lastSignatureImage = img;
+                        if (state.redraw) state.redraw();
                     };
-                    img.src = currentRep.signature;
-                }
+                    img.src = dataUrl;
 
-                // FORCE RESIZE NOW THAT MODAL IS VISIBLE
-                setTimeout(() => {
-                    if (typeof this.resizeSignatureCanvas === 'function') {
-                        this.resizeSignatureCanvas();
+                    if (strokes && strokes.length > 0) {
+                        state.allStrokes = strokes;
+                        setTimeout(() => {
+                            if (state.redraw) state.redraw();
+                        }, 150);
                     }
-                }, 300);
 
-                if (currentRep?.signatureStrokes) {
-                    this.allStrokes = currentRep.signatureStrokes;
-                    // Trigger redraw after a short delay to ensure canvas is ready
+                    const statusEl = document.getElementById('sig-status-' + type);
+                    if (statusEl) statusEl.textContent = '✔ Firmado';
+
+                    // Resize the canvas
                     setTimeout(() => {
-                        const canvas = document.getElementById('signature-pad');
-                        if (canvas && typeof this.redrawSignature === 'function') {
-                            this.redrawSignature();
-                        }
-                    }, 150);
-                }
+                        if (state.resize) state.resize();
+                    }, 300);
+                };
+
+                loadSigToPad('entry', currentRep?.firmaEntrada, currentRep?.signatureStrokesEntry);
+                loadSigToPad('pickup', currentRep?.firmaRecogida || currentRep?.signature, currentRep?.signatureStrokesPickup || currentRep?.signatureStrokes);
 
                 // Load Pattern Lock data
                 if (currentRep?.patron_puntos && currentRep.patron_puntos.length > 0) {
@@ -1070,23 +1216,36 @@ class RepairsUI {
                 this.repairPhotos = currentRep?.photos || [];
                 this.renderPhotos();
 
+                // ── Google Drive: descargar fotos si faltan ──
+                if (currentRep?.fotosDriveIds?.length > 0 && window.googleDriveManager?.isConnected()) {
+                    this.downloadPhotosFromDrive(currentRep).catch(e => console.error('Drive download error:', e));
+                }
+
+                // ── Google Drive: descargar firmas si faltan ──
+                if (window.googleDriveManager?.isConnected() &&
+                    ((currentRep?.firmaEntradaDriveId && !currentRep?.firmaEntrada) ||
+                     (currentRep?.firmaRecogidaDriveId && !currentRep?.firmaRecogida))) {
+                    this.downloadSignaturesFromDrive(currentRep).catch(e => console.error('Drive signature download error:', e));
+                }
+
                 // Attach Paste Listener
                 this._pasteHandler = (e) => this.handlePaste(e);
                 window.addEventListener('paste', this._pasteHandler);
 
-                // Reset RGPD checkbox and signature section
-                // Reset RGPD checkbox and signature area
+                // Reset RGPD checkbox and signature areas
                 const rgpdCheckbox = document.getElementById('rgpd-accept-checkbox');
-                const sigArea = document.getElementById('signature-canvas-area');
                 if (rgpdCheckbox) {
-                    // Force false first to be safe
                     rgpdCheckbox.checked = false;
-                    if (sigArea) { sigArea.style.opacity = '0.3'; sigArea.style.pointerEvents = 'none'; }
-
-                    // If editing and already accepted, set to true
+                    document.querySelectorAll('#signature-canvas-area-entry, #signature-canvas-area-pickup').forEach(el => {
+                        el.style.opacity = '0.3';
+                        el.style.pointerEvents = 'none';
+                    });
                     if (id && currentRep && currentRep.rgpd_accepted) {
                         rgpdCheckbox.checked = true;
-                        if (sigArea) { sigArea.style.opacity = '1'; sigArea.style.pointerEvents = 'auto'; }
+                        document.querySelectorAll('#signature-canvas-area-entry, #signature-canvas-area-pickup').forEach(el => {
+                            el.style.opacity = '1';
+                            el.style.pointerEvents = 'auto';
+                        });
                     }
                 }
             } catch (dataError) {
@@ -1145,13 +1304,18 @@ class RepairsUI {
                 precio: parseFloat(document.getElementById('reparacion-precio').value) || 0,
                 precio_final: precioFinalInput ? (parseFloat(precioFinalInput.value) || null) : null,
                 fecha_entrega: document.getElementById('reparacion-fecha-entrega').value ? new Date(document.getElementById('reparacion-fecha-entrega').value).getTime() : null,
+                fecha_estimada: document.getElementById('reparacion-fecha-estimada')?.value ? new Date(document.getElementById('reparacion-fecha-estimada').value).getTime() : null,
                 pin: document.getElementById('reparacion-pin').value.trim() || null,
                 notas: document.getElementById('reparacion-notas').value.trim() || null,
                 checklist: checklist,
                 parts: this.usedParts, // Save parts list
                 photos: this.repairPhotos, // Save photos
-                signature: this.getSignatureData(), // Save DataURL for printing/preview
-                signatureStrokes: this.allStrokes && this.allStrokes.length > 0 ? this.allStrokes : null, // Save raw strokes for redrawing
+                firmaEntrada: this.getSignatureData('entry'), // Entry signature DataURL
+                firmaRecogida: this.getSignatureData('pickup'), // Pickup signature DataURL
+                signature: this.getSignatureData('pickup') || this.getSignatureData('entry'), // Backward compat
+                signatureStrokesEntry: this._sig_entry?.allStrokes?.length > 0 ? this._sig_entry.allStrokes : null,
+                signatureStrokesPickup: this._sig_pickup?.allStrokes?.length > 0 ? this._sig_pickup.allStrokes : null,
+                signatureStrokes: this._sig_pickup?.allStrokes?.length > 0 ? this._sig_pickup.allStrokes : (this._sig_entry?.allStrokes?.length > 0 ? this._sig_entry.allStrokes : null),
                 patron_puntos: this.patternSequence && this.patternSequence.length >= 2 ? [...this.patternSequence] : null,
                 patron_puntos_image: this.getPatternImage(),
                 rgpd_accepted: document.getElementById('rgpd-accept-checkbox')?.checked || false,
@@ -1159,6 +1323,15 @@ class RepairsUI {
                 assigned_to_id: document.getElementById('reparacion-tecnico')?.value || null,
                 garantia_meses: parseInt(document.getElementById('reparacion-garantia-meses').value) || 0
             };
+
+            // Calcular fecha_fin_garantia automáticamente
+            const garantiaMeses = reparacion.garantia_meses || 0;
+            const fechaEntrega = reparacion.fecha_entrega;
+            if (garantiaMeses > 0 && fechaEntrega) {
+                reparacion.fecha_fin_garantia = fechaEntrega + (garantiaMeses * 30 * 24 * 60 * 60 * 1000);
+            } else {
+                reparacion.fecha_fin_garantia = null;
+            }
 
             // Detect status change to "Listo" or "Entregado" to deduct stock if not already done
             const oldRep = id ? await db.getReparacion(id) : null;
@@ -1206,6 +1379,53 @@ class RepairsUI {
                 await db.saveReparacion(reparacion);
             }
 
+            // ── Google Drive: subir fotos (solo si hay cambios) ──
+            if (window.googleDriveManager && window.googleDriveManager.isConnected()) {
+                const sucursalId = await db.getConfig('sucursal_id') || 'default';
+                let needsSave = false;
+
+                const oldCount = (savedRep.fotosDriveIds || []).filter(id => id).length;
+                if (this.repairPhotos.length > 0 && this.repairPhotos.length !== oldCount) {
+                    try {
+                        const result = await window.googleDriveManager.uploadRepairPhotosToDrive(sucursalId, savedRep.id, this.repairPhotos);
+                        if (result && result.driveIds && result.driveIds.length > 0) {
+                            savedRep.fotosDriveIds = result.driveIds;
+                            savedRep.driveFolderId = result.folderId;
+                            savedRep.driveSyncStatus = 'synced';
+                            needsSave = true;
+                        }
+                    } catch (e) {
+                        console.error('Error syncing photos to Drive:', e);
+                    }
+                }
+
+                // ── Google Drive: subir firmas (solo si no tienen Drive ID aún) ──
+                const firmaEntrada = reparacion.firmaEntrada || reparacion.signature;
+                const firmaRecogida = reparacion.firmaRecogida;
+                const needEntrySig = firmaEntrada && !savedRep.firmaEntradaDriveId;
+                const needPickupSig = firmaRecogida && !savedRep.firmaRecogidaDriveId;
+                if (needEntrySig || needPickupSig) {
+                    try {
+                        const sigResult = await window.googleDriveManager.uploadSignaturesToDrive(
+                            sucursalId, savedRep.id,
+                            needEntrySig ? firmaEntrada : null,
+                            needPickupSig ? firmaRecogida : null
+                        );
+                        if (sigResult) {
+                            if (sigResult.firmaEntradaDriveId) savedRep.firmaEntradaDriveId = sigResult.firmaEntradaDriveId;
+                            if (sigResult.firmaRecogidaDriveId) savedRep.firmaRecogidaDriveId = sigResult.firmaRecogidaDriveId;
+                            if (sigResult.folderId && !savedRep.driveFolderId) savedRep.driveFolderId = sigResult.folderId;
+                            savedRep.driveSyncStatus = 'synced';
+                            needsSave = true;
+                        }
+                    } catch (e) {
+                        console.error('Error syncing signatures to Drive:', e);
+                    }
+                }
+
+                if (needsSave) await db.saveReparacion(savedRep);
+            }
+
             this.closeModal();
             await this.render();
 
@@ -1234,27 +1454,35 @@ class RepairsUI {
     }
 
     /**
-     * Signature Pad Logic
+     * Signature Pad Logic (parameterized by type: 'entry' or 'pickup')
      */
-    setupSignaturePad() {
-        const canvas = document.getElementById('signature-pad');
+    setupSignaturePad(type) {
+        const canvasId = 'sig-pad-' + type;
+        const canvas = document.getElementById(canvasId);
         if (!canvas) return;
 
-        // --- PREVENT MULTIPLE INITIALIZATIONS ---
-        if (this.signaturePadInitialized) {
-            console.log('Signature Pad already initialized, skipping listeners.');
-            this.clearSignature(); // Just clear for the new repair
+        const stateKey = '_sig_' + type;
+        if (this[stateKey]?.initialized) {
+            this.clearSignature(type);
             return;
         }
 
-        const ctx = canvas.getContext('2d');
-        this.sigCtx = ctx;
-        this.sigCanvas = canvas;
+        const state = {
+            canvas,
+            ctx: canvas.getContext('2d'),
+            allStrokes: [],
+            lastSignatureImage: null,
+            lastSignatureImageBase64: null,
+            signatureChanged: false,
+            initialized: false,
+            redraw: null,
+            resize: null,
+            currentStroke: [],
+            isDrawing: false
+        };
+        this[stateKey] = state;
 
-        let isDrawing = false;
-        this.allStrokes = [];
-        this.lastSignatureImage = null; // Store for persistent Redraw
-        let currentStroke = [];
+        const ctx = state.ctx;
 
         const applyStyles = () => {
             ctx.lineCap = 'round';
@@ -1264,28 +1492,24 @@ class RepairsUI {
         };
 
         const redrawAll = () => {
-            // Use setTransform to ensure clean clear on any DPI
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.restore();
 
-            // 1. Draw Saved Image (Background)
-            if (this.lastSignatureImage) {
+            if (state.lastSignatureImage) {
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
-                ctx.drawImage(this.lastSignatureImage, 0, 0, canvas.width, canvas.height);
+                ctx.drawImage(state.lastSignatureImage, 0, 0, canvas.width, canvas.height);
                 ctx.restore();
             }
 
             applyStyles();
 
-            // 2. Draw Strokes
             const drawStroke = (stroke) => {
                 if (stroke.length < 2) return;
                 ctx.beginPath();
                 ctx.moveTo(stroke[0].x, stroke[0].y);
-
                 let i;
                 for (i = 1; i < stroke.length - 2; i++) {
                     const xc = (stroke[i].x + stroke[i + 1].x) / 2;
@@ -1298,12 +1522,11 @@ class RepairsUI {
                 ctx.stroke();
             };
 
-            this.allStrokes.forEach(drawStroke);
-            if (currentStroke && currentStroke.length > 0) drawStroke(currentStroke);
+            state.allStrokes.forEach(drawStroke);
+            if (state.currentStroke && state.currentStroke.length > 0) drawStroke(state.currentStroke);
         };
 
-        // Export redrawAll as a class method for external access (like openModal)
-        this.redrawSignature = redrawAll;
+        state.redraw = redrawAll;
 
         const resizeCanvas = () => {
             const ratio = window.devicePixelRatio || 1;
@@ -1311,57 +1534,45 @@ class RepairsUI {
             if (!container) return;
             const width = container.clientWidth;
             const height = 150;
-
-            if (width === 0) {
-                console.warn('Canvas container width is 0, skipping resize.');
-                return;
-            }
-
+            if (width === 0) return;
             if (canvas.width !== width * ratio) {
                 canvas.width = width * ratio;
                 canvas.height = height * ratio;
-                // Use setTransform instead of scale to avoid accumulation
                 ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
                 redrawAll();
             }
         };
 
-        this.resizeSignatureCanvas = resizeCanvas;
-
+        state.resize = resizeCanvas;
         window.addEventListener('resize', resizeCanvas);
-        setTimeout(resizeCanvas, 300); // 300ms to ensure modal animation finished
+        setTimeout(resizeCanvas, 300);
 
         const getPos = (e) => {
             const rect = canvas.getBoundingClientRect();
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            return {
-                x: clientX - rect.left,
-                y: clientY - rect.top
-            };
+            return { x: clientX - rect.left, y: clientY - rect.top };
         };
 
         const startDrawing = (e) => {
-            isDrawing = true;
-            const pos = getPos(e);
-            currentStroke = [pos];
+            state.isDrawing = true;
+            state.currentStroke = [getPos(e)];
             redrawAll();
         };
 
         const draw = (e) => {
-            if (!isDrawing) return;
+            if (!state.isDrawing) return;
             e.preventDefault();
-            const pos = getPos(e);
-            currentStroke.push(pos);
+            state.currentStroke.push(getPos(e));
             redrawAll();
         };
 
         const stopDrawing = () => {
-            if (isDrawing && currentStroke.length > 1) {
-                this.allStrokes.push([...currentStroke]);
+            if (state.isDrawing && state.currentStroke.length > 1) {
+                state.allStrokes.push([...state.currentStroke]);
             }
-            isDrawing = false;
-            currentStroke = [];
+            state.isDrawing = false;
+            state.currentStroke = [];
             redrawAll();
         };
 
@@ -1370,25 +1581,12 @@ class RepairsUI {
         window.addEventListener('mouseup', stopDrawing);
 
         canvas.addEventListener('touchstart', (e) => {
-            if (e.target === canvas) {
-                e.preventDefault();
-                startDrawing(e);
-            }
+            if (e.target === canvas) { e.preventDefault(); startDrawing(e); }
         }, { passive: false });
-
         canvas.addEventListener('touchmove', (e) => {
-            if (e.target === canvas) {
-                e.preventDefault();
-                draw(e);
-            }
+            if (e.target === canvas) { e.preventDefault(); draw(e); }
         }, { passive: false });
-
         canvas.addEventListener('touchend', stopDrawing);
-
-        // Limpiar
-        document.getElementById('btn-clear-signature')?.addEventListener('click', () => {
-            this.clearSignature();
-        });
 
         // Listen for signatures from local server (WiFi)
         if (window.api?.signature) {
@@ -1400,52 +1598,41 @@ class RepairsUI {
             });
         }
 
-        this.signaturePadInitialized = true;
+        state.initialized = true;
     }
 
     /**
-     * Clear Signature
+     * Clear Signature by type ('entry' or 'pickup')
      */
-    clearSignature() {
-        this.allStrokes = [];
-        this.lastSignatureImage = null; // Clear saved image
-        this.lastSignatureImageBase64 = null; // Clear saved base64 image
-        this.signatureChanged = true;
+    clearSignature(type) {
+        const stateKey = '_sig_' + type;
+        const state = this[stateKey];
+        if (!state) return;
 
-        if (this.redrawSignature) {
-            this.redrawSignature();
-        }
+        state.allStrokes = [];
+        state.lastSignatureImage = null;
+        state.lastSignatureImageBase64 = null;
+        state.signatureChanged = true;
 
-        const canvas = document.getElementById('signature-pad');
-        if (canvas) {
-            canvas.style.background = '#ffffff';
-        }
+        if (state.redraw) state.redraw();
 
-        const rgpdCheck = document.getElementById('rgpd-accept-checkbox');
-        if (rgpdCheck) {
-            rgpdCheck.checked = false;
-            const sigArea = document.getElementById('signature-canvas-area');
-            if (sigArea) {
-                sigArea.style.opacity = '0.3';
-                sigArea.style.pointerEvents = 'none';
-            }
-        }
+        state.canvas.style.background = '#ffffff';
+
+        const statusEl = document.getElementById('sig-status-' + type);
+        if (statusEl) statusEl.textContent = 'Sin firmar';
     }
 
-    getSignatureData() {
-        const canvas = document.getElementById('signature-pad');
-        if (!canvas) return null;
+    getSignatureData(type) {
+        const stateKey = '_sig_' + type;
+        const state = this[stateKey];
+        if (!state || !state.canvas) return null;
 
-        // Check if canvas is empty to avoid saving whitespace
-        const ctx = canvas.getContext('2d');
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const ctx = state.canvas.getContext('2d');
+        const pixels = ctx.getImageData(0, 0, state.canvas.width, state.canvas.height).data;
         const isEmpty = !Array.from(pixels).some(channel => channel !== 0);
 
-        if (isEmpty) {
-            return this.lastSignatureImageBase64 || null;
-        }
-
-        return canvas.toDataURL();
+        if (isEmpty) return state.lastSignatureImageBase64 || null;
+        return state.canvas.toDataURL();
     }
 
     async handleSignatureResult(data) {
@@ -1457,60 +1644,56 @@ class RepairsUI {
             return;
         }
 
-        const qrContainer = document.getElementById('remote-signature-qr-container');
+        const sigType = data.sigType || 'pickup';
+        const stateKey = '_sig_' + sigType;
+        const state = this[stateKey];
+        if (!state) return;
+
+        const qrContainer = document.getElementById('sig-qr-' + sigType);
         if (qrContainer) qrContainer.style.display = 'none';
 
         if (data.signature) {
-            const canvas = document.getElementById('signature-pad');
-            if (canvas) {
-                const img = new Image();
-                img.onload = () => {
-                    this.lastSignatureImage = img; // SAVE ATOMICALLY
+            const canvas = state.canvas;
+            const img = new Image();
+            img.onload = () => {
+                state.lastSignatureImage = img;
 
-                    // 1. Scale strokes BEFORE drawing (Native logic)
-                    if (data.signatureStrokes && data.canvasWidth && data.canvasHeight) {
-                        const logicalWidth = canvas.width / (window.devicePixelRatio || 1);
-                        const logicalHeight = canvas.height / (window.devicePixelRatio || 1);
-                        const scaleX = logicalWidth / data.canvasWidth;
-                        const scaleY = logicalHeight / data.canvasHeight;
-                        this.allStrokes = data.signatureStrokes.map(stroke =>
-                            stroke.map(p => ({ x: p.x * scaleX, y: p.y * scaleY }))
-                        );
-                    } else {
-                        this.allStrokes = data.signatureStrokes || [];
-                    }
+                if (data.signatureStrokes && data.canvasWidth && data.canvasHeight) {
+                    const logicalWidth = canvas.width / (window.devicePixelRatio || 1);
+                    const logicalHeight = canvas.height / (window.devicePixelRatio || 1);
+                    const scaleX = logicalWidth / data.canvasWidth;
+                    const scaleY = logicalHeight / data.canvasHeight;
+                    state.allStrokes = data.signatureStrokes.map(stroke =>
+                        stroke.map(p => ({ x: p.x * scaleX, y: p.y * scaleY }))
+                    );
+                } else {
+                    state.allStrokes = data.signatureStrokes || [];
+                }
 
-                    // 2. Perform Atomic Redraw
-                    if (typeof this.redrawSignature === 'function') {
-                        this.redrawSignature();
-                    }
+                if (state.redraw) state.redraw();
+                state.signatureChanged = true;
+                canvas.style.background = '#ffffff';
 
-                    this.signatureChanged = true;
-                    canvas.style.background = '#ffffff';
+                const statusEl = document.getElementById('sig-status-' + sigType);
+                if (statusEl) statusEl.textContent = '✔ Firmado';
 
-                    // 3. Update UI
-                    const rgpdCheck = document.getElementById('rgpd-accept-checkbox');
-                    if (rgpdCheck) {
-                        rgpdCheck.checked = true;
-                        const sigArea = document.getElementById('signature-canvas-area');
-                        if (sigArea) {
-                            sigArea.style.opacity = '1';
-                            sigArea.style.pointerEvents = 'auto';
-                        }
-                    }
+                const rgpdCheck = document.getElementById('rgpd-accept-checkbox');
+                if (rgpdCheck && !rgpdCheck.checked) {
+                    rgpdCheck.checked = true;
+                    document.querySelectorAll('#signature-canvas-area-entry, #signature-canvas-area-pickup').forEach(el => {
+                        el.style.opacity = '1';
+                        el.style.pointerEvents = 'auto';
+                    });
+                }
 
-                    if (typeof app !== 'undefined' && app.showToast) {
-                        app.showToast(i18n.t('toast_sig_received'), 'success');
-                    }
-                };
-                img.onerror = () => {
-                    console.error('Signature image load error');
-                };
-                img.src = data.signature;
-            }
+                if (typeof app !== 'undefined' && app.showToast) {
+                    app.showToast(i18n.t('toast_sig_received'), 'success');
+                }
+            };
+            img.onerror = () => console.error('Signature image load error');
+            img.src = data.signature;
         }
 
-        // Handle pattern data from remote signing
         if (data.patron_puntos && data.patron_puntos.length >= 2) {
             this.patternSequence = [...data.patron_puntos];
             const patternToggle = document.getElementById('pattern-lock-toggle');
@@ -1518,39 +1701,35 @@ class RepairsUI {
             if (patternToggle) patternToggle.checked = true;
             if (patternContainer) patternContainer.style.display = 'block';
             setTimeout(() => {
-                if (typeof this.redrawPattern === 'function') {
-                    this.redrawPattern();
-                }
+                if (typeof this.redrawPattern === 'function') this.redrawPattern();
             }, 200);
         }
     }
 
-    async startLocalSignature() {
-        const qrContainer = document.getElementById('remote-signature-qr-container');
-        const qrContent = document.getElementById('remote-signature-qr');
+    async startLocalSignature(type) {
+        const qrContainer = document.getElementById('sig-qr-' + type);
+        const qrContent = qrContainer?.querySelector('.sig-qr-content');
+        if (!qrContainer || !qrContent) return;
 
         if (!window.api?.signature) {
             app.showToast(i18n.t('toast_sig_not_available'), 'error');
             return;
         }
 
-        // 1. Get or Generate ID
         let id = document.getElementById('reparacion-id').value;
         if (!id) {
             id = window.crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15);
             document.getElementById('reparacion-id').value = id;
         }
 
-        // 2. Prepare UI
         qrContainer.style.display = 'block';
         qrContent.innerHTML = `<div style="padding: 20px;">${i18n.t('rep_starting_local_server')}</div>`;
 
         try {
-            // 3. Start Local Server and Get IP
             const port = await window.api.signature.startServer();
             const ip = await window.api.signature.getLocalIp();
 
-            const signUrl = `http://${ip}:${port}/remote_sign.html?id=${id}&local=true`;
+            const signUrl = `http://${ip}:${port}/remote_sign.html?id=${id}&local=true&sigType=${type}`;
             const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(signUrl)}`;
 
             qrContent.innerHTML = `
@@ -1560,7 +1739,6 @@ class RepairsUI {
             `;
 
             app.showToast(i18n.t('toast_sig_server_started'), 'info');
-
         } catch (e) {
             console.error('Local signature error:', e);
             qrContent.innerHTML = `<div style="color: var(--danger); padding: 10px;">${i18n.t('rep_local_server_error')}<br>${e.message}</div>`;
@@ -1983,13 +2161,17 @@ class RepairsUI {
                         stock: newStock
                     });
 
-                    // Register movement
-                    await db.addCajaMovement({
-                        tipo: 'OUT',
-                        importe: 0,
-                        concepto: i18n.t('rep_part_use_concept', { id: repairId.substring(0, 8), name: part.nombre, qty: part.cantidad }),
-                        fecha: Date.now()
-                    });
+                    // Register movement (session-based)
+                    const activeSession = await db.getActiveSession();
+                    if (activeSession) {
+                        await db.addCajaMovimiento({
+                            sesionId: activeSession.id,
+                            tipo: 'RETIRO',
+                            cantidad: 0,
+                            concepto: i18n.t('rep_part_use_concept', { id: repairId.substring(0, 8), name: part.nombre, qty: part.cantidad }),
+                            fecha: Date.now()
+                        });
+                    }
                 }
             } catch (err) {
                 console.error('Error deducting stock for part', part, err);
@@ -2093,13 +2275,186 @@ class RepairsUI {
 
         gallery.innerHTML = this.repairPhotos.map((photo, index) => `
             <div style="position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color); background: #000;">
-                <img src="${photo}" style="width: 100%; height: 100%; object-fit: cover; cursor: pointer;" onclick="window.open('${photo}', '_blank')">
+                <img src="${photo}" style="width: 100%; height: 100%; object-fit: cover; cursor: pointer;" onclick="repUI.viewPhoto(${index})">
                 <button type="button" onclick="repUI.removePhoto(${index})" 
                     style="position: absolute; top: 4px; right: 4px; background: rgba(255, 71, 87, 0.9); color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index: 5;">&times;</button>
                 <button type="button" onclick="repUI.openPhotoEditor(${index})" 
                     style="position: absolute; bottom: 4px; right: 4px; background: rgba(30, 144, 255, 0.9); color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index: 5;" title="Editar">✏️</button>
             </div>
         `).join('');
+    }
+
+    /**
+     * Descarga fotos desde Google Drive si no están disponibles localmente
+     */
+    async downloadPhotosFromDrive(repair) {
+        if (!repair?.fotosDriveIds?.length) return;
+        const driveIds = repair.fotosDriveIds.filter(id => id);
+        if (!driveIds.length) return;
+
+        try {
+            const photos = await window.googleDriveManager.downloadRepairPhotosFromDrive(driveIds);
+            let added = 0;
+            photos.forEach((base64, index) => {
+                if (base64 && !this.repairPhotos.some(p => p === base64)) {
+                    this.repairPhotos.push(base64);
+                    added++;
+                }
+            });
+            if (added > 0) {
+                this.renderPhotos();
+                if (typeof app !== 'undefined') {
+                    app.showToast(`${added} foto(s) descargadas de Google Drive`, 'info');
+                }
+            }
+        } catch (e) {
+            console.error('Error downloading photos from Drive:', e);
+        }
+    }
+
+    async downloadSignaturesFromDrive(repair) {
+        if (!repair) return;
+        try {
+            let downloaded = false;
+
+            if (repair.firmaEntradaDriveId && !repair.firmaEntrada) {
+                const base64 = await window.googleDriveManager.downloadSignatureAsBase64(repair.firmaEntradaDriveId);
+                if (base64) {
+                    repair.firmaEntrada = base64;
+                    this._setSignaturePad('entry', base64);
+                    downloaded = true;
+                    console.log('Drive: firma entrada descargada on-demand');
+                }
+            }
+
+            if (repair.firmaRecogidaDriveId && !repair.firmaRecogida) {
+                const base64 = await window.googleDriveManager.downloadSignatureAsBase64(repair.firmaRecogidaDriveId);
+                if (base64) {
+                    repair.firmaRecogida = base64;
+                    this._setSignaturePad('pickup', base64);
+                    downloaded = true;
+                    console.log('Drive: firma recogida descargada on-demand');
+                }
+            }
+
+            if (downloaded && typeof app !== 'undefined') {
+                app.showToast('Firma(s) descargadas de Google Drive', 'info');
+            }
+        } catch (e) {
+            console.error('Error downloading signatures from Drive:', e);
+        }
+    }
+
+    _setSignaturePad(type, dataUrl) {
+        const stateKey = '_sig_' + type;
+        const state = this[stateKey];
+        if (!state || !dataUrl) return;
+        state.lastSignatureImageBase64 = dataUrl;
+        const img = new Image();
+        img.onload = () => { state.lastSignatureImage = img; if (state.redraw) state.redraw(); };
+        img.src = dataUrl;
+        const statusEl = document.getElementById('sig-status-' + type);
+        if (statusEl) statusEl.textContent = '✔ Firmado';
+        setTimeout(() => { if (state.resize) state.resize(); }, 300);
+    }
+
+    /**
+     * Sube las fotos actuales a Google Drive (llamado manual desde UI)
+     */
+    async manualSyncToDrive() {
+        const sucursalId = await db.getConfig('sucursal_id') || 'default';
+        const repairId = document.getElementById('reparacion-id')?.value;
+        if (!repairId) {
+            app.showToast('No hay reparación abierta para sincronizar', 'warning');
+            return;
+        }
+        const btn = document.getElementById('btn-drive-sync-photos');
+        const statusEl = document.getElementById('drive-sync-status');
+        if (btn) btn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Sincronizando...';
+        try {
+            let needsSave = false;
+            const existing = await db.getReparacion(repairId) || {};
+
+            // Sincronizar fotos (solo si cambiaron)
+            const oldCount = (existing.fotosDriveIds || []).filter(id => id).length;
+            if (this.repairPhotos.length > 0 && this.repairPhotos.length !== oldCount) {
+                const result = await window.googleDriveManager.uploadRepairPhotosToDrive(sucursalId, repairId, this.repairPhotos);
+                if (result?.driveIds?.length) {
+                    existing.fotosDriveIds = result.driveIds;
+                    existing.driveFolderId = result.folderId;
+                    existing.driveSyncStatus = 'synced';
+                    needsSave = true;
+                }
+            }
+
+            // Sincronizar firmas (solo si faltan Drive IDs)
+            const firmaEntrada = existing.firmaEntrada || existing.signature;
+            const firmaRecogida = existing.firmaRecogida;
+            const needEntrySig = firmaEntrada && !existing.firmaEntradaDriveId;
+            const needPickupSig = firmaRecogida && !existing.firmaRecogidaDriveId;
+            if (needEntrySig || needPickupSig) {
+                const sigResult = await window.googleDriveManager.uploadSignaturesToDrive(
+                    sucursalId, repairId,
+                    needEntrySig ? firmaEntrada : null,
+                    needPickupSig ? firmaRecogida : null
+                );
+                if (sigResult) {
+                    if (sigResult.firmaEntradaDriveId) existing.firmaEntradaDriveId = sigResult.firmaEntradaDriveId;
+                    if (sigResult.firmaRecogidaDriveId) existing.firmaRecogidaDriveId = sigResult.firmaRecogidaDriveId;
+                    if (sigResult.folderId && !existing.driveFolderId) existing.driveFolderId = sigResult.folderId;
+                    existing.driveSyncStatus = 'synced';
+                    needsSave = true;
+                }
+            }
+
+            if (needsSave) {
+                await db.saveReparacion(existing);
+                if (statusEl) statusEl.textContent = '✔ Sincronizado';
+                app.showToast('Datos sincronizados con Google Drive', 'success');
+            } else {
+                if (statusEl) statusEl.textContent = 'Sin cambios';
+                app.showToast('No hay datos nuevos para sincronizar', 'info');
+            }
+        } catch (e) {
+            console.error('Error en sync manual a Drive:', e);
+            if (statusEl) statusEl.textContent = '✖ Error';
+            app.showToast('Error al sincronizar con Drive: ' + e.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    viewPhoto(index) {
+        const photo = this.repairPhotos[index];
+        if (!photo) return;
+        let overlay = document.getElementById('modal-photo-viewer');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'modal-photo-viewer';
+            overlay.className = 'modal-overlay';
+            overlay.style.cssText = 'z-index: 4000; display: flex; align-items: center; justify-content: center;';
+            overlay.innerHTML = `
+                <div style="position: relative; max-width: 95vw; max-height: 95vh; display: flex; flex-direction: column; align-items: center;">
+                    <button type="button" id="pv-close" style="position: absolute; top: -40px; right: 0; background: rgba(0,0,0,0.6); color: #fff; border: none; border-radius: 50%; width: 36px; height: 36px; font-size: 20px; cursor: pointer; z-index: 10; display: flex; align-items: center; justify-content: center;">&times;</button>
+                    <img id="pv-image" src="" style="max-width: 100%; max-height: 90vh; border-radius: 8px; box-shadow: 0 8px 40px rgba(0,0,0,0.5); display: block; background: #000;">
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) overlay.classList.remove('active');
+            });
+            overlay.querySelector('#pv-close').addEventListener('click', () => {
+                overlay.classList.remove('active');
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && overlay.classList.contains('active')) {
+                    overlay.classList.remove('active');
+                }
+            });
+        }
+        overlay.querySelector('#pv-image').src = photo;
+        overlay.classList.add('active');
     }
 
     openPhotoEditor(index) {
@@ -2281,107 +2636,194 @@ class RepairsUI {
         if (!rep) return;
 
         const cliente = this.clientes.find(c => c.id === rep.cliente_id) || await db.getCliente(rep.cliente_id);
-        const name = cliente ? cliente.nombre : 'Cliente';
-        const phone = cliente ? cliente.telefono : '';
+        if (!cliente || !cliente.telefono) {
+            app.showToast('El cliente no tiene teléfono', 'error');
+            return;
+        }
 
-        // Generate Vitaminized Text
-        const dispositivo = `${this.getDispositivoLabel(rep.dispositivo)} ${rep.marca || ''} ${rep.modelo || ''}`.trim();
-        const imei = rep.imei || 'N/A';
-
-        // ANONYMOUS SMART LINK (Cloudflare Pages)
+        // Build tracking URL once
         let trackUrl = this.trackingUrl || 'https://reparapp-premium.pages.dev/tracking';
         const separator = trackUrl.includes('?') ? '&' : '?';
         trackUrl += `${separator}id=${rep.id}`;
-
-        // UNIVERSAL TRACKING: Enviar credenciales (Base64) para que el hosting funcione dinámicamente
         const sUrl = window.supabaseClient?.url;
         const sKey = window.supabaseClient?.anonKey;
         if (sUrl && sKey && sUrl !== '' && sKey !== '') {
             try {
-                const uEncoded = encodeURIComponent(btoa(sUrl));
-                const kEncoded = encodeURIComponent(btoa(sKey));
-                trackUrl += `&u=${uEncoded}&k=${kEncoded}`;
-            } catch (e) {
-                console.warn('Could not encode credentials for tracking URL');
-            }
+                trackUrl += `&u=${encodeURIComponent(btoa(sUrl))}&k=${encodeURIComponent(btoa(sKey))}`;
+            } catch (e) { /* ignore */ }
         }
 
+        const defaults = {
+            pendiente: i18n.t('tpl_default_reception'),
+            entregado: i18n.t('tpl_default_delivery'),
+            entregado_domicilio: i18n.t('tpl_default_delivery_domicilio')
+        };
+        const templates = this.templates || {};
 
-        let template = (['listo', 'reparado', 'entregado'].includes(rep.estado)) ?
-            "📱 *Consulta tu Reparación*\n\nHola {CLIENTE}, tu equipo ya está listo. Pincha aquí para ver los detalles:\n{URL}" :
-            "📱 *Consulta tu Reparación*\n\nHola {CLIENTE}, hemos recibido tu equipo. Pincha aquí para ver el estado:\n{URL}";
+        const isDelivery = ['listo', 'reparado', 'entregado'].includes(rep.estado);
+
+        if (isDelivery) {
+            this._showDeliveryChoice(rep, cliente, trackUrl, defaults, templates);
+        } else {
+            const template = templates.pendiente || defaults.pendiente;
+            const message = this._buildWhatsAppMessage(template, rep, cliente, trackUrl);
+            this._sendWhatsAppMessage(message, rep, cliente);
+        }
+    }
+
+    _showDeliveryChoice(rep, cliente, trackUrl, defaults, templates) {
+        const existing = document.getElementById('wa-delivery-choice');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'wa-delivery-choice';
+        overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;';
+
+        const modal = document.createElement('div');
+        modal.style.cssText = 'background:var(--glass-bg, #1a1a2e);backdrop-filter:blur(12px);padding:28px;border-radius:16px;border:1px solid rgba(255,255,255,0.1);max-width:380px;width:90vw;box-shadow:0 20px 60px rgba(0,0,0,0.5);';
+
+        modal.innerHTML = `
+            <h3 style="margin:0 0 8px 0;font-size:1.1rem;">Enviar WhatsApp</h3>
+            <p style="margin:0 0 18px 0;font-size:0.85rem;color:var(--text-secondary, #aaa);">¿Cómo quiere notificar la entrega a ${cliente.nombre}?</p>
+            <button id="wa-choice-taller" class="btn btn-primary" style="width:100%;margin-bottom:10px;justify-content:center;padding:12px;">
+                📦 Recogida en taller
+            </button>
+            <button id="wa-choice-domicilio" class="btn btn-secondary" style="width:100%;justify-content:center;padding:12px;">
+                🚚 Entrega a domicilio
+            </button>
+            <button id="wa-choice-cancel" style="display:block;width:100%;margin-top:12px;background:none;border:none;color:var(--text-secondary, #888);cursor:pointer;font-size:0.8rem;text-align:center;">Cancelar</button>
+        `;
+
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+
+        const close = () => overlay.remove();
+
+        modal.querySelector('#wa-choice-taller').addEventListener('click', () => {
+            close();
+            const template = templates.entregado || defaults.entregado;
+            const message = this._buildWhatsAppMessage(template, rep, cliente, trackUrl);
+            this._sendWhatsAppMessage(message, rep, cliente);
+        });
+
+        modal.querySelector('#wa-choice-domicilio').addEventListener('click', () => {
+            close();
+            const template = templates.entregado_domicilio || defaults.entregado_domicilio;
+            const message = this._buildWhatsAppMessage(template, rep, cliente, trackUrl);
+            this._sendWhatsAppMessage(message, rep, cliente);
+        });
+
+        modal.querySelector('#wa-choice-cancel').addEventListener('click', close);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    }
+
+    _buildWhatsAppMessage(template, rep, cliente, trackUrl) {
+        const name = cliente ? cliente.nombre : 'Cliente';
+        const dispositivo = `${this.getDispositivoLabel(rep.dispositivo)} ${rep.marca || ''} ${rep.modelo || ''}`.trim();
+        const price = this.formatPrice(rep.precio_final || rep.precio);
+        const modelo = rep.modelo || rep.dispositivo || '';
+        const problema = rep.problema || rep.descripcion || '';
+        const solucion = rep.solucion || '';
+        const fechaAdmision = rep.fecha_creacion ? new Date(rep.fecha_creacion).toLocaleDateString() : '';
+        const fechaEntrega = rep.fecha_entrega ? new Date(rep.fecha_entrega).toLocaleDateString() : '';
+        const notas = rep.notas || '';
+        const contrasena = rep.contrasena || rep.pin || '';
+        const imei = rep.imei || 'N/A';
 
         let checklistSummary = '';
         if (rep.checklist) {
             const checked = Object.entries(rep.checklist).filter(([_, v]) => v).map(([k]) => `✅ ${i18n.t('check_' + k) || k}`).join(', ');
-            if (checked) checklistSummary = `\n\nChecklist:\n${checked}`;
+            const failed = Object.entries(rep.checklist).filter(([_, v]) => v === false).map(([k]) => `❌ ${i18n.t('check_' + k) || k}`).join(', ');
+            checklistSummary = [checked, failed].filter(s => s).join('\n');
         }
 
-        let message = template
+        return template
             .replace(/{CLIENTE}/g, name)
-            .replace(/{URL}/g, trackUrl);
+            .replace(/{DISPOSITIVO}/g, dispositivo)
+            .replace(/{MODELO}/g, modelo)
+            .replace(/{PRECIO}/g, price)
+            .replace(/{TOTAL}/g, price)
+            .replace(/{URL}/g, trackUrl)
+            .replace(/{TRACKING_LINK}/g, trackUrl)
+            .replace(/{IMEI}/g, imei)
+            .replace(/{SN}/g, imei)
+            .replace(/{PROBLEMA}/g, problema)
+            .replace(/{SOLUCION}/g, solucion)
+            .replace(/{FECHA_ADMISION}/g, fechaAdmision)
+            .replace(/{FECHA_ENTREGA}/g, fechaEntrega)
+            .replace(/{NOTAS}/g, notas)
+            .replace(/{CONTRASENA}/g, contrasena)
+            .replace(/{CHECKLIST}/g, checklistSummary);
+    }
+
+    _sendWhatsAppMessage(message, rep, cliente) {
+        const phone = cliente ? cliente.telefono : '';
+        if (!phone) return;
+
+        const dispositivo = `${this.getDispositivoLabel(rep.dispositivo)} ${rep.marca || ''} ${rep.modelo || ''}`.trim();
 
         // --- MEDIA SHARING (The "Pro" part) ---
         if (navigator.share && rep.photos && rep.photos.length > 0) {
-            try {
-                const files = [];
-                for (let i = 0; i < Math.min(rep.photos.length, 3); i++) {
-                    const res = await fetch(rep.photos[i]);
-                    const blob = await res.blob();
-                    files.push(new File([blob], `foto_${i + 1}.jpg`, { type: 'image/jpeg' }));
-                }
-
-                await navigator.share({
-                    title: `Reparación: ${dispositivo}`,
-                    text: message,
-                    files: files
-                });
-                return;
-            } catch (e) {
-                console.warn("Navigator share failed, trying clipboard fallback", e);
-            }
-        }
-
-        // Fallback: Copy to clipboard
-        try {
-            await navigator.clipboard.writeText(message);
-
-            if (rep.photos && rep.photos.length > 0) {
-                app.showToast(i18n.t('rep_wa_processing_photo'), 'info');
+            (async () => {
                 try {
-                    // Convert to PNG Blob (safest for ClipboardItem)
-                    const pngBlob = await this.imgToPngBlob(rep.photos[0]);
-                    const item = new ClipboardItem({ "image/png": pngBlob });
-                    await navigator.clipboard.write([item]);
-                    app.showToast(i18n.t('rep_wa_text_photo_copied'), 'success');
-                } catch (clipErr) {
-                    console.error("Image copy failed", clipErr);
-                    app.showToast(i18n.t('rep_wa_text_copied'), 'info');
-                }
-            } else {
-                app.showToast(i18n.t('rep_wa_msg_copied'), 'success');
-            }
-        } catch (err) {
-            console.error("Clipboard failed", err);
-        }
-
-        if (phone) {
-            const cleanPhone = phone.replace(/\D/g, '');
-            const finalPhone = cleanPhone.startsWith('34') || cleanPhone.length > 9 ? cleanPhone : `34${cleanPhone}`;
-            const url = `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
-
-            // --- ELECTRON DIRECT BRIDGE ---
-            if (window.process && window.process.type === 'renderer') {
-                try {
-                    const { shell } = require('electron');
-                    shell.openExternal(url);
+                    const files = [];
+                    for (let i = 0; i < Math.min(rep.photos.length, 3); i++) {
+                        const res = await fetch(rep.photos[i]);
+                        const blob = await res.blob();
+                        files.push(new File([blob], `foto_${i + 1}.jpg`, { type: 'image/jpeg' }));
+                    }
+                    await navigator.share({ title: `Reparación: ${dispositivo}`, text: message, files: files });
                     return;
                 } catch (e) {
-                    console.error("Electron shell failed", e);
+                    console.warn("Navigator share failed, trying clipboard fallback", e);
                 }
-            }
-            window.open(url, '_blank');
+                this._copyAndOpenWhatsApp(message, phone, rep);
+            })();
+            return;
         }
+
+        this._copyAndOpenWhatsApp(message, phone, rep);
+    }
+
+    _copyAndOpenWhatsApp(message, phone, rep) {
+        // Copy to clipboard
+        (async () => {
+            try {
+                await navigator.clipboard.writeText(message);
+                if (rep.photos && rep.photos.length > 0) {
+                    app.showToast(i18n.t('rep_wa_processing_photo'), 'info');
+                    try {
+                        const pngBlob = await this.imgToPngBlob(rep.photos[0]);
+                        const item = new ClipboardItem({ "image/png": pngBlob });
+                        await navigator.clipboard.write([item]);
+                        app.showToast(i18n.t('rep_wa_text_photo_copied'), 'success');
+                    } catch (clipErr) {
+                        console.error("Image copy failed", clipErr);
+                        app.showToast(i18n.t('rep_wa_text_copied'), 'info');
+                    }
+                } else {
+                    app.showToast(i18n.t('rep_wa_msg_copied'), 'success');
+                }
+            } catch (err) {
+                console.error("Clipboard failed", err);
+            }
+        })();
+
+        const cleanPhone = phone.replace(/\D/g, '');
+        const finalPhone = cleanPhone.startsWith('34') || cleanPhone.length > 9 ? cleanPhone : `34${cleanPhone}`;
+        const url = `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
+
+        // --- ELECTRON DIRECT BRIDGE ---
+        if (window.process && window.process.type === 'renderer') {
+            try {
+                const { shell } = require('electron');
+                shell.openExternal(url);
+                return;
+            } catch (e) {
+                console.error("Electron shell failed", e);
+            }
+        }
+        window.open(url, '_blank');
     }
 
     /**
@@ -2505,6 +2947,7 @@ class RepairsUI {
 
                     const factura = {
                         cliente_id: rep.cliente_id,
+                        reparacion_id: rep.id,
                         numero: nextNum,
                         fecha: Date.now(),
                         lineas: lineas,

@@ -574,6 +574,468 @@ class SupabaseClient {
             return false;
         }
     }
+
+    // ==================== CAJA SESSIONS ====================
+
+    async getCajaSessionsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `caja_sessions?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertCajaSession(session) {
+        try {
+            const result = await this.request('caja_sessions', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(session)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...session };
+                delete patchData.id;
+                return this.request(`caja_sessions?id=eq.${session.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteCajaSession(id) {
+        return this.request(`caja_sessions?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== CAJA MOVIMIENTOS ====================
+
+    async getCajaMovimientosModifiedAfter(timestamp, licenseKey = '') {
+        let query = `caja_movimientos?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertCajaMovimiento(mov) {
+        try {
+            const result = await this.request('caja_movimientos', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(mov)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...mov };
+                delete patchData.id;
+                return this.request(`caja_movimientos?id=eq.${mov.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteCajaMovimiento(id) {
+        return this.request(`caja_movimientos?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== PRODUCTS (STOCK ITEMS) ====================
+
+    async getProductsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `products?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertProduct(product) {
+        try {
+            const result = await this.request('products', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(product)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...product };
+                delete patchData.id;
+                return this.request(`products?id=eq.${product.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteProduct(id) {
+        return this.request(`products?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== GASTOS ====================
+
+    async getGastosModifiedAfter(timestamp, licenseKey = '') {
+        let query = `gastos?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertGasto(gasto) {
+        try {
+            const result = await this.request('gastos', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(gasto)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...gasto };
+                delete patchData.id;
+                return this.request(`gastos?id=eq.${gasto.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteGasto(id) {
+        return this.request(`gastos?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== INGRESOS EXTRA ====================
+
+    async getIngresosExtraModifiedAfter(timestamp, licenseKey = '') {
+        let query = `ingresos_extra?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertIngresoExtra(ingreso) {
+        try {
+            const result = await this.request('ingresos_extra', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(ingreso)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...ingreso };
+                delete patchData.id;
+                return this.request(`ingresos_extra?id=eq.${ingreso.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteIngresoExtra(id) {
+        return this.request(`ingresos_extra?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== PROVEEDORES ====================
+
+    async getProveedoresModifiedAfter(timestamp, licenseKey = '') {
+        let query = `proveedores?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertProveedor(proveedor) {
+        try {
+            const result = await this.request('proveedores', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(proveedor)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...proveedor };
+                delete patchData.id;
+                return this.request(`proveedores?id=eq.${proveedor.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteProveedor(id) {
+        return this.request(`proveedores?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== RECORDATORIOS ====================
+
+    async getRecordatoriosModifiedAfter(timestamp, licenseKey = '') {
+        let query = `recordatorios?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertRecordatorio(recordatorio) {
+        try {
+            const result = await this.request('recordatorios', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(recordatorio)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...recordatorio };
+                delete patchData.id;
+                return this.request(`recordatorios?id=eq.${recordatorio.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteRecordatorio(id) {
+        return this.request(`recordatorios?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== STOCK MOVEMENTS ====================
+
+    async getStockMovementsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `stock_movements?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertStockMovement(movement) {
+        try {
+            const result = await this.request('stock_movements', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(movement)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...movement };
+                delete patchData.id;
+                return this.request(`stock_movements?id=eq.${movement.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteStockMovement(id) {
+        return this.request(`stock_movements?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== STOCK RESERVATIONS ====================
+
+    async getStockReservationsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `stock_reservations?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertStockReservation(reservation) {
+        try {
+            const result = await this.request('stock_reservations', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(reservation)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...reservation };
+                delete patchData.id;
+                return this.request(`stock_reservations?id=eq.${reservation.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteStockReservation(id) {
+        return this.request(`stock_reservations?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== PRESUPUESTOS ====================
+
+    async getPresupuestosModifiedAfter(timestamp, licenseKey = '') {
+        let query = `presupuestos?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertPresupuesto(presupuesto) {
+        try {
+            const result = await this.request('presupuestos', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(presupuesto)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...presupuesto };
+                delete patchData.id;
+                return this.request(`presupuestos?id=eq.${presupuesto.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deletePresupuesto(id) {
+        return this.request(`presupuestos?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== CITAS ====================
+
+    async getCitasModifiedAfter(timestamp, licenseKey = '') {
+        let query = `citas?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertCita(cita) {
+        try {
+            const result = await this.request('citas', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(cita)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...cita };
+                delete patchData.id;
+                return this.request(`citas?id=eq.${cita.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteCita(id) {
+        return this.request(`citas?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== REPARACION ITEMS ====================
+
+    async getReparacionItemsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `reparacion_items?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertReparacionItem(item) {
+        try {
+            const result = await this.request('reparacion_items', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(item)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...item };
+                delete patchData.id;
+                return this.request(`reparacion_items?id=eq.${item.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteReparacionItem(id) {
+        return this.request(`reparacion_items?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== USERS (Staff sync) ====================
+
+    async getUsersModifiedAfter(timestamp, licenseKey = '') {
+        let query = `users?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertUser(user) {
+        try {
+            const result = await this.request('users', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(user)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...user };
+                delete patchData.id;
+                return this.request(`users?id=eq.${user.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteUser(id) {
+        return this.request(`users?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== FISCAL PERIODS (carry-forward sync) ====================
+
+    async getFiscalPeriodsModifiedAfter(timestamp, licenseKey = '') {
+        let query = `fiscal_periods?select=*&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        return this.request(query);
+    }
+
+    async upsertFiscalPeriod(period) {
+        try {
+            const result = await this.request('fiscal_periods', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(period)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
+                const patchData = { ...period };
+                delete patchData.id;
+                return this.request(`fiscal_periods?id=eq.${period.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+            }
+            throw error;
+        }
+    }
+
+    async deleteFiscalPeriod(id) {
+        return this.request(`fiscal_periods?id=eq.${id}`, { method: 'DELETE' });
+    }
 }
 
 // Instancia global

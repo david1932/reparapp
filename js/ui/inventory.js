@@ -178,7 +178,7 @@ class InventoryUI {
         let lowStockCount = 0;
 
         products.forEach(p => {
-            if (p.stock < 3 && p.type !== 'service') lowStockCount++; // Low stock threshold < 3
+            if (p.stock <= (p.minStock || 2) && p.type !== 'service') lowStockCount++;
 
             if (p.category && p.category.trim() !== '') {
                 if (!categories[p.category]) categories[p.category] = 0;
@@ -294,7 +294,7 @@ class InventoryUI {
 
                 if (category === 'low-stock') {
                     // Filter low stock products
-                    const lowStockProducts = this.products.filter(p => p.stock < 3 && p.type !== 'service');
+                    const lowStockProducts = this.products.filter(p => p.stock <= (p.minStock || 2) && p.type !== 'service');
                     this.currentCategory = '⚠️ Stock Bajo'; // Display name
                     this.renderProductGrid(lowStockProducts, grid, empty);
                     this.updateHeader(`Inventario > ${this.currentCategory}`, true);
@@ -390,6 +390,9 @@ class InventoryUI {
                     </div>
                 </div>
                 <div class="card-footer">
+                    <button class="btn-icon btn-movements-product" data-id="${product.id}" title="Ver movimientos" style="color:var(--text-muted);">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    </button>
                     <button class="btn-icon btn-edit-product" data-id="${product.id}" title="${i18n.t('btn_edit')}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
@@ -419,6 +422,55 @@ class InventoryUI {
                 this.deleteProduct(btn.dataset.id);
             });
         });
+
+        // Movimientos
+        document.querySelectorAll('.btn-movements-product').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.showMovementsModal(btn.dataset.id);
+            });
+        });
+    }
+
+    async showMovementsModal(productId) {
+        const product = this.products.find(p => p.id === productId);
+        if (!product) return;
+        const movements = await db.getAllStockMovements(productId);
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.style.display = 'flex';
+        overlay.innerHTML = `
+            <div class="modal" style="max-width:500px;">
+                <div class="modal-header">
+                    <h2 class="modal-title">Movimientos: ${product.name}</h2>
+                    <button class="modal-close" id="modal-close-sm">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div style="margin-bottom:10px;">Stock actual: <strong>${product.stock}</strong></div>
+                    ${movements.length === 0 ? '<p style="color:var(--text-muted);">Sin movimientos registrados.</p>' : `
+                        <div style="display:flex; flex-direction:column; gap:6px; max-height:300px; overflow-y:auto;">
+                            ${movements.sort((a,b) => (b.fecha||0)-(a.fecha||0)).map(m => `
+                                <div style="display:flex; justify-content:space-between; padding:8px 10px; background:var(--bg); border-radius:6px; font-size:13px;">
+                                    <span style="color:${m.tipo === 'ENTRADA' ? 'var(--status-completed)' : 'var(--status-rejected)'};">${m.tipo === 'ENTRADA' ? '+' : '-'}${m.cantidad}</span>
+                                    <span style="color:var(--text-muted);">${m.tipo}</span>
+                                    <span style="color:var(--text-muted);font-size:11px;">${this.formatDate(m.fecha)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        document.getElementById('modal-close-sm').onclick = () => overlay.remove();
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+    }
+
+    formatDate(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        if (isNaN(d)) return ts;
+        return d.toLocaleDateString('es-ES', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
     }
 
     async openModal(product = null) {
@@ -526,7 +578,29 @@ class InventoryUI {
         };
 
         try {
+            const oldProduct = product.id ? await db.get('products', product.id) : null;
+            const oldStock = oldProduct ? (parseInt(oldProduct.stock) || 0) : 0;
+            const newStock = product.stock;
+            const diff = newStock - oldStock;
+
             await db.saveProduct(product);
+
+            // ── Si estábamos en vista "Stock Bajo", volver a raíz ──
+            if (this.currentCategory === '⚠️ Stock Bajo') {
+                this.currentCategory = null;
+            }
+
+            if (diff !== 0 && product.type !== 'service') {
+                await db.addStockMovement({
+                    productId: product.id,
+                    productoNombre: product.name,
+                    cantidad: Math.abs(diff),
+                    tipo: diff > 0 ? 'ENTRADA' : 'SALIDA',
+                    stockAnterior: oldStock,
+                    stockNuevo: newStock
+                });
+            }
+
             app.showToast(i18n.t('toast_saved'), 'success');
             this.closeModal();
             this.render();

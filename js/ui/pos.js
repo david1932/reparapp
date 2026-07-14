@@ -10,15 +10,22 @@ class POSUI {
         this.categories = new Set();
         this.searchQuery = '';
         this.categoryFilter = '';
-        this.currentCategory = null; // New state for folder navigation
+        this.currentCategory = null;
         this.isShiftOpen = false;
-        this.currentShiftId = null;
+        this.currentSession = null;
         this.initialCash = 0;
+        // Discount
+        this.discountPercent = 0;
+        this.discountAmount = 0;
+        // Split tender
+        this.splitMode = false;
+        this.splitPayments = [];
+        // Denomination assistant
+        this.denomValues = [200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.20, 0.10, 0.05, 0.02, 0.01];
+        this._denomSyncing = false;
     }
 
     async init() {
-        // Event Listeners
-
         // Search
         document.getElementById('pos-search')?.addEventListener('input', (e) => {
             this.searchQuery = e.target.value.toLowerCase();
@@ -33,7 +40,7 @@ class POSUI {
 
         // Clear Cart
         document.getElementById('btn-pos-clear')?.addEventListener('click', () => {
-            if (confirm(i18n.t('pos_clear_cart_confirm') || '¿Vaciar carrito?')) { // Fallback i18n
+            if (confirm(i18n.t('pos_clear_cart_confirm') || '¿Vaciar carrito?')) {
                 this.clearCart();
             }
         });
@@ -49,14 +56,27 @@ class POSUI {
             btn.addEventListener('click', () => document.getElementById('modal-pos-pay').classList.remove('active'));
         });
 
-        // Payment Method Toggle
+        // Payment Method Toggle (single mode)
         const payMethods = document.querySelectorAll('.segmented-option');
         payMethods.forEach(btn => {
             btn.addEventListener('click', () => {
+                if (this.splitMode) return;
                 payMethods.forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 this.updatePayUI(btn.dataset.method);
             });
+        });
+
+        // Split toggle
+        document.getElementById('btn-pos-split-toggle')?.addEventListener('click', () => {
+            this.splitMode = !this.splitMode;
+            this._renderSplitUI();
+        });
+
+        // Discount
+        document.getElementById('pos-discount-pct')?.addEventListener('input', (e) => {
+            this.discountPercent = parseFloat(e.target.value) || 0;
+            this._onDiscountChange();
         });
 
         // Control de Caja Button
@@ -95,6 +115,16 @@ class POSUI {
         // Cash Input Change -> Calc Change
         document.getElementById('pos-pay-amount')?.addEventListener('input', () => this.calcChange());
 
+        // Denomination inputs
+        document.querySelectorAll('.pos-denom-input').forEach(inp => {
+            inp.addEventListener('input', () => this._calcFromDenominations());
+        });
+
+        // Split amount inputs
+        document.querySelectorAll('.pos-split-amount').forEach(inp => {
+            inp.addEventListener('input', () => this._validateSplit());
+        });
+
         // Confirm Payment
         document.getElementById('btn-pos-confirm')?.addEventListener('click', () => this.finalizeSale());
 
@@ -103,29 +133,41 @@ class POSUI {
             this.currentCategory = null;
             this.renderProducts();
         });
+
+        // Close shift real-time diff calculation
+        document.getElementById('pos-close-amount')?.addEventListener('input', () => this.calcCloseDiff());
+    }
+
+    calcCloseDiff() {
+        const esperadoEl = document.getElementById('arqueo-esperado');
+        if (!esperadoEl) return;
+        let txt = esperadoEl.textContent.replace(/[^0-9,.-]/g, '');
+        txt = txt.replace(/\./g, '').replace(',', '.');
+        const esperado = parseFloat(txt) || 0;
+        let val = document.getElementById('pos-close-amount').value || '0';
+        val = val.replace(',', '.');
+        const real = parseFloat(val) || 0;
+        const diff = real - esperado;
+        const diffEl = document.getElementById('arqueo-diff-value');
+        const container = document.getElementById('arqueo-diff-container');
+        if (diffEl && container) {
+            diffEl.textContent = app.formatPrice(diff);
+            container.style.display = 'block';
+        }
     }
 
     async loadData() {
-        console.log('POSUI: Loading data...');
         try {
             this.products = await db.getAllProducts();
-            console.log('POSUI: Products loaded:', this.products);
-
             if (!this.products || !Array.isArray(this.products)) {
-                console.error('POSUI: Invalid products data', this.products);
                 this.products = [];
             }
-
-            // Extract Categories
             this.categories.clear();
             this.products.forEach(p => {
                 if (p.category) this.categories.add(p.category);
             });
-
             this.renderFilters();
             this.renderProducts();
-
-            // Populate Client Select in Modal (Optional)
             const clients = await db.getAllClientes();
             const clientSelect = document.getElementById('pos-client-select');
             if (clientSelect) {
@@ -133,7 +175,6 @@ class POSUI {
                     `<option value="${c.id}">${c.nombre} ${c.apellido || ''}</option>`
                 ).join('');
             }
-
         } catch (e) {
             console.error("Error loading POS data", e);
             app.showToast(i18n.t('toast_error_loading'), 'error');
@@ -143,7 +184,6 @@ class POSUI {
     renderFilters() {
         const select = document.getElementById('pos-category-filter');
         if (!select) return;
-
         const currentVal = select.value;
         select.innerHTML = `<option value="">${i18n.t('pos_filter_all')}</option>`;
         this.categories.forEach(cat => {
@@ -155,33 +195,25 @@ class POSUI {
     renderProducts() {
         const grid = document.getElementById('pos-products-grid');
         if (!grid) return;
-
         grid.innerHTML = '';
-
-        // 1. Handling Search (Flat List) - Bypasses folders
         if (this.searchQuery) {
             this.renderFlatList(grid);
             this.updateHeader(i18n.t('pos_search_title'), true);
             return;
         }
-
-        // 2. Handling Category View (Inside a folder)
         if (this.currentCategory) {
             const filtered = this.products.filter(p => p.category === this.currentCategory);
             this.renderProductGrid(filtered, grid);
             this.updateHeader(`${i18n.t('nav_pos')} > ${this.currentCategory}`, true);
         } else {
-            // ROOT LEVEL: Show Categories (Folders) + Uncategorized Items
             this.renderRootLevel(grid);
             this.updateHeader(i18n.t('nav_pos'), false);
         }
     }
 
     renderRootLevel(grid) {
-        // Calculate Categories from current products list
         const categories = {};
         const uncategorized = [];
-
         this.products.forEach(p => {
             if (p.category && p.category.trim() !== '') {
                 if (!categories[p.category]) categories[p.category] = 0;
@@ -190,21 +222,13 @@ class POSUI {
                 uncategorized.push(p);
             }
         });
-
         let html = '';
-
-        // Render Category Folders
         Object.keys(categories).sort().forEach(cat => {
             html += this.renderFolderCard(cat, categories[cat]);
         });
-
-        // Render Uncategorized Products
         if (uncategorized.length > 0) {
-            uncategorized.forEach(p => {
-                html += this.renderProductCardHTML(p);
-            });
+            uncategorized.forEach(p => { html += this.renderProductCardHTML(p); });
         }
-
         grid.innerHTML = html || `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-secondary);">${i18n.t('pos_empty_inventory')}</div>`;
         this.attachFolderListeners();
     }
@@ -219,12 +243,10 @@ class POSUI {
             const searchStr = `${p.name} ${p.sku || ''} ${p.category || ''}`.toLowerCase();
             return searchStr.includes(this.searchQuery);
         });
-
         if (filtered.length === 0) {
             grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-secondary);">${i18n.t('pos_no_results')}</div>`;
             return;
         }
-
         grid.innerHTML = filtered.map(p => this.renderProductCardHTML(p)).join('');
     }
 
@@ -233,7 +255,6 @@ class POSUI {
         const price = parseFloat(p.price) || 0;
         const isOOS = p.type !== 'service' && stock <= 0;
         const isLow = p.type !== 'service' && stock < 3;
-
         return `
             <div class="pos-product-card ${isOOS ? 'oos' : ''}" 
                  onclick="window.posUI.addToCartById('${p.id}')"
@@ -292,7 +313,6 @@ class POSUI {
         if (backBtn) backBtn.style.display = showBack ? 'flex' : 'none';
     }
 
-    // Helper for onclick in string template
     async addToCartById(id) {
         const product = this.products.find(p => p.id === id);
         if (product) this.addToCart(product);
@@ -301,25 +321,21 @@ class POSUI {
     addToCart(product) {
         const existing = this.cart.find(item => item.product.id === product.id);
         const stock = parseInt(product.stock) || 0;
-
-        // Check Stock
         const currentQtyInCart = existing ? existing.qty : 0;
         if (product.type !== 'service' && currentQtyInCart + 1 > stock) {
             app.showToast(i18n.t('pos_error_stock') || 'No hay suficiente stock', 'warning');
             return;
         }
-
         if (existing) {
             existing.qty++;
         } else {
             this.cart.push({
                 product: product,
                 qty: 1,
-                price: parseFloat(product.price) || 0 // Snapshot price
+                price: parseFloat(product.price) || 0
             });
         }
         this.renderCart();
-        // Play sound effect?
     }
 
     removeFromCart(productId) {
@@ -333,37 +349,36 @@ class POSUI {
     updateQty(productId, change) {
         const item = this.cart.find(item => item.product.id === productId);
         if (!item) return;
-
         const newQty = item.qty + change;
         const stock = parseInt(item.product.stock) || 0;
-
         if (newQty <= 0) {
             this.removeFromCart(productId);
             return;
         }
-
         if (item.product.type !== 'service' && newQty > stock) {
             app.showToast(i18n.t('pos_error_stock') || 'No hay suficiente stock', 'warning');
             return;
         }
-
         item.qty = newQty;
         this.renderCart();
     }
 
     clearCart() {
         this.cart = [];
+        this.discountPercent = 0;
+        this.discountAmount = 0;
         this.renderCart();
+        const discEl = document.getElementById('pos-discount-pct');
+        if (discEl) discEl.value = '0';
+        const discDisplay = document.getElementById('pos-discount-amount');
+        if (discDisplay) discDisplay.textContent = app.formatPrice(0);
     }
 
     renderCart() {
         const container = document.getElementById('pos-cart-items');
-        const countBadge = document.getElementById('pos-cart-count'); // Optional badge
-
+        const countBadge = document.getElementById('pos-cart-count');
         if (!container) return;
-
         container.innerHTML = '';
-
         if (this.cart.length === 0) {
             container.innerHTML = `
                 <div id="pos-empty-cart" style="text-align: center; color: var(--text-muted); padding-top: 50px;">
@@ -372,14 +387,9 @@ class POSUI {
             this.updateTotals();
             return;
         }
-
         this.cart.forEach(item => {
             const div = document.createElement('div');
-            div.style.cssText = `
-                display: flex; justify-content: space-between; align-items: center; 
-                background: var(--bg-card); padding: 10px; margin-bottom: 8px; border-radius: 8px;
-            `;
-
+            div.style.cssText = `display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); padding: 10px; margin-bottom: 8px; border-radius: 8px;`;
             div.innerHTML = `
                 <div style="flex: 1; min-width: 0; padding-right: 10px;">
                     <div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.product.name}</div>
@@ -392,68 +402,87 @@ class POSUI {
                     <div style="font-weight: bold; min-width: 60px; text-align: right;">${app.formatPrice(item.price * item.qty)}</div>
                 </div>
             `;
-
             div.querySelector('.btn-qty-minus').onclick = () => this.updateQty(item.product.id, -1);
             div.querySelector('.btn-qty-plus').onclick = () => this.updateQty(item.product.id, 1);
-
             container.appendChild(div);
         });
-
         this.updateTotals();
     }
 
     updateTotals() {
-        const subtotal = this.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-
-        // For simplicity in POS: Prices are final (Tax Included)
-        // We backtrack calculations for display
+        const rawTotal = this.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
         const taxRate = window.app_tax_rate || 21;
-        const base = subtotal / (1 + taxRate / 100);
-        const tax = subtotal - base;
+        const discountPct = this.discountPercent || 0;
+        const discountAmount = rawTotal * (discountPct / 100);
+        this.discountAmount = discountAmount;
+        const discountedTotal = rawTotal - discountAmount;
+        const base = discountedTotal / (1 + taxRate / 100);
+        const tax = discountedTotal - base;
 
         document.getElementById('pos-total-subtotal').textContent = app.formatPrice(base);
         document.getElementById('pos-total-tax').textContent = app.formatPrice(tax);
-        document.getElementById('pos-total-total').textContent = app.formatPrice(subtotal);
+        document.getElementById('pos-total-total').textContent = app.formatPrice(discountedTotal);
+        this.currentTotal = discountedTotal;
 
-        this.currentTotal = subtotal; // Store for checkout
+        const discDisplay = document.getElementById('pos-discount-amount');
+        if (discDisplay) {
+            discDisplay.textContent = discountAmount > 0 ? `-${app.formatPrice(discountAmount)}` : app.formatPrice(0);
+            discDisplay.style.color = discountAmount > 0 ? '#f59e0b' : 'var(--text-secondary)';
+        }
+    }
+
+    _onDiscountChange() {
+        this.updateTotals();
+        // Re-render totals in modal if open
+        const payTotalEl = document.getElementById('pos-pay-total');
+        if (payTotalEl && payTotalEl.closest('.modal-overlay.active')) {
+            payTotalEl.textContent = app.formatPrice(this.currentTotal);
+        }
     }
 
     openPayModal() {
         const modal = document.getElementById('modal-pos-pay');
         modal.classList.add('active');
 
-        // Reset View
+        // Reset views
         document.getElementById('pos-cash-container').style.display = 'block';
         document.getElementById('pos-success-container').style.display = 'none';
         document.getElementById('pos-pay-actions').style.display = 'flex';
-
         document.getElementById('pos-pay-total').textContent = app.formatPrice(this.currentTotal);
 
-        // Reset state
+        // Reset split mode
+        this.splitMode = false;
+        this.splitPayments = [];
+
+        // Reset single method
         this.updatePayUI('cash');
         document.querySelectorAll('.segmented-option').forEach(b => b.classList.remove('active'));
         document.getElementById('btn-pay-cash').classList.add('active');
 
-        // Pre-fill with Total (formatted)
+        // Reset denomination inputs
+        document.querySelectorAll('.pos-denom-input').forEach(inp => { inp.value = ''; });
+        document.getElementById('pos-denom-total').textContent = app.formatPrice(0);
+
+        // Pre-fill with Total
         const totalStr = this.currentTotal.toFixed(2).replace('.', ',');
         const input = document.getElementById('pos-pay-amount');
         input.value = totalStr;
-        input.disabled = false; // Ensure enabled
+        input.disabled = false;
 
         this.calcChange();
+        this._renderSplitUI();
+        this._renderDenominations();
 
-        // Focus without aggressively selecting all instantly to avoid mobile issues
-        setTimeout(() => {
-            input.focus();
-            // Optional: select on click only?
-            // input.select(); 
-        }, 100);
+        document.querySelectorAll('.pos-split-amount').forEach(inp => { inp.value = ''; });
+        const firstSplit = document.querySelector('.pos-split-amount');
+        if (firstSplit) firstSplit.value = totalStr;
+
+        setTimeout(() => { input.focus(); }, 100);
     }
 
     updatePayUI(method) {
         this.paymentMethod = method;
         const cashContainer = document.getElementById('pos-cash-container');
-
         if (method === 'cash') {
             cashContainer.style.display = 'block';
         } else {
@@ -463,10 +492,9 @@ class POSUI {
 
     calcChange() {
         let val = document.getElementById('pos-pay-amount').value || '0';
-        val = val.replace(',', '.'); // Allow comma
+        val = val.replace(',', '.');
         const paid = parseFloat(val) || 0;
         const change = paid - this.currentTotal;
-
         const changeEl = document.getElementById('pos-pay-change');
         if (change < 0) {
             changeEl.textContent = app.formatPrice(0);
@@ -475,21 +503,162 @@ class POSUI {
             changeEl.textContent = app.formatPrice(change);
             changeEl.style.color = 'var(--status-completed)';
         }
+        // Recommend denominations for change
+        this._renderChangeDenominations(change);
+    }
+
+    _renderSplitUI() {
+        const container = document.getElementById('pos-split-container');
+        const singleContainer = document.getElementById('pos-pay-methods-single');
+        const btnToggle = document.getElementById('btn-pos-split-toggle');
+        if (!container || !singleContainer || !btnToggle) return;
+
+        if (this.splitMode) {
+            singleContainer.style.display = 'none';
+            container.style.display = 'block';
+            btnToggle.textContent = i18n.t('pos_split_off') || '◀ Pago Único';
+            btnToggle.classList.add('active');
+        } else {
+            singleContainer.style.display = 'block';
+            container.style.display = 'none';
+            btnToggle.textContent = i18n.t('pos_split_on') || '🔀 Pago Mixto';
+            btnToggle.classList.remove('active');
+        }
+    }
+
+    _validateSplit() {
+        const inputs = document.querySelectorAll('.pos-split-amount');
+        let total = 0;
+        inputs.forEach(inp => {
+            let v = inp.value.replace(',', '.');
+            total += parseFloat(v) || 0;
+        });
+        const remaining = this.currentTotal - total;
+        const indicator = document.getElementById('pos-split-remaining');
+        if (indicator) {
+            const diff = Math.abs(remaining);
+            if (diff < 0.01) {
+                indicator.textContent = `✓ ${app.formatPrice(0)}`;
+                indicator.style.color = '#10b981';
+            } else if (remaining > 0) {
+                indicator.textContent = `${i18n.t('pos_split_pending') || 'Pendiente'}: ${app.formatPrice(remaining)}`;
+                indicator.style.color = '#f59e0b';
+            } else {
+                indicator.textContent = `${i18n.t('pos_split_excess') || 'Exceso'}: ${app.formatPrice(-remaining)}`;
+                indicator.style.color = '#ef4444';
+            }
+        }
+    }
+
+    _renderDenominations() {
+        const container = document.getElementById('pos-denom-grid');
+        if (!container) return;
+        let html = '';
+        this.denomValues.forEach(val => {
+            const label = val >= 1 ? `${val}€` : `${Math.round(val * 100)}c`;
+            html += `
+                <div style="display:flex;flex-direction:column;align-items:center;gap:2px;">
+                    <span style="font-size:0.7rem;color:var(--text-secondary);">${label}</span>
+                    <input type="number" min="0" step="1" value=""
+                        class="pos-denom-input"
+                        data-denom="${val}"
+                        style="width:50px;text-align:center;padding:4px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-primary);color:var(--text-primary);font-size:0.85rem;">
+                </div>`;
+        });
+        container.innerHTML = html;
+        // Re-bind events
+        container.querySelectorAll('.pos-denom-input').forEach(inp => {
+            inp.addEventListener('input', () => this._calcFromDenominations());
+        });
+    }
+
+    _calcFromDenominations() {
+        if (this._denomSyncing) return;
+        let total = 0;
+        document.querySelectorAll('.pos-denom-input').forEach(inp => {
+            const qty = parseInt(inp.value) || 0;
+            const val = parseFloat(inp.dataset.denom) || 0;
+            total += qty * val;
+        });
+        document.getElementById('pos-denom-total').textContent = app.formatPrice(total);
+        // Sync to cash amount input
+        this._denomSyncing = true;
+        const payInput = document.getElementById('pos-pay-amount');
+        if (total > 0) {
+            payInput.value = total.toFixed(2).replace('.', ',');
+        }
+        this._denomSyncing = false;
+        this.calcChange();
+    }
+
+    _renderChangeDenominations(amount) {
+        const el = document.getElementById('pos-change-denoms');
+        if (!el) return;
+        if (amount <= 0) { el.innerHTML = ''; return; }
+        let remaining = Math.round(amount * 100) / 100;
+        let parts = [];
+        for (const val of this.denomValues) {
+            if (remaining < 0.01) break;
+            const qty = Math.floor(remaining / val);
+            if (qty > 0) {
+                const label = val >= 1 ? `${val}€` : `${Math.round(val * 100)}c`;
+                parts.push(`${qty}x${label}`);
+                remaining = Math.round((remaining - qty * val) * 100) / 100;
+            }
+        }
+        el.innerHTML = parts.length ? parts.join(' ') : '';
     }
 
     async finalizeSale() {
-        let val = document.getElementById('pos-pay-amount').value || '0';
-        val = val.replace(',', '.');
-        const paidAmount = parseFloat(val) || 0;
-
-        if (this.paymentMethod === 'cash' && paidAmount < this.currentTotal) {
-            app.showToast(i18n.t('pos_error_payment_amount') || 'Importe insuficiente', 'error');
-            return;
-        }
-
         const clientId = document.getElementById('pos-client-select').value || 'CLIENTE_GENERAL';
 
+        let notasPartes = [];
+        let movements = [];
 
+        if (this.splitMode) {
+            // Split tender mode
+            const splitMethods = [
+                { id: 'pos-split-cash', tipo: 'cash', movType: 'VENTA_EFECTIVO' },
+                { id: 'pos-split-card', tipo: 'card', movType: 'VENTA_TARJETA' },
+                { id: 'pos-split-transfer', tipo: 'transfer', movType: 'VENTA_TRANSFERENCIA' },
+                { id: 'pos-split-bizum', tipo: 'bizum', movType: 'VENTA_BIZUM' }
+            ];
+            let totalAllocated = 0;
+            for (const m of splitMethods) {
+                const inp = document.getElementById(m.id);
+                const val = parseFloat(inp?.value?.replace(',', '.') || '0') || 0;
+                if (val > 0) {
+                    totalAllocated += val;
+                    notasPartes.push(`${m.tipo.toUpperCase()}: ${app.formatPrice(val)}`);
+                    movements.push({ tipo: m.movType, cantidad: val });
+                }
+            }
+
+            if (Math.abs(totalAllocated - this.currentTotal) > 0.01) {
+                app.showToast(i18n.t('pos_split_error') || 'La suma de los pagos no coincide con el total', 'error');
+                return;
+            }
+            notasPartes.unshift(i18n.t('pos_sale_note'));
+        } else {
+            // Single payment method
+            let val = document.getElementById('pos-pay-amount').value || '0';
+            val = val.replace(',', '.');
+            const paidAmount = parseFloat(val) || 0;
+
+            if (this.paymentMethod === 'cash' && paidAmount < this.currentTotal) {
+                app.showToast(i18n.t('pos_error_payment_amount') || 'Importe insuficiente', 'error');
+                return;
+            }
+
+            notasPartes.push(i18n.t('pos_sale_note'), this.paymentMethod.toUpperCase());
+            const tipoMap = {
+                cash: 'VENTA_EFECTIVO',
+                card: 'VENTA_TARJETA',
+                transfer: 'VENTA_TRANSFERENCIA',
+                bizum: 'VENTA_BIZUM'
+            };
+            movements.push({ tipo: tipoMap[this.paymentMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
+        }
 
         try {
             const nextNum = await db.generateNextInvoiceNumber();
@@ -498,14 +667,16 @@ class POSUI {
                 numero: nextNum,
                 fecha: Date.now(),
                 cliente_id: clientId,
-                subtotal: this.currentTotal / (1 + (window.app_tax_rate || 21) / 100),
-                iva: this.currentTotal - (this.currentTotal / (1 + (window.app_tax_rate || 21) / 100)),
+                subtotal: (this.currentTotal) / (1 + (window.app_tax_rate || 21) / 100),
+                iva: (this.currentTotal) - ((this.currentTotal) / (1 + (window.app_tax_rate || 21) / 100)),
                 irpf: 0,
                 total: this.currentTotal,
                 impuestos: window.app_tax_rate || 21,
                 tax_label: window.app_tax_label || 'IVA',
                 estado: 'pagada',
-                notas: `${i18n.t('pos_sale_note')} - ${this.paymentMethod.toUpperCase()}`,
+                notas: notasPartes.join(' | '),
+                descuento_pct: this.discountPercent || 0,
+                descuento_amount: this.discountAmount || 0,
                 lineas: this.cart.map(item => ({
                     concepto: item.product.name,
                     cantidad: item.qty,
@@ -514,6 +685,12 @@ class POSUI {
                 fecha_creacion: Date.now(),
                 fecha_modificacion: Date.now()
             };
+
+            if (this.splitMode) {
+                factura.metodo_pago = movements.map(m => m.tipo.replace('VENTA_', '')).join('/');
+            } else {
+                factura.metodo_pago = this.paymentMethod ? this.paymentMethod.toUpperCase() : 'EFECTIVO';
+            }
 
             const savedInvoice = await db.saveFactura(factura);
             const invoiceId = savedInvoice.id;
@@ -527,22 +704,25 @@ class POSUI {
                 }
             }
 
-            // Register Cash
-            if (this.paymentMethod === 'cash') {
-                await db.addCajaMovement({
-                    tipo: 'IN',
-                    importe: this.currentTotal,
-                    concepto: `${i18n.t('pos_sale_ticket')} ${nextNum}`,
-                    fecha: Date.now()
-                });
-
-                // OPEN CASH DRAWER
-                if (window.printer && window.printer.openDrawer) {
-                    window.printer.openDrawer();
+            // Register Cash Movements
+            if (this.currentSession) {
+                for (const mov of movements) {
+                    await db.addCajaMovimiento({
+                        sesionId: this.currentSession.id,
+                        tipo: mov.tipo,
+                        cantidad: mov.cantidad,
+                        concepto: `${i18n.t('pos_sale_ticket')} ${nextNum}`,
+                        fecha: Date.now()
+                    });
                 }
             }
 
-            this.lastInvoiceId = invoiceId; // Save for printing
+            // OPEN CASH DRAWER (always)
+            if (window.printer && window.printer.openDrawer) {
+                window.printer.openDrawer();
+            }
+
+            this.lastInvoiceId = invoiceId;
             this.lastClientId = clientId;
 
             this.showSuccess();
@@ -561,8 +741,6 @@ class POSUI {
         document.getElementById('pos-cash-container').style.display = 'none';
         document.getElementById('pos-pay-actions').style.display = 'none';
         document.getElementById('pos-success-container').style.display = 'block';
-
-        // Setup Buttons
         document.getElementById('btn-pos-print-last').onclick = () => this.printLastTicket();
         document.getElementById('btn-pos-new-sale').onclick = () => {
             document.getElementById('modal-pos-pay').classList.remove('active');
@@ -571,49 +749,34 @@ class POSUI {
 
     async printLastTicket() {
         if (!this.lastInvoiceId) {
-            console.error('POSUI: No last invoice ID to print');
             app.showToast(i18n.t('pos_no_recent_sale'), 'warning');
             return;
         }
         try {
-            console.log('POSUI: Printing Invoice ID:', this.lastInvoiceId);
             const savedFactura = await db.getFactura(this.lastInvoiceId);
-
-            if (!savedFactura) {
-                throw new Error(i18n.t('pos_invoice_not_found'));
-            }
-
+            if (!savedFactura) throw new Error(i18n.t('pos_invoice_not_found'));
             const client = this.lastClientId ? await db.getCliente(this.lastClientId) : { nombre: i18n.t('pos_client_general') };
-            console.log('POSUI: Factura loaded', savedFactura);
-
             if (window.printer) {
-                console.log('POSUI: Call printer.printInvoiceTicket');
                 window.printer.printInvoiceTicket(savedFactura, client);
             } else {
-                console.error('POSUI: window.printer is undefined');
                 app.showToast(i18n.t('pos_printer_unavailable'), 'error');
             }
         } catch (e) {
-            console.error('POSUI: Print Error', e);
             app.showToast(i18n.t('pos_toast_print_error', { error: e.message }), 'error');
             if (window.SoundManager) SoundManager.playError();
         }
     }
-    async checkShiftStatus() {
-        const movements = await db.getCajaMovements();
-        // Sort by date desc to find the last OPEN/CLOSE
-        const sorted = movements.sort((a, b) => b.fecha - a.fecha);
-        const lastAction = sorted.find(m => m.tipo === 'OPEN' || m.tipo === 'CLOSE');
 
-        if (lastAction && lastAction.tipo === 'OPEN') {
+    async checkShiftStatus() {
+        const session = await db.getActiveSession();
+        if (session && session.estado === 'ABIERTA') {
             this.isShiftOpen = true;
-            this.currentShiftId = lastAction.id;
-            this.initialCash = lastAction.importe || 0;
+            this.currentSession = session;
+            this.initialCash = session.saldoInicial || 0;
         } else {
             this.isShiftOpen = false;
-            this.currentShiftId = null;
+            this.currentSession = null;
         }
-
         this.renderShiftStatus();
     }
 
@@ -621,7 +784,6 @@ class POSUI {
         const statusBadge = document.getElementById('pos-shift-status');
         const controlText = document.getElementById('pos-control-text');
         const overlay = document.getElementById('pos-closed-overlay');
-
         if (this.isShiftOpen) {
             if (statusBadge) {
                 statusBadge.textContent = i18n.t('pos_shift_status_open');
@@ -649,9 +811,11 @@ class POSUI {
     async openShift() {
         const amount = parseFloat(document.getElementById('pos-open-amount').value) || 0;
         try {
-            await db.addCajaMovement({
-                tipo: 'OPEN',
-                importe: amount,
+            const session = await db.createCajaSession(amount);
+            await db.addCajaMovimiento({
+                sesionId: session.id,
+                tipo: 'APERTURA',
+                cantidad: amount,
                 concepto: i18n.t('pos_shift_open_concept'),
                 fecha: Date.now()
             });
@@ -665,21 +829,52 @@ class POSUI {
         }
     }
 
+    async openModalCloseShift() {
+        if (!this.currentSession) return;
+        const session = this.currentSession;
+        const movs = await db.getMovimientosBySession(session.id);
+
+        let ventasCash = 0, ventasCard = 0, ventasTransfer = 0, ventasBizum = 0, otros = 0;
+        for (const m of movs) {
+            if (m.tipo === 'VENTA_EFECTIVO') ventasCash += Number(m.cantidad) || 0;
+            else if (m.tipo === 'VENTA_TARJETA') ventasCard += Number(m.cantidad) || 0;
+            else if (m.tipo === 'VENTA_TRANSFERENCIA') ventasTransfer += Number(m.cantidad) || 0;
+            else if (m.tipo === 'VENTA_BIZUM') ventasBizum += Number(m.cantidad) || 0;
+            else if (m.tipo === 'INGRESO') otros += Number(m.cantidad) || 0;
+            else if (m.tipo === 'RETIRO') otros -= Number(m.cantidad) || 0;
+        }
+
+        const esperado = session.saldoInicial + ventasCash;
+
+        document.getElementById('arqueo-fondo-inicial').textContent = app.formatPrice(session.saldoInicial);
+        document.getElementById('arqueo-ventas-cash').textContent = app.formatPrice(ventasCash);
+        document.getElementById('arqueo-otros-movs').textContent = app.formatPrice(otros);
+        document.getElementById('arqueo-esperado').textContent = app.formatPrice(esperado);
+        document.getElementById('pos-close-amount').value = esperado.toFixed(2);
+        document.getElementById('pos-close-notes').value = '';
+        document.getElementById('arqueo-diff-container').style.display = 'none';
+
+        document.getElementById('modal-pos-close-shift').classList.add('active');
+    }
+
     async closeShift() {
         const actualAmount = parseFloat(document.getElementById('pos-close-amount').value);
         if (isNaN(actualAmount)) {
             app.showToast(i18n.t('pos_toast_close_amount_error'), 'warning');
             return;
         }
-
         const notes = document.getElementById('pos-close-notes').value;
+        if (!this.currentSession) {
+            app.showToast('No hay sesión activa', 'error');
+            return;
+        }
         try {
-            await db.addCajaMovement({
-                tipo: 'CLOSE',
-                importe: actualAmount,
-                concepto: i18n.t('pos_shift_close_concept') + ': ' + notes,
-                fecha: Date.now()
-            });
+            const closed = await db.closeCajaSession(this.currentSession.id, actualAmount, notes);
+            if (closed.diferencia && Math.abs(closed.diferencia) > 0.01) {
+                const diffEl = document.getElementById('arqueo-diff-value');
+                if (diffEl) diffEl.textContent = app.formatPrice(closed.diferencia);
+                document.getElementById('arqueo-diff-container').style.display = 'block';
+            }
             app.showToast(i18n.t('pos_toast_close_success'), 'success');
             if (window.SoundManager) SoundManager.playCash();
             document.getElementById('modal-pos-close-shift').classList.remove('active');
@@ -707,9 +902,11 @@ class POSUI {
         }
 
         try {
-            await db.addCajaMovement({
-                tipo: type, // IN or OUT
-                importe: amount,
+            const movTipo = type === 'IN' ? 'INGRESO' : 'RETIRO';
+            await db.addCajaMovimiento({
+                sesionId: this.currentSession ? this.currentSession.id : null,
+                tipo: movTipo,
+                cantidad: amount,
                 concepto: '[Manual] ' + concept,
                 fecha: Date.now()
             });
@@ -723,5 +920,4 @@ class POSUI {
     }
 }
 
-// Global hook
 window.posUI = new POSUI();

@@ -4,70 +4,14 @@
  */
 
 /**
- * Bidirectional status mapper: Local (lowercase) <-> Cloud/Android (UPPERCASE)
+ * Bidirectional status mapper delegates to shared module
  */
 function cloudToLocalStatus(status) {
-    if (!status) return 'recibido';
-    const s = status.toUpperCase().trim();
-    switch (s) {
-        case 'RECIBIDO':
-        case 'PENDIENTE':
-            return 'recibido';
-        case 'EN_DIAGNOSTICO':
-        case 'DIAGNOSTICO':
-            return 'diagnostico';
-        case 'EN_PROCESO':
-            return 'en_proceso';
-        case 'REPARANDO':
-        case 'EN_REPARACION':
-            return 'en_reparacion';
-        case 'LISTO':
-        case 'REPARADO':
-            return 'listo';
-        case 'ENTREGADO':
-            return 'entregado';
-        case 'GARANTIA':
-            return 'garantia';
-        case 'CANCELADO':
-            return 'cancelado';
-        default:
-            return s.toLowerCase();
-    }
+    return window.statusMapper.cloudToLocalStatus(status);
 }
 
 function localToCloudStatus(status) {
-    if (!status) return 'RECIBIDO';
-    const s = status.toLowerCase().trim();
-    switch (s) {
-        case 'recibido':
-        case 'pendiente':
-            return 'RECIBIDO';
-        case 'diagnostico':
-        case 'presupuesto':
-            return 'EN_DIAGNOSTICO';
-        case 'en_proceso':
-        case 'en proceso':
-            return 'EN_PROCESO';
-        case 'en_reparacion':
-        case 'en reparacion':
-        case 'reparando':
-        case 'esperando_pieza':
-            return 'REPARANDO';
-        case 'listo':
-        case 'reparado':
-        case 'completada':
-            return 'LISTO';
-        case 'entregado':
-        case 'entregada':
-            return 'ENTREGADO';
-        case 'garantia':
-        case 'garantía':
-            return 'GARANTIA';
-        case 'cancelado':
-            return 'CANCELADO';
-        default:
-            return s.toUpperCase().replace(/[-\s]/g, '_');
-    }
+    return window.statusMapper.localToCloudStatus(status);
 }
 
 class SyncManager {
@@ -137,18 +81,25 @@ class SyncManager {
             }
 
             // AUTO-REPAIR: Corregir formatos de fecha antes de sincronizar
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(0, 'Reparando datos locales...'); app.progress.log('🔧 Reparando datos locales...', 'info'); }
             await this.repairLocalData();
 
             // CLEANUP: Borrar datos antiguos de la nube (Política 10 días)
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(5, 'Limpiando datos antiguos...'); app.progress.log('🗑️ Limpiando datos antiguos (>10 días)...', 'info'); }
             await this.cleanupOldData();
 
             // Paso 1: Descargar cambios del servidor
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(10, 'Descargando cambios del servidor...'); app.progress.log('⬇️ Descargando cambios del servidor...', 'sync'); }
             const pullStats = await this.pullFromServer(licenseKey, sucursalId);
+            const pullTotal = Object.values(pullStats).reduce((a, b) => a + (b || 0), 0);
+            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   Clientes: ${pullStats.clientes || 0} | Reparaciones: ${pullStats.reparaciones || 0} | Facturas: ${pullStats.facturas || 0}`, 'success');
 
             // Paso 2: Subir cambios locales
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(50, 'Subiendo cambios locales...'); app.progress.log('⬆️ Subiendo cambios locales...', 'sync'); }
             const pushStats = await this.pushToServer(licenseKey, sucursalId);
+            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   Clientes: ${pushStats.clientes || 0} | Reparaciones: ${pushStats.reparaciones || 0} | Facturas: ${pushStats.facturas || 0}`, 'success');
 
-            // Paso 3: Actualizar timestamp SOLO si no hubo errores graves
+            // Actualizar timestamp SOLO si no hubo errores graves
             // Si hubo errores, mantenemos el timestamp antiguo para reintentar la próxima vez
             if (pushStats.errors === 0) {
                 this.lastSyncTimestamp = Date.now();
@@ -161,10 +112,31 @@ class SyncManager {
             this.updateSyncUI(false);
             this.updateLastSyncDisplay();
 
+            const nonZero = (pullKey, pushKey, label) => {
+                const pVal = pullStats[pullKey] || 0;
+                const puVal = pushStats[pushKey] || 0;
+                return (pVal || puVal) ? ` | ${label}: +${pVal}/${puVal}` : '';
+            };
+            const summary = `Clientes: +${pullStats.clientes}/${pushStats.clientes} | Repar: +${pullStats.reparaciones}/${pushStats.reparaciones} | Fact: +${pullStats.facturas}/${pushStats.facturas}`
+                + nonZero('cajaSessions', 'cajaSessions', 'Caja')
+                + nonZero('products', 'products', 'Stock')
+                + nonZero('gastos', 'gastos', 'Gastos')
+                + nonZero('ingresosExtra', 'ingresosExtra', 'IngExt')
+                + nonZero('proveedores', 'proveedores', 'Prov')
+                + nonZero('recordatorios', 'recordatorios', 'Rec')
+                + nonZero('stockMovements', 'stockMovements', 'MovStk')
+                + nonZero('presupuestos', 'presupuestos', 'Presup')
+                + nonZero('citas', 'citas', 'Citas')
+                + nonZero('users', 'users', 'Users')
+                + nonZero('fiscalPeriods', 'fiscalPeriods', 'Fisc')
+                + nonZero('stockReservations', 'stockReservations', 'ResStk')
+                + (pushStats.errors > 0 ? ` | ⚠️ ${pushStats.errors} errores` : '');
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(100, 'Sincronización completada'); }
             return {
                 success: true,
-                message: 'Sincronización completada',
-                stats: {
+                message: summary,
+                summary,
+                details: {
                     downloaded: pullStats,
                     uploaded: pushStats
                 }
@@ -187,15 +159,70 @@ class SyncManager {
         // NOTA: No filtramos por sucursal_id para asegurar que bajamos TODO el
         // data de esta licencia, incluyendo registros creados desde Android
         // que puedan tener sucursal_id = null
-        const [serverClientes, serverReparaciones, serverFacturas] = await Promise.all([
+        const [serverClientes, serverReparaciones, serverFacturas, serverCajaSessions, serverCajaMovimientos,
+               serverProducts, serverGastos, serverIngresosExtra, serverProveedores, serverRecordatorios,
+               serverStockMovements, serverPresupuestos, serverCitas, serverReparacionItems,
+                serverUsers, serverFiscalPeriods, serverStockReservations] = await Promise.all([
             supabaseClient.getClientesModifiedAfter(this.lastSyncTimestamp, licenseKey),
             supabaseClient.getReparacionesModifiedAfter(this.lastSyncTimestamp, licenseKey),
-            supabaseClient.getFacturasModifiedAfter(this.lastSyncTimestamp, licenseKey)
+            supabaseClient.getFacturasModifiedAfter(this.lastSyncTimestamp, licenseKey),
+            supabaseClient.getCajaSessionsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getCajaMovimientosModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getProductsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getGastosModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getIngresosExtraModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getProveedoresModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getRecordatoriosModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getStockMovementsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getPresupuestosModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getCitasModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getReparacionItemsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getUsersModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getFiscalPeriodsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => []),
+            supabaseClient.getStockReservationsModifiedAfter(this.lastSyncTimestamp, licenseKey).catch(() => [])
         ]);
 
 
         // Importar con resolución de conflictos
-        await db.importFromServer(serverClientes, serverReparaciones, serverFacturas);
+        await db.importFromServer(serverClientes, serverReparaciones, serverFacturas, serverCajaSessions, serverCajaMovimientos,
+            serverProducts, serverGastos, serverIngresosExtra, serverProveedores, serverRecordatorios,
+            serverStockMovements, serverPresupuestos, serverCitas, serverReparacionItems,
+            serverUsers, serverFiscalPeriods, serverStockReservations);
+
+        // ── Descargar fotos de Drive para reparaciones nuevas que tienen Drive IDs ──
+        await this._syncDrivePhotos(serverReparaciones).catch(e => console.error('Drive photo sync after pull:', e));
+
+        // ── Sincronizar checklists faltantes (Android añadió checklist sin cambiar ultima_modificacion) ──
+        try {
+            if (licenseKey) {
+                console.log('Checklist: buscando checklists del servidor...');
+                const checklistItems = await supabaseClient.request(
+                    `reparaciones?select=id,checklist&licencia_key=eq.${encodeURIComponent(licenseKey)}`
+                );
+                console.log('Checklist: servidor devolvió', checklistItems?.length, 'reparaciones');
+                if (Array.isArray(checklistItems) && checklistItems.length > 0) {
+                    let imported = 0;
+                    for (const item of checklistItems) {
+                        if (!item.checklist || typeof item.checklist !== 'object' || !Object.keys(item.checklist).length) continue;
+                        const local = await db.getReparacion(item.id);
+                        if (!local) continue;
+                        if (!local.checklist || typeof local.checklist !== 'object' || Object.keys(local.checklist).length === 0) {
+                            const boolMap = {};
+                            for (const [key, val] of Object.entries(item.checklist)) {
+                                const enKey = (window.CHECKLIST_KEY_MAP && window.CHECKLIST_KEY_MAP[key]) || key;
+                                boolMap[enKey] = val === 'OK' ? true : (val === 'FALLA' ? false : val);
+                            }
+                            local.checklist = boolMap;
+                            await db.saveReparacion(local);
+                            imported++;
+                        }
+                    }
+                    console.log('Checklist: importadas', imported, 'reparaciones');
+                }
+            }
+        } catch (e) {
+            console.warn('Error syncing checklists:', e);
+        }
 
         // ONE-TIME MIGRATION: Asignar sucursal_id a registros que tienen NULL
         // (provenientes de Android o versiones anteriores sin soporte multisucursal)
@@ -244,6 +271,102 @@ class SyncManager {
                         body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
                     });
                 }
+
+                // Productos sin sucursal
+                try {
+                    const productsOrphan = await supabaseClient.request(
+                        `products?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (productsOrphan && productsOrphan.length > 0) {
+                        const ids = productsOrphan.map(p => p.id);
+                        console.log(`Sync: Reparando ${ids.length} productos sin sucursal`);
+                        await supabaseClient.request(`products?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para products:', e); }
+
+                // Presupuestos sin sucursal
+                try {
+                    const presupuestosOrphan = await supabaseClient.request(
+                        `presupuestos?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (presupuestosOrphan && presupuestosOrphan.length > 0) {
+                        const ids = presupuestosOrphan.map(p => p.id);
+                        console.log(`Sync: Reparando ${ids.length} presupuestos sin sucursal`);
+                        await supabaseClient.request(`presupuestos?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para presupuestos:', e); }
+
+                // Citas sin sucursal
+                try {
+                    const citasOrphan = await supabaseClient.request(
+                        `citas?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (citasOrphan && citasOrphan.length > 0) {
+                        const ids = citasOrphan.map(c => c.id);
+                        console.log(`Sync: Reparando ${ids.length} citas sin sucursal`);
+                        await supabaseClient.request(`citas?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para citas:', e); }
+
+                // ReparacionItems sin sucursal
+                try {
+                    const riOrphan = await supabaseClient.request(
+                        `reparacion_items?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (riOrphan && riOrphan.length > 0) {
+                        const ids = riOrphan.map(r => r.id);
+                        console.log(`Sync: Reparando ${ids.length} reparacion_items sin sucursal`);
+                        await supabaseClient.request(`reparacion_items?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para reparacion_items:', e); }
+
+                // Gastos sin sucursal
+                try {
+                    const gastosOrphan = await supabaseClient.request(
+                        `gastos?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (gastosOrphan && gastosOrphan.length > 0) {
+                        const ids = gastosOrphan.map(g => g.id);
+                        console.log(`Sync: Reparando ${ids.length} gastos sin sucursal`);
+                        await supabaseClient.request(`gastos?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para gastos:', e); }
+
+                // Ingresos extra sin sucursal
+                try {
+                    const ingresosOrphan = await supabaseClient.request(
+                        `ingresos_extra?licencia_key=eq.${licenseKey}&sucursal_id=is.null&select=id`
+                    );
+                    if (ingresosOrphan && ingresosOrphan.length > 0) {
+                        const ids = ingresosOrphan.map(i => i.id);
+                        console.log(`Sync: Reparando ${ids.length} ingresos_extra sin sucursal`);
+                        await supabaseClient.request(`ingresos_extra?id=in.(${ids.join(',')})`, {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ sucursal_id: sucursalId, ultima_modificacion: Date.now() })
+                        });
+                    }
+                } catch (e) { console.warn('Sync: Error en migración sucursal_id para ingresos_extra:', e); }
             }
         } catch (e) {
             console.warn('Sync: Error en migración de sucursal_id (no crítico):', e);
@@ -299,7 +422,20 @@ class SyncManager {
         return {
             clientes: serverClientes.length,
             reparaciones: serverReparaciones.length,
-            facturas: serverFacturas.length
+            facturas: serverFacturas.length,
+            cajaSessions: serverCajaSessions.length,
+            cajaMovimientos: serverCajaMovimientos.length,
+            products: serverProducts.length,
+            gastos: serverGastos.length,
+            ingresosExtra: serverIngresosExtra.length,
+            proveedores: serverProveedores.length,
+            recordatorios: serverRecordatorios.length,
+            stockMovements: serverStockMovements.length,
+            presupuestos: serverPresupuestos.length,
+            citas: serverCitas.length,
+            users: serverUsers.length,
+            fiscalPeriods: serverFiscalPeriods.length,
+            stockReservations: serverStockReservations.length
         };
     }
 
@@ -346,14 +482,35 @@ class SyncManager {
         }
 
         // Obtener datos modificados localmente (incluye eliminados soft-delete)
-        const [localClientes, localReparaciones, localFacturas] = await Promise.all([
+        const [localClientes, localReparaciones, localFacturas, localCajaSessions, localCajaMovimientos,
+               localProducts, localGastos, localIngresosExtra, localProveedores, localRecordatorios,
+               localStockMovements, localPresupuestos, localCitas, localReparacionItems,
+                localUsers, localFiscalPeriods, localStockReservations] = await Promise.all([
             db.getClientesModifiedAfter(this.lastSyncTimestamp),
             db.getReparacionesModifiedAfter(this.lastSyncTimestamp),
-            db.getFacturasModifiedAfter(this.lastSyncTimestamp)
+            db.getFacturasModifiedAfter(this.lastSyncTimestamp),
+            db.getCajaSessionsModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getCajaMovimientosModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getProductsModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getGastosModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getIngresosExtraModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getProveedoresModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getRecordatoriosModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getStockMovementsModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getPresupuestosModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getCitasModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getReparacionItemsModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getUsersModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getFiscalPeriodsModifiedAfter(this.lastSyncTimestamp).catch(() => []),
+            db.getStockReservationsModifiedAfter(this.lastSyncTimestamp).catch(() => [])
         ]);
 
 
-        const stats = { clientes: 0, reparaciones: 0, facturas: 0, errors: 0, lastError: null, skipped: 0 };
+        const stats = { clientes: 0, reparaciones: 0, facturas: 0, cajaSessions: 0, cajaMovimientos: 0,
+            products: 0, gastos: 0, ingresosExtra: 0, proveedores: 0, recordatorios: 0,
+            stockMovements: 0, presupuestos: 0, citas: 0, reparacionItems: 0,
+            users: 0, fiscalPeriods: 0, stockReservations: 0,
+            errors: 0, lastError: null, skipped: 0 };
 
         // Helper to capture error
         const captureError = (error) => {
@@ -396,17 +553,23 @@ class SyncManager {
                         ultima_modificacion: Date.now()
                     };
 
-                    // Merge Apellido into Nombre if exists locally
+                    // Push apellido, cp, poblacion, provincia as separate fields
+                    if (cliente.apellido) payload.apellido = cliente.apellido;
+                    if (cliente.cp) payload.cp = cliente.cp;
+                    if (cliente.poblacion) payload.poblacion = cliente.poblacion;
+                    if (cliente.provincia) payload.provincia = cliente.provincia;
+
+                    // Merge Apellido into Nombre (fallback for older Supabase schema)
                     if (cliente.apellido && !payload.nombre.includes(cliente.apellido)) {
                         payload.nombre = `${payload.nombre} ${cliente.apellido}`.trim();
                     }
 
-                    // Merge DNI into Nombre if exists locally
+                    // Merge DNI into Nombre (fallback for older Supabase schema)
                     if (cliente.dni && !payload.nombre.includes(cliente.dni)) {
                         payload.nombre = `${payload.nombre} (DNI:${cliente.dni})`;
                     }
 
-                    // Merge CP/City into Address
+                    // Merge CP/City into Address (fallback for older Supabase schema)
                     let extraAddress = [];
                     if (cliente.cp) extraAddress.push(`CP:${cliente.cp}`);
                     if (cliente.poblacion) extraAddress.push(cliente.poblacion);
@@ -479,21 +642,60 @@ class SyncManager {
                     }
 
                     if (reparacion.fecha_estimada) {
-                        // Ensure proper date format for timestamptz column
                         try {
                             const d = new Date(reparacion.fecha_estimada);
-                            if (!isNaN(d.getTime())) cleanPayload.fecha_estimada = d.toISOString();
+                            if (!isNaN(d.getTime())) cleanPayload.fecha_estimada = d.getTime();
                         } catch (e) { }
                     }
 
-                    if (reparacion.checklist) cleanPayload.checklist = reparacion.checklist;
+                    if (reparacion.fecha_fin_garantia) {
+                        try {
+                            const d = new Date(reparacion.fecha_fin_garantia);
+                            if (!isNaN(d.getTime())) cleanPayload.fecha_fin_garantia = d.getTime();
+                        } catch (e) {}
+                    }
+
+                    if (reparacion.checklist) {
+                        // Convert boolean checklist to OK/FALLA format and English keys to Spanish for Android
+                        const revMap = window.REV_CHECKLIST_KEY_MAP || {};
+                        const diagMap = {};
+                        for (const [key, val] of Object.entries(reparacion.checklist)) {
+                            const esKey = revMap[key] || key;
+                            diagMap[esKey] = val === true ? 'OK' : (val === false ? 'FALLA' : String(val));
+                        }
+                        cleanPayload.checklist = diagMap;
+                    }
                     if (reparacion.parts) cleanPayload.parts = reparacion.parts;
+
+                    // Sync repair items (componentes / piezas)
+                    const items = reparacion.items || reparacion.componentes || reparacion.piezas;
+                    if (Array.isArray(items) && items.length > 0) {
+                        cleanPayload.items = items;
+                        cleanPayload.componentes = items;
+                        cleanPayload.piezas = items;
+                    }
 
                     // LITE SYNC: Sincronizar fotos para que el cliente las vea en la web
                     if (reparacion.photos && reparacion.photos.length > 0) {
-                        // Limitamos a las primeras 3 fotos para ahorrar espacio si hay muchas
-                        cleanPayload.photos = reparacion.photos.slice(0, 3);
+                        const dataURLs = reparacion.photos.filter(p => typeof p === 'string' && p.startsWith('data:'));
+                        if (dataURLs.length > 0) {
+                            cleanPayload.photos = dataURLs.slice(0, 3);
+                        }
                     }
+
+                    if (reparacion.firmaEntrada) cleanPayload.firmaEntrada = reparacion.firmaEntrada;
+                    if (reparacion.firmaRecogida) cleanPayload.firmaRecogida = reparacion.firmaRecogida;
+                    if (reparacion.signature) cleanPayload.signature = reparacion.signature;
+                    if (reparacion.signatureStrokes) cleanPayload.signatureStrokes = reparacion.signatureStrokes;
+                    if (reparacion.signatureStrokesEntry) cleanPayload.signatureStrokesEntry = reparacion.signatureStrokesEntry;
+                    if (reparacion.signatureStrokesPickup) cleanPayload.signatureStrokesPickup = reparacion.signatureStrokesPickup;
+
+                    // ── Campos Google Drive ──
+                    if (reparacion.fotosDriveIds?.length) cleanPayload.fotos_drive_ids = reparacion.fotosDriveIds;
+                    if (reparacion.driveFolderId) cleanPayload.drive_folder_id = reparacion.driveFolderId;
+                    if (reparacion.driveSyncStatus) cleanPayload.drive_sync_status = reparacion.driveSyncStatus;
+                    if (reparacion.firmaEntradaDriveId) cleanPayload.firma_entrada_drive_id = reparacion.firmaEntradaDriveId;
+                    if (reparacion.firmaRecogidaDriveId) cleanPayload.firma_recogida_drive_id = reparacion.firmaRecogidaDriveId;
 
                     await supabaseClient.upsertReparacion(cleanPayload);
                 }
@@ -535,6 +737,288 @@ class SyncManager {
             }
         });
         await Promise.all(invoiceTasks);
+
+        // Subir sesiones de caja
+        for (const s of localCajaSessions) {
+            try {
+                if (s.deleted) {
+                    await supabaseClient.deleteCajaSession(s.id);
+                } else {
+                    await supabaseClient.upsertCajaSession({
+                        ...s,
+                        sucursalId: s.sucursalId || sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.cajaSessions++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir movimientos de caja
+        for (const m of localCajaMovimientos) {
+            try {
+                if (m.deleted) {
+                    await supabaseClient.deleteCajaMovimiento(m.id);
+                } else {
+                    await supabaseClient.upsertCajaMovimiento({
+                        ...m,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.cajaMovimientos++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir productos (stock)
+        for (const p of localProducts) {
+            try {
+                if (p.deleted) {
+                    await supabaseClient.deleteProduct(p.id);
+                } else {
+                    await supabaseClient.upsertProduct({
+                        id: p.id,
+                        nombre: p.nombre || p.name || '',
+                        descripcion: p.descripcion || p.description || '',
+                        categoria: p.categoria || p.category || '',
+                        precio: Number(p.precio || p.price || p.precio_venta || 0),
+                        precioCompra: Number(p.precioCompra || p.cost || p.purchase_price || 0),
+                        stock: Number(p.stock || 0),
+                        stockMinimo: Number(p.stockMinimo || p.stock_minimo || p.minStock || 0),
+                        proveedorId: p.proveedorId || p.proveedor_id || p.supplier || '',
+                        codigoBarras: p.codigoBarras || p.codigo_barras || '',
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.products++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir gastos
+        for (const g of localGastos) {
+            try {
+                if (!isValidUUID(g.id)) {
+                    const newId = crypto.randomUUID();
+                    console.warn(`Migrating gasto ID from ${g.id} to ${newId}`);
+                    g.id = newId;
+                    g.ultima_modificacion = Date.now();
+                    await db.addToStore('gastos', g);
+                }
+                if (g.deleted) {
+                    await supabaseClient.deleteGasto(g.id);
+                } else {
+                    await supabaseClient.upsertGasto({
+                        ...g,
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.gastos++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir ingresos extra
+        for (const i of localIngresosExtra) {
+            try {
+                if (!isValidUUID(i.id)) {
+                    const newId = crypto.randomUUID();
+                    console.warn(`Migrating ingreso ID from ${i.id} to ${newId}`);
+                    i.id = newId;
+                    i.ultima_modificacion = Date.now();
+                    await db.addToStore('ingresos_extra', i);
+                }
+                if (i.deleted) {
+                    await supabaseClient.deleteIngresoExtra(i.id);
+                } else {
+                    await supabaseClient.upsertIngresoExtra({
+                        ...i,
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.ingresosExtra++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir proveedores
+        for (const p of localProveedores) {
+            try {
+                if (p.deleted) {
+                    await supabaseClient.deleteProveedor(p.id);
+                } else {
+                    await supabaseClient.upsertProveedor({
+                        ...p,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.proveedores++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir recordatorios
+        for (const r of localRecordatorios) {
+            try {
+                if (r.deleted) {
+                    await supabaseClient.deleteRecordatorio(r.id);
+                } else {
+                    await supabaseClient.upsertRecordatorio({
+                        ...r,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.recordatorios++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir movimientos de stock
+        for (const m of localStockMovements) {
+            try {
+                if (m.deleted) {
+                    await supabaseClient.deleteStockMovement(m.id);
+                } else {
+                    await supabaseClient.upsertStockMovement({
+                        ...m,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.stockMovements++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir presupuestos
+        for (const p of localPresupuestos) {
+            try {
+                if (p.deleted) {
+                    await supabaseClient.deletePresupuesto(p.id);
+                } else {
+                    await supabaseClient.upsertPresupuesto({
+                        ...p,
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.presupuestos++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir citas
+        for (const c of localCitas) {
+            try {
+                if (c.deleted) {
+                    await supabaseClient.deleteCita(c.id);
+                } else {
+                    await supabaseClient.upsertCita({
+                        ...c,
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.citas++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir reparacionItems
+        for (const item of localReparacionItems) {
+            try {
+                if (item.deleted) {
+                    await supabaseClient.deleteReparacionItem(item.id);
+                } else {
+                    await supabaseClient.upsertReparacionItem({
+                        ...item,
+                        sucursal_id: sucursalId,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.reparacionItems++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir usuarios (staff)
+        for (const u of localUsers) {
+            try {
+                if (u.deleted) {
+                    await supabaseClient.deleteUser(u.id);
+                } else {
+                    await supabaseClient.upsertUser({
+                        ...u,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.users++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir periodos fiscales (carry-forward)
+        for (const p of localFiscalPeriods) {
+            try {
+                if (p.deleted) {
+                    await supabaseClient.deleteFiscalPeriod(p.id);
+                } else {
+                    await supabaseClient.upsertFiscalPeriod({
+                        ...p,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.fiscalPeriods++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
+
+        // Subir reservas de stock
+        for (const r of localStockReservations) {
+            try {
+                if (r.deleted) {
+                    await supabaseClient.deleteStockReservation(r.id);
+                } else {
+                    await supabaseClient.upsertStockReservation({
+                        ...r,
+                        licencia_key: licenseKey,
+                        ultima_modificacion: Date.now()
+                    });
+                }
+                stats.stockReservations++;
+            } catch (error) {
+                captureError(error);
+            }
+        }
 
         return stats;
     }
@@ -644,6 +1128,23 @@ class SyncManager {
                     modified = true;
                 }
 
+                // Normalize items/componentes/piezas so all are available locally
+                const itemsVal = r.items || r.componentes || r.piezas;
+                if (Array.isArray(itemsVal) && itemsVal.length > 0) {
+                    if (!r.items || !r.componentes || !r.piezas) {
+                        r.items = itemsVal;
+                        r.componentes = itemsVal;
+                        r.piezas = itemsVal;
+                        modified = true;
+                    }
+                }
+
+                // Filter out non-dataURL photos (Android file paths won't render)
+                if (Array.isArray(r.photos) && r.photos.some(p => typeof p === 'string' && !p.startsWith('data:'))) {
+                    r.photos = r.photos.filter(p => typeof p === 'string' && p.startsWith('data:'));
+                    modified = true;
+                }
+
                 if (modified) {
                     // Actualizar timestamp para forzar subida
                     r.ultima_modificacion = Date.now();
@@ -734,6 +1235,17 @@ class SyncManager {
             }
             // 0. Ensure Client Exists in Cloud (Fix 409 Error)
             const client = clients[0];
+
+            // Resolve license key and sucursal ID
+            let licenseKey = '';
+            if (window.licenseManager && window.licenseManager.licenseData) {
+                licenseKey = window.licenseManager.licenseData.licenseKey || '';
+            }
+            if (licenseKey === 'REDACTED_OWNER_TOKEN') {
+                licenseKey = 'REDACTED_TENANT_KEY';
+            }
+            const sucursalId = await db.getConfig('sucursal_id') || 'default';
+
             const clientPayload = {
                 id: client.id,
                 nombre: (client.nombre || '') + (client.apellido ? ' ' + client.apellido : ''),
@@ -741,6 +1253,9 @@ class SyncManager {
                 email: client.email || '',
                 direccion: client.direccion || '',
                 notas: client.notas || '',
+                dni: client.dni || '',
+                sucursal_id: sucursalId,
+                licencia_key: licenseKey,
                 fecha_creacion: typeof client.fecha_creacion === 'string' ? new Date(client.fecha_creacion).getTime() : (client.fecha_creacion || Date.now()),
                 ultima_modificacion: Date.now()
             };
@@ -772,6 +1287,8 @@ class SyncManager {
             // 2. Upload to Cloud
             const repairPayload = { ...forceOld };
             delete repairPayload.precio; delete repairPayload.precio_final;
+            repairPayload.licencia_key = licenseKey;
+            repairPayload.sucursal_id = sucursalId;
             await supabaseClient.upsertReparacion(repairPayload);
 
             // 3. Run Cleanup
@@ -791,6 +1308,73 @@ class SyncManager {
         } catch (e) {
             alert('Error: ' + (e.message || JSON.stringify(e)));
             console.error(e);
+        }
+    }
+
+    async _syncDrivePhotos(serverReparaciones) {
+        if (!window.googleDriveManager || !serverReparaciones?.length) return;
+        if (!window.googleDriveManager.accessToken && !window.googleDriveManager.refreshToken) return;
+        if (!await window.googleDriveManager.ensureToken()) return;
+        const total = serverReparaciones.length;
+        let idx = 0;
+        for (const serverRep of serverReparaciones) {
+            idx++;
+            try {
+                const local = await db.getReparacion(serverRep.id);
+                if (!local) continue;
+                let needsSave = false;
+
+                // Descargar fotos si hay Drive IDs pero no fotos locales
+                let rawIds = serverRep.fotos_drive_ids ?? serverRep.fotosDriveIds ?? null;
+                if (typeof rawIds === 'string') try { rawIds = JSON.parse(rawIds); } catch (e) { rawIds = []; }
+                const driveIds = Array.isArray(rawIds) ? rawIds : [];
+                if (driveIds.length > 0 && !local.photos?.length) {
+                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
+                        Math.round((idx / total) * 100),
+                        `📷 Descargando ${driveIds.length} foto(s) para ${serverRep.id?.slice(0,8)}...`
+                    );
+                    const base64photos = await window.googleDriveManager.downloadRepairPhotosFromDrive(driveIds);
+                    const valid = base64photos.filter(p => p);
+                    if (valid.length) {
+                        local.photos = valid;
+                        needsSave = true;
+                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`📷 ${valid.length} foto(s) para ${serverRep.id?.slice(0,8)}`, 'drive');
+                        console.log(`Drive: ${valid.length} foto(s) descargadas para ${serverRep.id}`);
+                    }
+                }
+
+                // Descargar firmas si hay Drive IDs pero no firma local
+                const firmaEntradaId = serverRep.firma_entrada_drive_id || serverRep.firmaEntradaDriveId;
+                const firmaRecogidaId = serverRep.firma_recogida_drive_id || serverRep.firmaRecogidaDriveId;
+                if (firmaEntradaId && !local.firmaEntrada) {
+                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
+                        Math.round((idx / total) * 100),
+                        `✍️ Descargando firma de entrada para ${serverRep.id?.slice(0,8)}...`
+                    );
+                    try {
+                        local.firmaEntrada = await window.googleDriveManager.downloadSignatureAsBase64(firmaEntradaId);
+                        needsSave = true;
+                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`✍️ Firma entrada para ${serverRep.id?.slice(0,8)}`, 'drive');
+                        console.log(`Drive: firma entrada descargada para ${serverRep.id}`);
+                    } catch (e) { console.error(`Drive: error firma entrada ${serverRep.id}:`, e); }
+                }
+                if (firmaRecogidaId && !local.firmaRecogida) {
+                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
+                        Math.round((idx / total) * 100),
+                        `✍️ Descargando firma de recogida para ${serverRep.id?.slice(0,8)}...`
+                    );
+                    try {
+                        local.firmaRecogida = await window.googleDriveManager.downloadSignatureAsBase64(firmaRecogidaId);
+                        needsSave = true;
+                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`✍️ Firma recogida para ${serverRep.id?.slice(0,8)}`, 'drive');
+                        console.log(`Drive: firma recogida descargada para ${serverRep.id}`);
+                    } catch (e) { console.error(`Drive: error firma recogida ${serverRep.id}:`, e); }
+                }
+
+                if (needsSave) await db.saveReparacion(local);
+            } catch (e) {
+                console.error(`Drive: error en sync para ${serverRep.id}:`, e);
+            }
         }
     }
 }

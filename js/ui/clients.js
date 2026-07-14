@@ -153,9 +153,10 @@ class ClientsUI {
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                         </svg>
                     </button>
-                    <button class="btn btn-icon btn-sm btn-repairs" data-action="repairs" data-id="${cliente.id}" title="${i18n.t('btn_view')}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                    <button class="btn btn-icon btn-sm btn-detail" data-action="detalle" data-id="${cliente.id}" title="Ver detalle">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
                         </svg>
                     </button>
                     <button class="btn btn-icon btn-sm btn-delete" data-action="delete" data-id="${cliente.id}" title="${i18n.t('btn_delete')}" style="color: var(--danger);">
@@ -187,6 +188,14 @@ class ClientsUI {
                 const id = btn.dataset.id;
                 // Navegar a reparaciones y filtrar por cliente
                 navigation.navigateTo('reparaciones', { clienteId: id });
+            });
+        });
+
+        // Detalle cliente
+        document.querySelectorAll('[data-action="detalle"]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                navigation.navigateTo('cliente-detalle', { clienteId: id });
             });
         });
 

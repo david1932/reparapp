@@ -404,6 +404,7 @@
         var urlParams = new URLSearchParams(window.location.search);
         var repairId = urlParams.get('id');
         var isLocal = urlParams.get('local') === 'true';
+        var sigType = urlParams.get('sigType') || 'pickup';
 
         var supabase = null;
         if (!isLocal && window.supabase) {
@@ -828,6 +829,7 @@
 
             var payload = {
                 id: repairId,
+                sigType: sigType,
                 signature: dataUrl,
                 signatureStrokes: allStrokes,
                 canvasWidth: canvas.width,
