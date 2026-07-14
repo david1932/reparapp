@@ -6,94 +6,114 @@
 /* CSS Variables */
 :root {
     /* Colores principales */
-    --bg-primary: #000000;
-    --bg-secondary: #0a0a0a;
-    --bg-card: #111111;
-    --bg-card-hover: #1a1a1a;
+    --bg-primary: #03030c;
+    --bg-secondary: #060614;
+    --bg-card: #0b0b20;
+    --bg-card-hover: #121235;
 
-    /* Colores eléctricos */
-    --electric-blue: #00A8FF;
-    --electric-purple: #9B4DFF;
-    --electric-cyan: #00FFC6;
-    --accent-color: var(--electric-blue);
+    /* Colores cyberpunk neón */
+    --cyber-pink: #ff0055;
+    --cyber-cyan: #00f0ff;
+    --cyber-purple: #9d00ff;
+    --cyber-green: #39ff14;
+    --cyber-yellow: #ffcc00;
+    --cyber-blue: #0070ff;
+    
+    /* Mapeo con variables existentes para compatibilidad */
+    --electric-blue: var(--cyber-cyan);
+    --electric-purple: var(--cyber-purple);
+    --electric-cyan: var(--cyber-green);
+    --accent-color: var(--cyber-pink);
 
     /* Gradientes */
-    --gradient-primary: linear-gradient(135deg, var(--electric-blue), var(--electric-purple));
-    --gradient-secondary: linear-gradient(135deg, var(--electric-purple), var(--electric-cyan));
-    --gradient-accent: linear-gradient(135deg, var(--electric-cyan), var(--electric-blue));
+    --gradient-primary: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple));
+    --gradient-secondary: linear-gradient(135deg, var(--cyber-purple), var(--cyber-cyan));
+    --gradient-accent: linear-gradient(135deg, var(--cyber-cyan), var(--cyber-blue));
+    --gradient-pink-cyan: linear-gradient(135deg, var(--cyber-pink), var(--cyber-cyan));
 
     /* Texto */
-    --text-primary: #FFFFFF;
-    --text-secondary: #888888;
-    --text-muted: #555555;
+    --text-primary: #ffffff;
+    --text-secondary: #a3a3d2;
+    --text-muted: #56567a;
 
     /* Bordes */
-    --border-color: #222222;
-    --border-glow: rgba(0, 168, 255, 0.3);
-    --theme-border: var(--electric-blue);
-    --theme-border-glow: 0 0 8px rgba(0, 168, 255, 0.15);
-    --theme-bg: rgba(0, 168, 255, 0.05);
-    --theme-hover: rgba(0, 168, 255, 0.1);
+    --border-color: #151535;
+    --border-glow: rgba(0, 240, 255, 0.25);
+    --theme-border: var(--cyber-cyan);
+    --theme-border-glow: 0 0 10px rgba(0, 240, 255, 0.4);
+    --theme-bg: rgba(0, 240, 255, 0.04);
+    --theme-hover: rgba(0, 240, 255, 0.1);
 
     /* Estados */
-    --status-pending: #FFB800;
-    --status-progress: var(--electric-blue);
-    --status-completed: var(--electric-cyan);
-    --danger: #FF4757;
+    --status-pending: var(--cyber-yellow);
+    --status-progress: var(--cyber-cyan);
+    --status-completed: var(--cyber-green);
+    --danger: var(--cyber-pink);
 
-    /* Sombras - SIMPLIFICADAS */
-    --shadow-glow: none;
-    --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.5);
+    /* Sombras y resplandores neón */
+    --shadow-glow: 0 0 15px rgba(255, 0, 85, 0.25);
+    --shadow-card: 0 4px 15px rgba(0, 0, 0, 0.6), 0 0 1px rgba(0, 240, 255, 0.2);
+
+    /* Glows Neon */
+    --glow-pink: 0 0 12px rgba(255, 0, 85, 0.5), 0 0 24px rgba(255, 0, 85, 0.2);
+    --glow-blue: 0 0 12px rgba(0, 240, 255, 0.5), 0 0 24px rgba(0, 240, 255, 0.2);
+    --glow-purple: 0 0 12px rgba(157, 0, 255, 0.5), 0 0 24px rgba(157, 0, 255, 0.2);
+    --glow-cyan: 0 0 12px rgba(0, 240, 255, 0.5), 0 0 24px rgba(0, 240, 255, 0.2);
+    --glow-red: 0 0 12px rgba(255, 0, 85, 0.5), 0 0 24px rgba(255, 0, 85, 0.2);
+    --glow-green: 0 0 12px rgba(0, 255, 102, 0.5), 0 0 24px rgba(0, 255, 102, 0.2);
+
+    /* Text Glows Neon */
+    --text-glow-pink: 0 0 6px rgba(255, 0, 85, 0.8);
+    --text-glow-blue: 0 0 6px rgba(0, 240, 255, 0.8);
+    --text-glow-purple: 0 0 6px rgba(157, 0, 255, 0.8);
+    --text-glow-cyan: 0 0 6px rgba(0, 240, 255, 0.8);
+    --text-glow-red: 0 0 6px rgba(255, 0, 85, 0.8);
 
     /* Espaciado */
     --spacing-xs: 4px;
     --spacing-sm: 8px;
     --spacing-md: 12px;
-    /* Reduced from 16px */
     --spacing-lg: 16px;
-    /* Reduced from 24px */
     --spacing-xl: 24px;
-    /* Reduced from 32px */
 
     /* Bordes redondeados */
-    --radius-sm: 6px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
-    --radius-xl: 24px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
 
     /* Transiciones */
     --transition-fast: 0.15s ease;
-    --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-slow: 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    --transition-slow: 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
 
     /* Filtros Glass - REDUCIDOS A SÓLIDO POR VELOCIDAD */
     --glass-blur: none;
-    --glass-bg: #111111;
-    --glass-border: #222222;
+    --glass-bg: #0b0b20;
+    --glass-border: #151535;
 }
 
-/* Light Theme Variables */
+/* Light Theme Variables - Cyberpunk Light Mode */
 :root.light-theme {
-    --bg-primary: #f0f2f5;
-    --bg-secondary: #ffffff;
-    --bg-card: #ffffff;
-    --bg-card-hover: #f8f9fa;
+    --bg-primary: #0a0a1f;
+    --bg-secondary: #0e0e2d;
+    --bg-card: #15153b;
+    --bg-card-hover: #1f1f54;
 
-    --text-primary: #1c1e21;
-    --text-secondary: #606770;
-    --text-muted: #8d949e;
+    --text-primary: #ffffff;
+    --text-secondary: #c5c5e8;
+    --text-muted: #7373a6;
 
-    --border-color: #dadde1;
-    --border-glow: rgba(0, 168, 255, 0.1);
+    --border-color: #2b2b63;
+    --border-glow: rgba(0, 240, 255, 0.15);
 
-    --shadow-glow: 0 0 10px rgba(0, 168, 255, 0.05);
-    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
+    --shadow-glow: 0 0 10px rgba(0, 240, 255, 0.15);
+    --shadow-card: 0 4px 10px rgba(0, 0, 0, 0.4);
 
-    /* Colores eléctricos ligeramente ajustados para contraste en fondo claro */
-    --electric-blue: #007bff;
-    --electric-purple: #6f42c1;
-    --electric-cyan: #00a884;
-    --accent-color: var(--electric-blue);
+    --electric-blue: var(--cyber-cyan);
+    --electric-purple: var(--cyber-purple);
+    --electric-cyan: var(--cyber-green);
+    --accent-color: var(--cyber-pink);
 }
 
 /* Reset y base */
@@ -115,28 +135,51 @@ body {
     overflow: hidden;
 }
 
-/* Animaciones Globales - SIMPLIFICADAS */
+/* Animaciones Globales */
 @keyframes fadeInUp {
     from {
         opacity: 0;
+        transform: translateY(10px);
     }
-
     to {
         opacity: 1;
+        transform: translateY(0);
     }
 }
 
 @keyframes glowPulse {
-    0% {
-        box-shadow: 0 0 5px rgba(0, 168, 255, 0.2);
+    0%, 100% {
+        box-shadow: 0 0 5px rgba(0, 240, 255, 0.25), inset 0 0 5px rgba(0, 240, 255, 0.05);
     }
-
     50% {
-        box-shadow: 0 0 20px rgba(0, 168, 255, 0.4);
+        box-shadow: 0 0 15px rgba(0, 240, 255, 0.5), inset 0 0 10px rgba(0, 240, 255, 0.15);
     }
+}
 
+@keyframes cyberGlitch {
+    0% {
+        clip-path: inset(40% 0 61% 0);
+        transform: skew(0.3deg);
+    }
+    20% {
+        clip-path: inset(92% 0 1% 0);
+        transform: skew(-0.5deg);
+    }
+    40% {
+        clip-path: inset(15% 0 80% 0);
+        transform: skew(0.5deg);
+    }
+    60% {
+        clip-path: inset(80% 0 5% 0);
+        transform: skew(-0.3deg);
+    }
+    80% {
+        clip-path: inset(3% 0 92% 0);
+        transform: skew(0.8deg);
+    }
     100% {
-        box-shadow: 0 0 5px rgba(0, 168, 255, 0.2);
+        clip-path: none;
+        transform: none;
     }
 }
 
@@ -168,7 +211,7 @@ body {
     border: 1px solid var(--glass-border) !important;
 }
 
-/* Fondo con efecto marmolino mejorado */
+/* Fondo con efecto radial cyberpunk neón */
 body::before {
     content: '';
     position: fixed;
@@ -177,18 +220,37 @@ body::before {
     right: 0;
     bottom: 0;
     background:
-        radial-gradient(circle at 10% 20%, rgba(0, 168, 255, 0.1) 0%, transparent 40%),
-        radial-gradient(circle at 90% 80%, rgba(155, 77, 255, 0.1) 0%, transparent 40%),
-        radial-gradient(circle at 50% 50%, rgba(0, 255, 198, 0.03) 0%, transparent 60%);
+        radial-gradient(circle at 10% 20%, rgba(255, 0, 85, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(157, 0, 255, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 50% 50%, rgba(0, 240, 255, 0.04) 0%, transparent 60%);
     pointer-events: none;
     z-index: -1;
 }
 
+/* Capa de CRT Scanlines */
+body::after {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.12),
+        rgba(0, 0, 0, 0.12) 1px,
+        transparent 1px,
+        transparent 2px
+    );
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.15;
+}
+
 :root.light-theme body::before {
     background:
-        radial-gradient(ellipse at 20% 30%, rgba(0, 168, 255, 0.04) 0%, transparent 50%),
-        radial-gradient(ellipse at 80% 70%, rgba(155, 77, 255, 0.04) 0%, transparent 50%),
-        radial-gradient(ellipse at 50% 50%, rgba(0, 255, 198, 0.03) 0%, transparent 60%);
+        radial-gradient(ellipse at 20% 30%, rgba(255, 0, 85, 0.04) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 70%, rgba(0, 240, 255, 0.04) 0%, transparent 50%);
 }
 
 /* Layout principal */
@@ -415,12 +477,18 @@ body::before {
     align-items: center;
     justify-content: space-between;
     padding: var(--spacing-lg) var(--spacing-xl);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 2px solid var(--cyber-cyan);
+    background: #050512;
+    box-shadow: 0 2px 15px rgba(0, 240, 255, 0.1);
 }
 
 .page-title {
-    font-size: 1.5rem;
-    font-weight: 600;
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--cyber-cyan);
+    text-shadow: var(--text-glow-blue);
 }
 
 .header-actions {
@@ -438,11 +506,9 @@ body::before {
     width: 100%;
     padding: var(--spacing-sm) var(--spacing-md);
     padding-left: 40px;
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-md);
+    background: #050512;
+    border: 1px solid var(--border-color);
+    border-radius: 0;
     color: var(--text-primary);
     font-size: 0.9rem;
     transition: all var(--transition-normal);
@@ -450,13 +516,13 @@ body::before {
 
 .search-input:focus {
     outline: none;
-    border-color: var(--electric-blue);
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: 0 0 20px rgba(0, 168, 255, 0.2);
+    border-color: var(--cyber-cyan);
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.3);
 }
 
 .search-input::placeholder {
     color: var(--text-muted);
+    font-style: italic;
 }
 
 .search-icon {
@@ -464,9 +530,10 @@ body::before {
     left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--text-muted);
+    color: var(--cyber-cyan);
     width: 18px;
     height: 18px;
+    opacity: 0.7;
 }
 
 /* Buttons */
@@ -644,36 +711,46 @@ body::before {
     border-top: 1px solid var(--border-color);
 }
 
-/* Status badges */
+/* Status badges - Cyberpunk */
 .status-badge {
     display: inline-flex;
     align-items: center;
     gap: var(--spacing-xs);
     padding: var(--spacing-xs) var(--spacing-sm);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 600;
+    border-radius: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
     text-transform: uppercase;
+    letter-spacing: 0.8px;
+    clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
 }
 
 .status-badge.pending {
-    background: rgba(255, 184, 0, 0.15);
-    color: var(--status-pending);
+    background: rgba(255, 204, 0, 0.15);
+    color: var(--cyber-yellow);
+    border: 1px solid rgba(255, 204, 0, 0.4);
+    text-shadow: 0 0 4px rgba(255, 204, 0, 0.5);
 }
 
 .status-badge.in-progress {
-    background: rgba(0, 168, 255, 0.15);
-    color: var(--status-progress);
+    background: rgba(0, 240, 255, 0.15);
+    color: var(--cyber-cyan);
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    text-shadow: var(--text-glow-blue);
 }
 
 .status-badge.completed {
-    background: rgba(0, 255, 198, 0.15);
-    color: var(--status-completed);
+    background: rgba(57, 255, 20, 0.15);
+    color: var(--cyber-green);
+    border: 1px solid rgba(57, 255, 20, 0.4);
+    text-shadow: 0 0 4px rgba(57, 255, 20, 0.5);
 }
 
 .status-badge.cancelled {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--status-rejected);
+    background: rgba(255, 0, 85, 0.15);
+    color: var(--cyber-pink);
+    border: 1px solid rgba(255, 0, 85, 0.4);
+    text-shadow: var(--text-glow-pink);
 }
 
 /* Empty state */
@@ -2224,10 +2301,311 @@ input:focus, textarea:focus, select:focus,
 }
 
 /* Sidebar border */
-.sidebar { border-right: 1px solid var(--theme-border) !important; }
-
+.sidebar { border-right: 2px solid var(--cyber-cyan) !important; }
 
 /* Segmented controls */
 .segmented-option.active {
-    border-color: var(--theme-border) !important;
+    border-color: var(--cyber-pink) !important;
+    color: var(--cyber-pink) !important;
+    text-shadow: var(--text-glow-pink) !important;
+}
+
+/* ============================================================
+   CLIENTE DETALLE - DISEÑO CYBERPUNK ESPECTACULAR
+   ============================================================ */
+
+/* Vista contenedor */
+#view-cliente-detalle {
+    padding: 0 var(--spacing-xl) var(--spacing-xl);
+    overflow-y: auto;
+    height: 100%;
+}
+
+/* Barra de acciones superior */
+#view-cliente-detalle .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 0;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--border-color);
+    gap: 12px;
+}
+
+/* === HERO CENTRADO === */
+.cliente-detalle-hero {
+    position: relative;
+    text-align: center;
+    padding: 36px 24px 28px;
+    margin-bottom: 24px;
+    background: linear-gradient(180deg, #0a0020 0%, #050512 100%);
+    border: 1px solid var(--border-color);
+    border-bottom: 2px solid var(--cyber-pink);
+    overflow: hidden;
+}
+
+/* Efecto de brillo de fondo en el hero */
+.cliente-detalle-hero::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60%;
+    height: 150%;
+    background: radial-gradient(ellipse at center top, rgba(255, 0, 85, 0.08) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+/* Línea decorativa de escaneo en el hero */
+.cliente-detalle-hero::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyber-pink), var(--cyber-cyan), transparent);
+}
+
+/* NOMBRE DEL CLIENTE - Letras futuristas grandes */
+.cliente-detalle-name {
+    font-size: 2.2rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #ffffff;
+    text-shadow:
+        0 0 10px var(--cyber-cyan),
+        0 0 20px rgba(0, 240, 255, 0.4),
+        0 0 40px rgba(0, 240, 255, 0.15);
+    line-height: 1.15;
+    margin-bottom: 10px;
+    position: relative;
+}
+
+/* Badge DNI */
+.cliente-detalle-dni-badge {
+    display: inline-block;
+    padding: 4px 14px;
+    margin-bottom: 14px;
+    background: rgba(157, 0, 255, 0.1);
+    border: 1px solid rgba(157, 0, 255, 0.4);
+    color: var(--cyber-purple);
+    font-size: 0.95rem; /* Larger font size as requested */
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-shadow: var(--text-glow-purple);
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+}
+
+/* Datos de contacto centrados */
+.cliente-detalle-contact {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 24px;
+}
+
+.cliente-detalle-contact-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.05rem; /* Larger font size as requested */
+    color: var(--text-secondary);
+}
+
+/* === BARRA DE 3 COLUMNAS DE ESTADÍSTICAS === */
+.cliente-detalle-stats {
+    display: grid;
+    grid-template-columns: 1fr 1px 1fr 1px 1fr;
+    gap: 0;
+    margin-top: 4px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Separadores verticales */
+.cliente-detalle-stat-sep {
+    background: linear-gradient(to bottom, transparent, var(--border-color), transparent);
+    width: 1px;
+}
+
+/* Columna de stat */
+.cliente-detalle-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 16px;
+    position: relative;
+}
+
+/* Valor numérico grande neón */
+.cliente-detalle-stat-value {
+    font-size: 1.8rem;
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1;
+    /* color se asigna inline por cada stat */
+    filter: brightness(1.1);
+}
+
+/* Primera columna — Total gastado — Cian */
+.cliente-detalle-stat:nth-child(1) .cliente-detalle-stat-value {
+    color: var(--cyber-cyan) !important;
+    text-shadow: var(--text-glow-blue) !important;
+}
+
+/* Tercera columna — Reparaciones — Amarillo */
+.cliente-detalle-stat:nth-child(3) .cliente-detalle-stat-value {
+    color: var(--cyber-yellow) !important;
+    text-shadow: 0 0 6px rgba(255, 204, 0, 0.7) !important;
+}
+
+/* Quinta columna — Facturas — Morado */
+.cliente-detalle-stat:nth-child(5) .cliente-detalle-stat-value {
+    color: var(--cyber-purple) !important;
+    text-shadow: var(--text-glow-purple) !important;
+}
+
+/* Etiqueta debajo del valor */
+.cliente-detalle-stat-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-muted);
+}
+
+/* === CABECERAS DE SECCIÓN (Reparaciones / Facturas) === */
+.cliente-detalle-section-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--cyber-cyan);
+    text-shadow: var(--text-glow-blue);
+}
+
+.cliente-header-icon {
+    color: var(--cyber-cyan);
+    flex-shrink: 0;
+}
+
+/* === TARJETAS DE REPARACIÓN === */
+.cliente-repair-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    background: #08081a;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--cyber-yellow);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+}
+
+.cliente-repair-card:hover {
+    border-color: var(--cyber-cyan);
+    border-left-color: var(--cyber-cyan);
+    background: #0e0e2d;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+    transform: translateX(2px);
+}
+
+.cliente-card-device {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    letter-spacing: 0.5px;
+    margin-bottom: 3px;
+}
+
+.cliente-card-problem {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+}
+
+.cliente-card-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.cliente-card-price {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--cyber-green);
+    text-shadow: 0 0 6px rgba(57, 255, 20, 0.5);
+}
+
+.cliente-card-date {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+}
+
+/* === BOTONES DE ACCIÓN EN TARJETAS === */
+.cliente-card-actions {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    align-items: flex-start;
+}
+
+.cliente-action-btn {
+    padding: 5px;
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.cliente-action-btn:hover {
+    background: rgba(0, 240, 255, 0.08);
+    border-color: rgba(0, 240, 255, 0.3);
+    box-shadow: 0 0 6px rgba(0, 240, 255, 0.2);
+}
+
+/* === TARJETAS DE FACTURA === */
+.cliente-invoice-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: #08081a;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--cyber-purple);
+    margin-bottom: 8px;
+    transition: all 0.2s ease-in-out;
+    cursor: pointer;
+}
+
+.cliente-invoice-card:hover {
+    border-color: var(--cyber-purple);
+    background: #0e0e2d;
+    box-shadow: 0 0 12px rgba(157, 0, 255, 0.2);
+    transform: translateX(2px);
 }
