@@ -537,67 +537,94 @@ body::after {
 }
 
 /* Buttons */
+/* ============================================================
+   BOTONES - ESTILO CYBERPUNK NEÓN
+   ============================================================ */
+
 .btn {
     display: inline-flex;
     align-items: center;
     gap: var(--spacing-sm);
     padding: var(--spacing-sm) var(--spacing-md);
-    border-radius: var(--radius-md);
-    font-size: 0.9rem;
-    font-weight: 500;
+    border-radius: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
     cursor: pointer;
-    transition: all var(--transition-normal);
-    border: none;
+    transition: all 0.2s ease;
+    border: 1px solid transparent;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+    position: relative;
 }
 
+/* Botón primario → Gradiente pink→purple con glow */
 .btn-primary {
-    background: var(--gradient-primary);
-    color: var(--text-primary);
+    background: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple));
+    color: #ffffff;
     border: none;
-    box-shadow: 0 4px 15px rgba(0, 168, 255, 0.2);
+    box-shadow: 0 0 12px rgba(255, 0, 85, 0.4), 0 0 24px rgba(157, 0, 255, 0.2);
+    text-shadow: 0 0 8px rgba(255,255,255,0.5);
 }
 
 .btn-primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 8px 25px rgba(0, 168, 255, 0.4);
-    filter: brightness(1.1);
+    box-shadow: 0 0 20px rgba(255, 0, 85, 0.6), 0 0 40px rgba(157, 0, 255, 0.35);
+    filter: brightness(1.15);
 }
 
+/* Botón secundario → Borde cian con fondo oscuro */
 .btn-secondary {
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    color: var(--text-primary);
-    border: 1px solid var(--glass-border);
-    transition: all var(--transition-normal);
+    background: rgba(0, 240, 255, 0.05);
+    color: var(--cyber-cyan);
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    text-shadow: var(--text-glow-blue);
 }
 
 .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: var(--electric-blue);
-    transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(0, 168, 255, 0.1);
+    background: rgba(0, 240, 255, 0.12);
+    border-color: var(--cyber-cyan);
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+    color: #fff;
+    text-shadow: var(--text-glow-blue);
 }
 
+/* Botón peligro → Rojo neón */
 .btn-danger {
-    background: var(--danger);
-    color: var(--text-primary);
+    background: rgba(255, 0, 85, 0.1);
+    color: var(--cyber-pink);
+    border: 1px solid rgba(255, 0, 85, 0.5);
+    text-shadow: var(--text-glow-pink);
 }
 
 .btn-danger:hover {
-    background: #ff5f6d;
+    background: rgba(255, 0, 85, 0.2);
+    border-color: var(--cyber-pink);
+    box-shadow: 0 0 12px rgba(255, 0, 85, 0.4);
+    color: #fff;
 }
 
+/* Botón icono → Fantasma con hover cian */
 .btn-icon {
     padding: var(--spacing-sm);
     background: transparent;
     border: 1px solid var(--border-color);
     color: var(--text-secondary);
+    border-radius: 0;
+    clip-path: none;
 }
 
 .btn-icon:hover {
-    color: var(--text-primary);
-    border-color: var(--electric-blue);
+    color: var(--cyber-cyan);
+    border-color: var(--cyber-cyan);
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
+    text-shadow: var(--text-glow-blue);
+}
+
+/* Botón tamaño pequeño */
+.btn-sm {
+    padding: 4px 10px;
+    font-size: 0.72rem;
 }
 
 .btn svg {
@@ -620,20 +647,31 @@ body::after {
     /* Reduced from lg */
 }
 
-/* Card Elite */
+/* Card - Cyberpunk Neón */
 .card {
-    background: rgba(255, 255, 255, 0.03);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
     padding: var(--spacing-md);
-    transition: all var(--transition-normal);
+    transition: all 0.2s ease;
     display: flex;
     flex-direction: column;
     height: 100%;
     position: relative;
     overflow: hidden;
+}
+
+/* Línea neón superior */
+.card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyber-pink), var(--cyber-cyan));
+    opacity: 0;
+    transition: opacity 0.2s ease;
 }
 
 .card::after {
@@ -643,8 +681,12 @@ body::after {
     left: -100%;
     width: 100%;
     height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+    background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.04), transparent);
     transition: 0.5s;
+}
+
+.card:hover::before {
+    opacity: 1;
 }
 
 .card:hover::after {
@@ -652,10 +694,10 @@ body::after {
 }
 
 .card:hover {
-    border-color: var(--electric-blue);
-    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(0, 240, 255, 0.4);
+    background: var(--bg-card-hover);
     transform: translateY(-2px);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 168, 255, 0.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5), 0 0 15px rgba(0, 240, 255, 0.15);
 }
 
 .card-header {
@@ -957,29 +999,36 @@ body::after {
     flex-shrink: 0;
 }
 
+/* ============================================================
+   INPUTS, SELECTS, TEXTAREAS - CYBERPUNK NEÓN
+   ============================================================ */
+
 .form-input,
 .form-select,
 .form-textarea {
     width: 100%;
     padding: var(--spacing-md);
-    background: var(--bg-card);
+    background: #080820;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
+    border-radius: 0;
     color: var(--text-primary);
-    font-size: 0.95rem;
-    transition: all var(--transition-normal);
+    font-size: 0.9rem;
+    transition: all 0.2s ease;
+    font-family: inherit;
 }
 
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
     outline: none;
-    border-color: var(--electric-blue);
-    box-shadow: 0 0 0 3px rgba(0, 168, 255, 0.1);
+    border-color: var(--cyber-cyan);
+    box-shadow: 0 0 0 1px var(--cyber-cyan), 0 0 12px rgba(0, 240, 255, 0.25);
+    background: #0a0a25;
 }
 
 .form-input::placeholder {
     color: var(--text-muted);
+    font-style: italic;
 }
 
 .form-textarea {
@@ -990,14 +1039,14 @@ body::after {
 .form-select {
     cursor: pointer;
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2300f0ff' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
     padding-right: 40px;
 }
 
 .form-select option {
-    background: var(--bg-card);
+    background: #0b0b20;
     color: var(--text-primary);
 }
 
@@ -2238,16 +2287,94 @@ body::after {
    TEMA DE COLOR UNIFICADO
    ============================================ */
 
-/* Card borders */
-.card { border-color: var(--theme-border) !important; }
-.card:hover { box-shadow: var(--theme-border-glow) !important; }
+/* Card borders - Cyberpunk */
+.card { border-color: var(--border-color) !important; }
+.card:hover {
+    border-color: rgba(0, 240, 255, 0.4) !important;
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.15) !important;
+}
 
-/* Form focus */
+/* Form focus - Cyberpunk */
 input:focus, textarea:focus, select:focus,
 .form-input:focus, .form-select:focus, .form-textarea:focus {
-    border-color: var(--theme-border) !important;
-    box-shadow: 0 0 0 2px var(--theme-border-glow) !important;
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 0 1px var(--cyber-cyan), 0 0 12px rgba(0, 240, 255, 0.25) !important;
     outline: none;
+}
+
+/* Filter rows */
+.filter-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-xl);
+    background: #050512;
+    border-bottom: 1px solid var(--border-color);
+    flex-wrap: wrap;
+}
+
+.filter-row .form-select,
+.filter-row .form-input,
+.filter-row input[type="date"] {
+    background: #080820;
+    border-color: var(--border-color);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    padding: 5px 10px;
+    height: 32px;
+    min-width: 80px;
+}
+
+.filter-row .form-select:focus,
+.filter-row .form-input:focus,
+.filter-row input[type="date"]:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.3) !important;
+    color: var(--cyber-cyan);
+}
+
+.filter-row .form-select option {
+    background: #0b0b20;
+    color: var(--text-primary);
+}
+
+/* Inputs tipo date - quitar icono nativo feo */
+input[type="date"] {
+    color-scheme: dark;
+    background: #080820;
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    color: var(--text-secondary);
+    padding: 5px 10px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+input[type="date"]:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.3) !important;
+    outline: none;
+}
+
+/* Buscadores globales */
+.search-input {
+    background: #050512 !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    color: var(--text-primary) !important;
+    font-style: italic;
+}
+
+.search-input:focus {
+    border-color: var(--cyber-cyan) !important;
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.3) !important;
+    color: var(--text-primary) !important;
+}
+
+.search-icon {
+    color: var(--cyber-cyan) !important;
+    opacity: 0.7;
 }
 
 /* Template accordion collapse */
