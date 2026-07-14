@@ -2609,3 +2609,83 @@ input:focus, textarea:focus, select:focus,
     box-shadow: 0 0 12px rgba(157, 0, 255, 0.2);
     transform: translateX(2px);
 }
+
+/* ============================================================
+   FILTROS DE CITAS - ESTILO CYBERPUNK NEÓN
+   ============================================================ */
+
+.cita-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.cita-filter-tab {
+    padding: 4px 12px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+    position: relative;
+}
+
+.cita-filter-tab:hover {
+    border-color: var(--cyber-cyan);
+    color: var(--cyber-cyan);
+    background: rgba(0, 240, 255, 0.06);
+    text-shadow: var(--text-glow-blue);
+}
+
+.cita-filter-tab.active {
+    background: rgba(0, 240, 255, 0.12);
+    border-color: var(--cyber-cyan);
+    color: var(--cyber-cyan);
+    text-shadow: var(--text-glow-blue);
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.25), inset 0 0 8px rgba(0, 240, 255, 0.05);
+}
+
+/* Estado: Pendiente → Amarillo */
+.cita-filter-tab[data-filter="pendiente"].active,
+.cita-filter-tab[data-filter="pendiente"]:hover {
+    border-color: var(--cyber-yellow);
+    color: var(--cyber-yellow);
+    background: rgba(255, 204, 0, 0.1);
+    text-shadow: 0 0 6px rgba(255, 204, 0, 0.7);
+    box-shadow: 0 0 10px rgba(255, 204, 0, 0.2);
+}
+
+/* Estado: Confirmada → Cian */
+.cita-filter-tab[data-filter="confirmada"].active,
+.cita-filter-tab[data-filter="confirmada"]:hover {
+    border-color: var(--cyber-cyan);
+    color: var(--cyber-cyan);
+    background: rgba(0, 240, 255, 0.1);
+    text-shadow: var(--text-glow-blue);
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+}
+
+/* Estado: Completada → Verde */
+.cita-filter-tab[data-filter="completada"].active,
+.cita-filter-tab[data-filter="completada"]:hover {
+    border-color: var(--cyber-green);
+    color: var(--cyber-green);
+    background: rgba(57, 255, 20, 0.1);
+    text-shadow: 0 0 6px rgba(57, 255, 20, 0.7);
+    box-shadow: 0 0 10px rgba(57, 255, 20, 0.2);
+}
+
+/* Estado: Cancelada → Rosa/Rojo */
+.cita-filter-tab[data-filter="cancelada"].active,
+.cita-filter-tab[data-filter="cancelada"]:hover {
+    border-color: var(--cyber-pink);
+    color: var(--cyber-pink);
+    background: rgba(255, 0, 85, 0.1);
+    text-shadow: var(--text-glow-pink);
+    box-shadow: 0 0 10px rgba(255, 0, 85, 0.2);
+}
