@@ -113,7 +113,21 @@
     --electric-blue: var(--cyber-cyan);
     --electric-purple: var(--cyber-purple);
     --electric-cyan: var(--cyber-green);
-    --accent-color: var(--cyber-pink);
+}
+
+/* Midnight Theme Variables - Azul Noche Elegante */
+:root.midnight-theme {
+    --bg-primary: #050814;
+    --bg-secondary: #0a0f24;
+    --bg-card: #0f172a;
+    --bg-card-hover: #1e293b;
+
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    --border-color: #1e293b;
+    --border-glow: rgba(59, 130, 246, 0.25);
 }
 
 /* Reset y base */
@@ -299,7 +313,17 @@ body::after {
     display: flex;
     flex-direction: column;
     gap: 4px !important;
-    overflow: visible;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+    width: 4px;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 0, 85, 0.3);
+    border-radius: 2px;
 }
 
 
@@ -476,13 +500,19 @@ body::after {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 16px 20px;
     padding: var(--spacing-lg) var(--spacing-xl);
+    margin-bottom: 16px;
     border-bottom: 2px solid var(--cyber-cyan);
     background: #050512;
     box-shadow: 0 2px 15px rgba(0, 240, 255, 0.1);
 }
 
 .page-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
     font-size: 1.1rem;
     font-weight: 800;
     letter-spacing: 2px;
@@ -493,6 +523,8 @@ body::after {
 
 .header-actions {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: var(--spacing-md);
 }
 
@@ -1155,6 +1187,8 @@ body::after {
     width: 100%;
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 /* Dashboard Layout */
@@ -2463,12 +2497,12 @@ input[type="date"]:focus {
 .cliente-detalle-hero {
     position: relative;
     text-align: center;
-    padding: 36px 24px 28px;
-    margin-bottom: 24px;
+    padding: 24px 20px 24px;
+    margin-bottom: 20px;
     background: linear-gradient(180deg, #0a0020 0%, #050512 100%);
     border: 1px solid var(--border-color);
     border-bottom: 2px solid var(--cyber-pink);
-    overflow: hidden;
+    border-radius: 8px;
 }
 
 /* Efecto de brillo de fondo en el hero */
@@ -2497,9 +2531,9 @@ input[type="date"]:focus {
 
 /* NOMBRE DEL CLIENTE - Letras futuristas grandes */
 .cliente-detalle-name {
-    font-size: 2.2rem;
+    font-size: 1.8rem;
     font-weight: 900;
-    letter-spacing: 3px;
+    letter-spacing: 2px;
     text-transform: uppercase;
     color: #ffffff;
     text-shadow:
@@ -2507,19 +2541,19 @@ input[type="date"]:focus {
         0 0 20px rgba(0, 240, 255, 0.4),
         0 0 40px rgba(0, 240, 255, 0.15);
     line-height: 1.15;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     position: relative;
 }
 
 /* Badge DNI */
 .cliente-detalle-dni-badge {
     display: inline-block;
-    padding: 4px 14px;
-    margin-bottom: 14px;
+    padding: 3px 12px;
+    margin-bottom: 10px;
     background: rgba(157, 0, 255, 0.1);
     border: 1px solid rgba(157, 0, 255, 0.4);
     color: var(--cyber-purple);
-    font-size: 0.95rem; /* Larger font size as requested */
+    font-size: 0.85rem;
     font-weight: 700;
     letter-spacing: 2px;
     text-transform: uppercase;
@@ -2532,15 +2566,15 @@ input[type="date"]:focus {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 24px;
+    gap: 4px;
+    margin-bottom: 16px;
 }
 
 .cliente-detalle-contact-row {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 1.05rem; /* Larger font size as requested */
+    font-size: 0.95rem;
     color: var(--text-secondary);
 }
 
@@ -2550,7 +2584,7 @@ input[type="date"]:focus {
     grid-template-columns: 1fr 1px 1fr 1px 1fr;
     gap: 0;
     margin-top: 4px;
-    padding-top: 20px;
+    padding-top: 14px;
     border-top: 1px solid var(--border-color);
 }
 
@@ -2566,17 +2600,16 @@ input[type="date"]:focus {
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    padding: 8px 16px;
+    padding: 6px 12px 4px;
     position: relative;
 }
 
 /* Valor numérico grande neón */
 .cliente-detalle-stat-value {
-    font-size: 1.8rem;
+    font-size: 1.6rem;
     font-weight: 900;
     letter-spacing: 1px;
-    line-height: 1;
-    /* color se asigna inline por cada stat */
+    line-height: 1.1;
     filter: brightness(1.1);
 }
 
@@ -2600,11 +2633,11 @@ input[type="date"]:focus {
 
 /* Etiqueta debajo del valor */
 .cliente-detalle-stat-label {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: var(--text-muted);
+    letter-spacing: 1.2px;
+    color: var(--text-secondary);
 }
 
 /* === CABECERAS DE SECCIÓN (Reparaciones / Facturas) === */
@@ -3525,4 +3558,11 @@ input[type="range"] {
     color: var(--cyber-cyan) !important;
     text-shadow: var(--text-glow-blue) !important;
     box-shadow: 0 0 12px rgba(0, 240, 255, 0.4) !important;
+}
+/* Tamaño de texto configurable (100% - 120%) */
+html {
+    font-size: calc(14px * var(--app-text-scale, 1)) !important;
+}
+body {
+    font-size: calc(14px * var(--app-text-scale, 1)) !important;
 }

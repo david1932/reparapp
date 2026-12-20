@@ -2714,6 +2714,12 @@
                                         <option value="pt" data-i18n="lang_pt">🇵🇹 Portugués</option>
                                         <option value="de" data-i18n="lang_de">🇩🇪 Alemán</option>
                                     </select>
+                                    <label class="form-label" style="font-size: 0.85rem; margin-top: 10px;">Tamaño de texto</label>
+                                    <select id="text-scale-select" class="form-select" style="margin-top: 4px;" onchange="app.setTextScale(this.value)">
+                                        <option value="1">Normal (100%)</option>
+                                        <option value="1.1">Grande (110%)</option>
+                                        <option value="1.2">Muy grande (120%)</option>
+                                    </select>
                                 </div>
                             </div>
                             <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-color);">

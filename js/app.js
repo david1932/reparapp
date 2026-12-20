@@ -48,6 +48,9 @@ class App {
             // Cargar color de acento guardado
             await this.loadAccentColor();
 
+            // Aplicar tamaño de texto guardado (100%-120%)
+            await this.applyTextScale();
+
             // VERIFICACIÓN DE LICENCIA
             if (window.licenseManager) {
                 await licenseManager.init();
@@ -245,6 +248,31 @@ class App {
     /**
      * Aplica el tema guardado (Oscuro o Claro)
      */
+    async applyTextScale() {
+        try {
+            const raw = await db.getConfig('app_text_scale');
+            const scale = Math.min(1.2, Math.max(1, parseFloat(raw) || 1));
+            this.applyTextScaleValue(scale);
+            const sel = document.getElementById('text-scale-select');
+            if (sel) sel.value = String(scale);
+        } catch (e) {
+            console.error('Error applying text scale:', e);
+        }
+    }
+
+    applyTextScaleValue(scale) {
+        const s = Math.min(1.2, Math.max(1, Number(scale) || 1));
+        document.documentElement.style.setProperty('--app-text-scale', String(s));
+    }
+
+    async setTextScale(value) {
+        const scale = Math.min(1.2, Math.max(1, parseFloat(value) || 1));
+        this.applyTextScaleValue(scale);
+        try { await db.saveConfig('app_text_scale', String(scale)); } catch (e) { console.error(e); }
+        const sel = document.getElementById('text-scale-select');
+        if (sel) sel.value = String(scale);
+    }
+
     async applyTheme() {
         try {
             const theme = await db.getConfig('app_theme') || 'dark';
