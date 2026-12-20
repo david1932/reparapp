@@ -593,7 +593,7 @@ class StatsUI {
                                 <option value="movil">${i18n.t('rep_type_mobile') || 'Móvil'}</option>
                                 <option value="tablet">${i18n.t('rep_type_tablet') || 'Tablet'}</option>
                                 <option value="ordenador">${i18n.t('rep_type_pc') || 'Ordenador'}</option>
-                                <option value="videoconsola">${i18n.t('rep_type_console') || 'Consola'}</option>
+                                <option value="consola">${i18n.t('rep_type_console') || 'Consola'}</option>
                                 <option value="otro">${i18n.t('rep_type_other') || 'Otro'}</option>
                             </select></div>
                             <div><label style="font-size:0.85rem;color:#c0c0c0;display:block;margin-bottom:4px;">${i18n.t('filter_type') || 'Tipo'}</label>
@@ -929,7 +929,13 @@ class StatsUI {
 
         // Filter reparaciones by dispositivo and tecnico to get valid reparacion_ids
         let filteredReps = this._fullPageReparaciones;
-        if (dispositivo) filteredReps = filteredReps.filter(r => (r.dispositivo || '') === dispositivo);
+        if (dispositivo) filteredReps = filteredReps.filter(r => {
+            const d = String(r.dispositivo || '').toLowerCase();
+            if (dispositivo === 'consola') return d === 'consola' || d === 'videoconsola' || d === 'console';
+            if (dispositivo === 'ordenador') return d === 'ordenador' || d === 'pc' || d === 'portatil';
+            if (dispositivo === 'movil') return d === 'movil' || d === 'mobile' || d === 'telefono';
+            return d === dispositivo;
+        });
         if (tecnico) filteredReps = filteredReps.filter(r => (r.tecnico || r.tecnico_asignado || 'Sin asignar') === tecnico);
         const validRepIds = new Set(filteredReps.map(r => r.id));
         const hasDeviceOrTechFilter = dispositivo || tecnico;
