@@ -307,14 +307,117 @@ class StatsUI {
         const container = document.getElementById('view-stats');
         if (!container) return;
 
-        this._fullPageReparaciones = await db.getAllReparaciones();
-        this._fullPageFacturas = await db.getAllFacturas ? await db.getAllFacturas() : [];
-        const extraIncome = await db.getAllIngresosExtra ? await db.getAllIngresosExtra() : [];
-        const products = await db.getAllProducts ? await db.getAllProducts() : [];
-        const clientes = await db.getAllClientes ? await db.getAllClientes() : [];
-
+        const rawReparaciones = await db.getAllReparaciones();
+        const rawFacturas = await db.getAllFacturas ? await db.getAllFacturas() : [];
+        const rawExtraIncome = await db.getAllIngresosExtra ? await db.getAllIngresosExtra() : [];
+        const rawGastos = await db.getAllGastos ? await db.getAllGastos() : [];
+        const rawProducts = await db.getAllProducts ? await db.getAllProducts() : [];
+        const rawClientes = await db.getAllClientes ? await db.getAllClientes() : [];
+        const rawRepItems = await db.getAllReparacionItems ? await db.getAllReparacionItems() : [];
+        const rawUsers = await db.getAllUsers ? await db.getAllUsers() : [];
+        const inBranch = (arr) => (window.sucursalesUI ? window.sucursalesUI.filterByBranch(arr) : arr).filter(x => x && !x.deleted);
+        this._fullPageReparaciones = inBranch(rawReparaciones);
+        this._fullPageFacturas = inBranch(rawFacturas);
+        const extraIncome = inBranch(rawExtraIncome);
+        const gastos = inBranch(rawGastos);
+        const products = inBranch(rawProducts);
+        const clientes = inBranch(rawClientes);
+        const repItems = inBranch(rawRepItems);
+        const users = rawUsers.filter(u => u && !u.deleted);
         const reparaciones = this._fullPageReparaciones;
         const facturas = this._fullPageFacturas;
+
+        // ── BI de negocio (paridad Android): rentabilidad, salud, cobros, trazabilidad y equipo ──
+        const n = (v) => Number(v) || 0;
+        const low = (v) => String(v || '').toLowerCase();
+        const nowBI = Date.now();
+        const validInvoices = facturas.filter(f => !f.anulada && !String(f.estado || '').toLowerCase().includes('anulada'));
+        const workshopKw = ['reparaci','cambio','reemplazo','sustitucion','mano de obra','servicio tecnico','pantalla','bateria','conector','puerto','carga','placa','soldadura','limpieza','diagnostico','presupuesto','instalacion','montaje','desmontaje','cristal','tapa','lente','hdmi','software','formateo','recuperacion','mantenimiento','arreglar','reparar','ajuste','revision','puesta a punto'];
+        const tpvKw = ['protector','funda','cristal templado','cargador','cable','auricular','soporte','altavoz bluetooth','tarjeta','memoria','pendrive','raton','teclado'];
+        const isTpv = (txt) => tpvKw.some(k => low(txt).includes(k));
+        let servicesRevenue = 0, salesRevenue = 0, totalGrossBI = 0;
+        validInvoices.forEach(inv => {
+            totalGrossBI += n(inv.total);
+            const invBase = n(inv.base_imponible ?? inv.baseImponible ?? inv.subtotal ?? inv.base) || (n(inv.total) / 1.21);
+            const lines = Array.isArray(inv.lineas) ? inv.lineas : (Array.isArray(inv.items) ? inv.items : []);
+            if (!lines.length) {
+                if (isTpv(inv.notas)) salesRevenue += invBase; else servicesRevenue += invBase;
+            } else {
+                const sumLines = lines.reduce((sum, l) => sum + n(l.total ?? (n(l.cantidad ?? l.quantity ?? 1) * n(l.precio ?? l.precio_unitario ?? l.precioUnitario))), 0);
+                lines.forEach(l => {
+                    const itemTotal = n(l.total ?? (n(l.cantidad ?? l.quantity ?? 1) * n(l.precio ?? l.precio_unitario ?? l.precioUnitario)));
+                    const itemBase = sumLines > 0 ? (itemTotal / sumLines) * invBase : 0;
+                    if (isTpv(l.descripcion || l.concepto || l.name)) salesRevenue += itemBase; else servicesRevenue += itemBase;
+                });
+            }
+        });
+        extraIncome.filter(i => !i.excluido_fiscal && !i.excluidoFiscal).forEach(inc => {
+            totalGrossBI += n(inc.total);
+            const base = n(inc.base ?? inc.base_imponible ?? inc.importe ?? inc.total);
+            if (isTpv(inc.concepto)) salesRevenue += base; else servicesRevenue += base;
+        });
+        let totalExpensesBI = 0, totalExpensesGrossBI = 0;
+        gastos.filter(g => !g.excluido_fiscal && !g.excluidoFiscal).forEach(g => {
+            totalExpensesBI += n(g.base ?? g.base_imponible ?? g.baseImponible ?? g.total);
+            totalExpensesGrossBI += n(g.total ?? g.base ?? g.base_imponible);
+        });
+        const totalNetRevenueBI = servicesRevenue + salesRevenue;
+        const netProfitBI = totalNetRevenueBI - totalExpensesBI;
+        const profitMarginBI = totalNetRevenueBI > 0 ? (netProfitBI / totalNetRevenueBI) * 100 : 0;
+        let healthBI = { key: 'starting', icon: '⚪', title: 'Iniciando', trend: 'Comienza a registrar datos', color: '#94a3b8' };
+        if (totalGrossBI > 0 || totalExpensesGrossBI > 0) {
+            if (totalGrossBI > totalExpensesGrossBI * 1.5) healthBI = { key: 'excellent', icon: '🚀', title: 'Excelente', trend: 'Tus ingresos duplican los gastos', color: '#39ff14' };
+            else if (totalGrossBI > totalExpensesGrossBI) healthBI = { key: 'good', icon: '📈', title: 'Bueno', trend: 'Estás en fase de crecimiento', color: '#00ff99' };
+            else healthBI = { key: 'attention', icon: '⚠️', title: 'Atención', trend: 'Los gastos superan los ingresos', color: '#ffb300' };
+        }
+        const completedTurnaround = reparaciones.filter(r => low(r.estado) === 'listo' && n(r.fecha_entrega ?? r.fechaEntrega ?? r.fecha_finalizacion) > 0);
+        const avgTurnaroundBI = completedTurnaround.length
+            ? completedTurnaround.reduce((sum, r) => sum + Math.max(0, n(r.fecha_entrega ?? r.fechaEntrega ?? r.fecha_finalizacion) - n(r.fechaEntrada ?? r.fecha_creacion ?? r.fechaCreacion)), 0) / completedTurnaround.length / 86400000
+            : 0;
+        const paymentMap = { Efectivo: 0, Tarjeta: 0, Bizum: 0, Transferencia: 0, Otros: 0 };
+        validInvoices.forEach(inv => {
+            const txt = low((inv.metodo_pago || inv.metodoPago || '') + ' ' + (inv.notas || ''));
+            const key = txt.includes('efectivo') ? 'Efectivo' : txt.includes('tarjeta') ? 'Tarjeta' : txt.includes('bizum') ? 'Bizum' : txt.includes('transferencia') ? 'Transferencia' : 'Otros';
+            paymentMap[key] += n(inv.total);
+        });
+        const deliveredBI = reparaciones.filter(r => low(r.estado) === 'entregado').length;
+        const activeWarrantiesBI = reparaciones.filter(r => low(r.estado) === 'entregado' && n(r.fecha_fin_garantia ?? r.fechaFinGarantia) > nowBI).length;
+        const warrantyRepairsBI = reparaciones.filter(r => low(r.estado) === 'garantia').length;
+        const warrantyRatioBI = deliveredBI > 0 ? (warrantyRepairsBI / deliveredBI) : 0;
+        const repairsWithPartsBI = reparaciones.filter(r => repItems.some(it => String(it.reparacionId ?? it.reparacion_id) === String(r.id))).length;
+        const avgPartsPerRepairBI = reparaciones.length ? repItems.length / reparaciones.length : 0;
+        const repairClientsBI = new Set(reparaciones.map(r => String(r.cliente_id ?? r.clienteId ?? '')).filter(Boolean));
+        const directClientsBI = new Set(validInvoices.filter(f => !(f.reparacion_id ?? f.reparacionId)).map(f => String(f.cliente_id ?? f.clienteId ?? '')).filter(Boolean));
+        const crossClientsBI = [...repairClientsBI].filter(id => directClientsBI.has(id)).length;
+        const crossSalesRatioBI = repairClientsBI.size ? crossClientsBI / repairClientsBI.size : 0;
+        const avgTicketBI = validInvoices.length ? validInvoices.reduce((sum, f) => sum + n(f.total), 0) / validInvoices.length : 0;
+        const deviceGroups = {};
+        reparaciones.forEach(r => {
+            const name = (String(r.marca || '').trim() + ' ' + String(r.modelo || '').trim()).trim() || 'Sin modelo';
+            if (!deviceGroups[name]) deviceGroups[name] = { name, count: 0, amount: 0 };
+            deviceGroups[name].count++;
+            deviceGroups[name].amount += n(r.precio_final ?? r.precioFinal ?? r.precio ?? r.mano_obra ?? 0);
+        });
+        const topDevicesBI = Object.values(deviceGroups).sort((a, b) => b.count - a.count).slice(0, 10);
+        const userMapBI = {}; users.forEach(u => { userMapBI[String(u.id)] = u.nombre || u.name || ('Usuario ' + u.id); if (u.cloud_id) userMapBI[String(u.cloud_id)] = u.nombre || u.name || ('Usuario ' + u.id); });
+        const techKeyOf = (r) => {
+            const tid = r.tecnico_id ?? r.tecnicoId ?? r.assigned_to_id ?? null;
+            if (tid && userMapBI[String(tid)]) return userMapBI[String(tid)];
+            if (r.tecnico || r.tecnico_asignado) return r.tecnico || r.tecnico_asignado;
+            return tid ? ('Téc. #' + tid) : 'Sin asignar';
+        };
+        const techBI = {};
+        reparaciones.forEach(r => {
+            const k = techKeyOf(r);
+            if (!techBI[k]) techBI[k] = { name: k, total: 0, completed: 0, active: 0, billed: 0, benefit: 0 };
+            const t = techBI[k]; t.total++;
+            const est = low(r.estado);
+            if (est === 'listo' || est === 'entregado') { t.completed++; t.billed += n(r.precio_final ?? r.precioFinal ?? r.precio ?? 0); t.benefit += n(r.mano_obra ?? r.precio ?? 0); }
+            if (est !== 'entregado' && est !== 'cancelado') t.active++;
+        });
+        const techRowsBI = Object.values(techBI).sort((a, b) => b.total - a.total);
+        const clientNameBI = {}; clientes.forEach(c => { clientNameBI[String(c.id)] = (String(c.nombre || '') + ' ' + String(c.apellido || c.apellidos || '')).trim() || 'Cliente'; });
+        const workQueueBI = reparaciones.filter(r => low(r.estado) !== 'entregado' && low(r.estado) !== 'cancelado').sort((a, b) => n(b.fechaEntrada ?? b.fecha_creacion) - n(a.fechaEntrada ?? a.fecha_creacion));
 
         // Build repair type categories from ALL facturas' lineas conceptos
         this._repairTypeCategories = new Set();
@@ -355,10 +458,39 @@ class StatsUI {
         const filterStyle = 'font-size:0.8rem; padding:3px 4px; height:30px; border:none; border-bottom:1px solid rgba(255,255,255,0.12); background:transparent; color:#e0e0e0;';
 
         container.innerHTML = `
-            <header class="content-header">
+            <header class="content-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                 <h1 class="page-title">📊 Estadísticas y Reportes</h1>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button id="btn-report-pdf" class="btn btn-secondary btn-sm">📄 Exportar PDF</button>
+                    <button id="btn-report-xlsx" class="btn btn-secondary btn-sm">📊 Exportar Excel</button>
+                    <button id="btn-report-business" class="btn btn-secondary btn-sm">📈 Informe Empresarial PDF</button>
+                </div>
             </header>
             <div class="content-body" style="padding: var(--spacing-lg);">
+
+                <!-- INFORME DE RENDIMIENTO (paridad Android ReportsScreen) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:14px 16px; margin-bottom:20px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <label style="font-size:0.85rem; color:var(--text-secondary);">Período:</label>
+                        <select id="report-range-select" class="form-input" style="width:auto; height:32px; padding:2px 8px; font-size:0.85rem;">
+                            <option value="DAY">Hoy</option>
+                            <option value="WEEK">Esta Semana</option>
+                            <option value="MONTH" selected>Este Mes</option>
+                            <option value="YEAR">Este Año</option>
+                            <option value="CUSTOM">Personalizado</option>
+                        </select>
+                        <span id="report-custom-range" style="display:none; align-items:center; gap:6px;">
+                            <input type="date" id="report-custom-start" class="form-input" style="width:auto; height:32px; padding:2px 6px; font-size:0.82rem;">
+                            <span style="color:var(--text-muted);">—</span>
+                            <input type="date" id="report-custom-end" class="form-input" style="width:auto; height:32px; padding:2px 6px; font-size:0.82rem;">
+                        </span>
+                        <button id="btn-report-refresh" class="btn btn-secondary btn-sm">🔄 Actualizar</button>
+                        <span id="report-range-label" style="margin-left:auto; font-size:0.8rem; color:var(--text-muted);"></span>
+                    </div>
+                    <div id="report-summary-container" style="margin-top:14px;">
+                        <div style="padding:10px; color:var(--text-muted); font-size:0.85rem;">Calculando informe...</div>
+                    </div>
+                </div>
 
                 <!-- KPIs -->
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; margin-bottom:20px;">
@@ -385,6 +517,57 @@ class StatsUI {
                     <div class="kpi-card" style="padding:15px; background:var(--card-bg); border-radius:8px; text-align:center;">
                         <div style="font-size:1.8rem; font-weight:700;">${clientes.length}</div>
                         <div style="color:var(--text-muted); font-size:0.85rem;">Clientes registrados</div>
+                    </div>
+                </div>
+
+                <!-- SALUD FINANCIERA Y RENTABILIDAD (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid ${healthBI.color}55; border-left:4px solid ${healthBI.color}; border-radius:10px; padding:16px 18px; margin-bottom:20px;">
+                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                        <span style="font-size:1.4rem;">${healthBI.icon}</span>
+                        <div>
+                            <div style="font-size:0.78rem; color:var(--text-muted); font-weight:700; letter-spacing:.5px;">SALUD FINANCIERA DEL NEGOCIO</div>
+                            <div style="font-size:1.25rem; font-weight:800; color:${healthBI.color};">${healthBI.title}</div>
+                            <div style="font-size:0.85rem; color:var(--text-secondary);">${healthBI.trend}</div>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-top:12px;">
+                        <div style="background:rgba(0,255,153,.08); border:1px solid rgba(0,255,153,.25); border-radius:8px; padding:12px;"><div style="font-size:0.75rem; color:var(--text-muted);">BENEFICIO NETO</div><div style="font-size:1.3rem; font-weight:800; color:#39ff14;">${this.formatCurrency(netProfitBI)}</div></div>
+                        <div style="background:rgba(0,240,255,.08); border:1px solid rgba(0,240,255,.25); border-radius:8px; padding:12px;"><div style="font-size:0.75rem; color:var(--text-muted);">MARGEN REAL</div><div style="font-size:1.3rem; font-weight:800; color:#00f0ff;">${profitMarginBI.toFixed(1)}%</div></div>
+                        <div style="background:rgba(255,214,0,.08); border:1px solid rgba(255,214,0,.25); border-radius:8px; padding:12px;"><div style="font-size:0.75rem; color:var(--text-muted);">INGRESOS TALLER / SERVICIOS</div><div style="font-size:1.3rem; font-weight:800; color:#ffd600;">${this.formatCurrency(servicesRevenue)}</div></div>
+                        <div style="background:rgba(255,23,68,.08); border:1px solid rgba(255,23,68,.25); border-radius:8px; padding:12px;"><div style="font-size:0.75rem; color:var(--text-muted);">VENTAS MOSTRADOR / TPV</div><div style="font-size:1.3rem; font-weight:800; color:#ff1744;">${this.formatCurrency(salesRevenue)}</div></div>
+                    </div>
+                </div>
+
+                <!-- TIEMPO MEDIO Y MÉTODOS DE PAGO -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px;">
+                    <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px;">
+                        <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary); margin-bottom:10px;">⏳ TIEMPO MEDIO DE REPARACIÓN</div>
+                        <div style="font-size:2rem; font-weight:800; line-height:1.1;">${avgTurnaroundBI.toFixed(1)} <span style="font-size:0.9rem; color:var(--text-muted);">días</span></div>
+                        <div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">${completedTurnaround.length} reparaciones completadas con fecha</div>
+                    </div>
+                    <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px;">
+                        <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary); margin-bottom:10px;">💳 MÉTODOS DE PAGO</div>
+                        ${(() => {
+                            const totalPay = Object.values(paymentMap).reduce((a, b) => a + b, 0);
+                            const cols = { Efectivo: '#39ff14', Tarjeta: '#00f0ff', Bizum: '#ffd600', Transferencia: '#ff1744', Otros: '#94a3b8' };
+                            return Object.entries(paymentMap).map(([m, v]) => {
+                                const p = totalPay > 0 ? (v / totalPay) * 100 : 0;
+                                return '<div style="margin-bottom:8px;"><div style="display:flex; justify-content:space-between; font-size:0.82rem;"><span>' + m + '</span><strong>' + this.formatCurrency(v) + ' (' + p.toFixed(0) + '%)</strong></div><div style="height:6px; background:rgba(148,163,184,.15); border-radius:3px; margin-top:3px; overflow:hidden;"><div style="height:100%; width:' + p.toFixed(0) + '%; background:' + (cols[m] || '#94a3b8') + '; border-radius:3px;"></div></div></div>';
+                            }).join('');
+                        })()}
+                    </div>
+                </div>
+
+                <!-- TRAZABILIDAD Y CALIDAD (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px; margin-bottom:20px;">
+                    <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary); margin-bottom:12px;">🛡️ TRAZABILIDAD Y CALIDAD</div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px;">
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">GARANTÍAS ACTIVAS</div><div style="font-size:1.15rem; font-weight:800; color:#00ff99;">${activeWarrantiesBI} equipos</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">TASA DE REENTRADA</div><div style="font-size:1.15rem; font-weight:800; color:${warrantyRatioBI > 0.1 ? '#ff1744' : '#00ff99'};">${(warrantyRatioBI * 100).toFixed(1)}%</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">REPARACIONES EN GARANTÍA</div><div style="font-size:1.15rem; font-weight:800;">${warrantyRepairsBI}</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">PIEZAS POR REPARACIÓN</div><div style="font-size:1.15rem; font-weight:800;">${avgPartsPerRepairBI.toFixed(1)} uds</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">VENTA CRUZADA</div><div style="font-size:1.15rem; font-weight:800;">${(crossSalesRatioBI * 100).toFixed(0)}% clientes</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">TICKET MEDIO</div><div style="font-size:1.15rem; font-weight:800;">${this.formatCurrency(avgTicketBI)}</div></div>
                     </div>
                 </div>
 
@@ -432,29 +615,28 @@ class StatsUI {
                     </div>
                 </div>
 
-                <!-- Technician performance -->
-                <div style="background:var(--card-bg); border-radius:8px; padding:15px; margin-bottom:20px;">
-                    <h3 style="margin:0 0 10px; font-size:0.95rem;">Rendimiento por técnico</h3>
-                    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
-                        <thead>
-                            <tr style="border-bottom:1px solid var(--border-color);">
-                                <th style="padding:8px; text-align:left;">Técnico</th>
-                                <th style="padding:8px; text-align:center;">Total</th>
-                                <th style="padding:8px; text-align:center;">Completadas</th>
-                                <th style="padding:8px; text-align:center;">%</th>
-                            </tr>
-                        </thead>
+                <!-- Technician performance + workload (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px; margin-bottom:20px;">
+                    <h3 style="margin:0 0 10px; font-size:0.95rem;">Rendimiento y carga por técnico</h3>
+                    <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+                        <thead><tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="padding:8px; text-align:left;">Técnico</th>
+                            <th style="padding:8px; text-align:center;">Total</th>
+                            <th style="padding:8px; text-align:center;">Completadas</th>
+                            <th style="padding:8px; text-align:center;">%</th>
+                            <th style="padding:8px; text-align:center;">Activas</th>
+                            <th style="padding:8px; text-align:right;">Facturado</th>
+                        </tr></thead>
                         <tbody>
-                            ${Object.entries(techMap).sort((a,b) => b[1].total - a[1].total).map(([tech, data]) => `
-                                <tr style="border-bottom:1px solid var(--border-color);">
-                                    <td style="padding:8px;">${tech}</td>
-                                    <td style="padding:8px; text-align:center;">${data.total}</td>
-                                    <td style="padding:8px; text-align:center;">${data.completadas}</td>
-                                    <td style="padding:8px; text-align:center;">${data.total ? Math.round(data.completadas / data.total * 100) : 0}%</td>
-                                </tr>
-                            `).join('')}
+                            ${techRowsBI.map(t => '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:8px;">' + this._esc(t.name) + '</td><td style="padding:8px; text-align:center;">' + t.total + '</td><td style="padding:8px; text-align:center;">' + t.completed + '</td><td style="padding:8px; text-align:center;">' + (t.total ? Math.round(t.completed / t.total * 100) : 0) + '%</td><td style="padding:8px; text-align:center;">' + t.active + '</td><td style="padding:8px; text-align:right;">' + this.formatCurrency(t.billed) + '</td></tr>').join('')}
                         </tbody>
                     </table>
+                    </div>
+                    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
+                        <div style="font-size:0.82rem; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">📋 COLA DE TRABAJO (${workQueueBI.length} activas)</div>
+                        ${workQueueBI.length === 0 ? '<div style="font-size:0.82rem; color:var(--text-muted);">Sin reparaciones pendientes</div>' : '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.82rem;"><thead><tr style="border-bottom:1px solid var(--border-color);"><th style="padding:6px; text-align:left;">Cliente</th><th style="padding:6px; text-align:left;">Equipo / Problema</th><th style="padding:6px; text-align:left;">Estado</th><th style="padding:6px; text-align:left;">Técnico</th><th style="padding:6px; text-align:right;">Días</th></tr></thead><tbody>' + workQueueBI.slice(0, 25).map(r => { const dev = (String(r.marca||'') + ' ' + String(r.modelo||'')).trim() || r.problema || 'Reparación'; const days = Math.max(0, Math.floor((Date.now() - n(r.fechaEntrada ?? r.fecha_creacion)) / 86400000)); return '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:6px;">' + this._esc(clientNameBI[String(r.cliente_id ?? r.clienteId)] || 'Cliente') + '</td><td style="padding:6px;">' + this._esc(dev) + '</td><td style="padding:6px;">' + this._esc(r.estado || '') + '</td><td style="padding:6px;">' + this._esc(techKeyOf(r)) + '</td><td style="padding:6px; text-align:right;">' + days + '</td></tr>'; }).join('') + '</tbody></table></div>'}
+                    </div>
                 </div>
 
                 <!-- Device distribution -->
@@ -480,16 +662,22 @@ class StatsUI {
                     </table>
                 </div>
 
-                <!-- Top products -->
-                <div style="background:var(--card-bg); border-radius:8px; padding:15px; margin-bottom:20px;">
-                    <h3 style="margin:0 0 10px; font-size:0.95rem;">Productos destacados</h3>
-                    <p style="color:var(--text-muted); font-size:0.85rem;">
-                        ${products.length} productos en inventario.
-                        ${products.filter(p => p.type !== 'service' && (parseInt(p.stock)||0) <= (parseInt(p.minStock)||2)).length} bajo mínimos.
-                    </p>
+                <!-- Top devices + inventory summary -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px;">
+                    <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px;">
+                        <h3 style="margin:0 0 10px; font-size:0.95rem;">Top dispositivos / modelos</h3>
+                        ${topDevicesBI.length === 0 ? '<p style="color:var(--text-muted); font-size:0.85rem;">Sin datos</p>' : '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.86rem;"><thead><tr style="border-bottom:1px solid var(--border-color);"><th style="padding:6px; text-align:left;">Modelo</th><th style="padding:6px; text-align:center;">Reparaciones</th><th style="padding:6px; text-align:right;">Importe</th></tr></thead><tbody>' + topDevicesBI.map(d => '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:6px;">' + this._esc(d.name) + '</td><td style="padding:6px; text-align:center;">' + d.count + '</td><td style="padding:6px; text-align:right;">' + this.formatCurrency(d.amount) + '</td></tr>').join('') + '</tbody></table></div>'}
+                    </div>
+                    <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px;">
+                        <h3 style="margin:0 0 10px; font-size:0.95rem;">Resumen de inventario</h3>
+                        <p style="color:var(--text-muted); font-size:0.85rem;">${products.length} productos en inventario. ${products.filter(p => p.type !== 'service' && (parseInt(p.stock ?? p.cantidad)||0) <= (parseInt(p.minStock ?? p.stock_minimo)||2)).length} bajo mínimos.</p>
+                    </div>
                 </div>
             </div>
         `;
+
+        // ── Informe de rendimiento (paridad Android) ──
+        this._initReportControls();
 
         // Wire filter listeners
         const filterIds = ['filter-stats-dispositivo', 'filter-stats-tipo', 'filter-stats-tecnico', 'filter-stats-periodo'];
@@ -503,6 +691,195 @@ class StatsUI {
             this._refreshCharts();
             this.renderRevenueChartForStats(facturas, extraIncome);
         }, 50);
+    }
+
+    _esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    _initReportControls() {
+        const sel = document.getElementById('report-range-select');
+        const startInput = document.getElementById('report-custom-start');
+        const endInput = document.getElementById('report-custom-end');
+        const customWrap = document.getElementById('report-custom-range');
+        if (!sel) return;
+
+        // Rango personalizado por defecto: últimos 30 días
+        const today = new Date();
+        const toInput = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (startInput && !startInput.value) startInput.value = toInput(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29));
+        if (endInput && !endInput.value) endInput.value = toInput(today);
+
+        const syncCustomVisibility = () => {
+            if (customWrap) customWrap.style.display = sel.value === 'CUSTOM' ? 'inline-flex' : 'none';
+        };
+        sel.addEventListener('change', () => {
+            syncCustomVisibility();
+            this.refreshReport();
+        });
+        if (startInput) startInput.addEventListener('change', () => { if (sel.value === 'CUSTOM') this.refreshReport(); });
+        if (endInput) endInput.addEventListener('change', () => { if (sel.value === 'CUSTOM') this.refreshReport(); });
+        document.getElementById('btn-report-refresh')?.addEventListener('click', () => this.refreshReport());
+        document.getElementById('btn-report-pdf')?.addEventListener('click', () => this.exportReport('pdf'));
+        document.getElementById('btn-report-xlsx')?.addEventListener('click', () => this.exportReport('xlsx'));
+        document.getElementById('btn-report-business')?.addEventListener('click', () => this.exportReport('business'));
+        syncCustomVisibility();
+        this.refreshReport();
+    }
+
+    _getReportRange() {
+        const range = document.getElementById('report-range-select')?.value || 'MONTH';
+        const cs = document.getElementById('report-custom-start')?.value || null;
+        const ce = document.getElementById('report-custom-end')?.value || null;
+        if (window.ReportExporter && typeof window.ReportExporter.getDateRange === 'function') {
+            return window.ReportExporter.getDateRange(range, cs, ce);
+        }
+        const now = Date.now();
+        return { start: now - 30 * 86400000, end: now, label: 'Personalizado' };
+    }
+
+    async refreshReport() {
+        const container = document.getElementById('report-summary-container');
+        if (!container) return;
+        const labelEl = document.getElementById('report-range-label');
+        const range = this._getReportRange();
+        if (labelEl) labelEl.textContent = range.label;
+        this.reportRange = range;
+        this.reportLabel = range.label;
+        if (!window.ReportExporter) {
+            container.innerHTML = '<div style="padding:10px;color:var(--text-muted);font-size:0.85rem;">Módulo de reportes no cargado.</div>';
+            return;
+        }
+        container.innerHTML = '<div style="padding:10px; color:var(--text-muted); font-size:0.85rem;">Calculando informe...</div>';
+        try {
+            const summary = await window.ReportExporter.computeSummary({ start: range.start, end: range.end });
+            this.reportSummary = summary;
+            container.innerHTML = this._buildReportSummaryHtml(summary, range.label);
+        } catch (e) {
+            console.error('Error computing report:', e);
+            container.innerHTML = `<div style="padding:10px; color:var(--danger); font-size:0.85rem;">Error al calcular el informe: ${this._esc(e.message || e)}</div>`;
+        }
+    }
+
+    _buildReportSummaryHtml(summary, label) {
+        const money = (n) => this.formatCurrency(n);
+        const pct = (part, total) => total > 0 ? Math.max(0, Math.min(1, part / total)) : 0;
+        const bar = (ratio, color) => `<div style="height:6px; background:rgba(148,163,184,0.15); border-radius:3px; overflow:hidden; margin-top:4px;"><div style="height:100%; width:${Math.round(ratio * 100)}%; background:${color}; border-radius:3px;"></div></div>`;
+        const section = (title, icon, body) => `
+            <div style="background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:8px; padding:12px;">
+                <div style="font-size:0.9rem; font-weight:700; color:#c084fc; margin-bottom:10px; display:flex; align-items:center; gap:6px;">${icon} ${this._esc(title)}</div>
+                ${body}
+            </div>`;
+        const empty = '<div style="font-size:0.82rem; color:var(--text-muted); padding:6px 0;">Sin datos en el período</div>';
+
+        const techBody = (summary.tecnicoStats || []).length
+            ? summary.tecnicoStats.map(t => {
+                const name = t.tecnicoNombre ? `${t.tecnicoNombre} (#${t.tecnicoId})` : `Técnico #${t.tecnicoId}`;
+                const r = pct(t.totalBeneficio, summary.ingresosTotales);
+                return `<div style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.83rem; gap:8px;">
+                        <span>${this._esc(name)}</span><strong>${money(t.totalBeneficio)}</strong>
+                    </div>${bar(r, 'var(--electric-cyan)')}
+                </div>`;
+            }).join('') : empty;
+
+        const maxRepCount = Math.max(1, ...(summary.reparacionStats || []).map(r => r.count || 0));
+        const repBody = (summary.reparacionStats || []).length
+            ? summary.reparacionStats.map(r => {
+                const title = `${r.marca || ''} ${r.modelo || ''}`.trim() || 'Sin modelo';
+                return `<div style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.83rem; gap:8px;">
+                        <span>${this._esc(title)}</span>
+                        <span style="background:rgba(255,0,85,0.18); color:#fff; border-radius:6px; padding:1px 8px; font-weight:700;">${parseInt(r.count) || 0}</span>
+                    </div>${bar(pct(r.count, maxRepCount), '#ff0055')}
+                </div>`;
+            }).join('') : empty;
+
+        const totalSold = (summary.productoStats || []).reduce((s, p) => s + (Number(p.totalSold) || 0), 0);
+        const maxSoldPct = Math.max(0.0001, ...(summary.productoStats || []).map(p => pct(p.totalSold, totalSold)));
+        const prodBody = (summary.productoStats || []).length
+            ? summary.productoStats.map(p => {
+                const ratio = pct(p.totalSold, totalSold) / maxSoldPct;
+                const sold = Number(p.totalSold) || 0;
+                const soldText = Number.isInteger(sold) ? String(sold) : sold.toFixed(1);
+                return `<div style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.83rem; gap:8px;">
+                        <span>${this._esc(p.concepto || 'Sin nombre')}</span>
+                        <span style="background:rgba(57,255,20,0.14); border-radius:6px; padding:1px 8px; font-weight:700;">${this._esc(soldText)} uds</span>
+                    </div>${bar(ratio, '#39ff14')}
+                </div>`;
+            }).join('') : empty;
+
+        const totalEstados = (summary.estadoStats || []).reduce((s, e) => s + (Number(e.count) || 0), 0);
+        const estColors = { ENTREGADO: '#4caf50', LISTO: '#4caf50', RECIBIDO: '#2196f3', CANCELADO: '#f44336', EN_PROCESO: '#9c27b0', EN_DIAGNOSTICO: '#ff9800', REPARANDO: '#00bcd4', GARANTIA: '#ff9800' };
+        const estBody = (summary.estadoStats || []).length
+            ? summary.estadoStats.map(e => {
+                const color = estColors[String(e.estado || '').toUpperCase()] || '#94a3b8';
+                return `<div style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.83rem; gap:8px;">
+                        <span>${this._esc(e.label || e.estado)}</span><strong>${parseInt(e.count) || 0}</strong>
+                    </div>${bar(pct(e.count, totalEstados), color)}
+                </div>`;
+            }).join('') : empty;
+
+        return `
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:14px;">
+                <div style="background:linear-gradient(135deg, rgba(0,240,255,0.18), rgba(0,128,128,0.12)); border:1px solid rgba(0,240,255,0.35); border-radius:8px; padding:12px;">
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">INGRESOS (${this._esc(label)})</div>
+                    <div style="font-size:1.35rem; font-weight:800; margin-top:2px;">${money(summary.ingresosTotales)}</div>
+                    <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Facturas ${money(summary.ingresosFacturas)} · Varios ${money(summary.ingresosVarios)}</div>
+                </div>
+                <div style="background:linear-gradient(135deg, rgba(255,0,85,0.18), rgba(128,0,40,0.12)); border:1px solid rgba(255,0,85,0.35); border-radius:8px; padding:12px;">
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">GASTOS</div>
+                    <div style="font-size:1.35rem; font-weight:800; margin-top:2px;">${money(summary.gastos)}</div>
+                    <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">${summary.counts?.gastos ?? 0} registros</div>
+                </div>
+                <div style="background:linear-gradient(135deg, rgba(157,0,255,0.18), rgba(78,0,128,0.12)); border:1px solid rgba(157,0,255,0.35); border-radius:8px; padding:12px;">
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">BENEFICIO NETO</div>
+                    <div style="font-size:1.35rem; font-weight:800; margin-top:2px; color:${summary.beneficioNeto >= 0 ? 'var(--electric-cyan)' : 'var(--danger)'};">${money(summary.beneficioNeto)}</div>
+                    <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Ingresos - Gastos</div>
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
+                ${section('Beneficio por técnico', '🔧', techBody)}
+                ${section('Reparaciones más frecuentes', '🛠️', repBody)}
+                ${section('Productos más vendidos', '🛒', prodBody)}
+                ${section('Distribución por estado', '📊', estBody)}
+            </div>`;
+    }
+
+    async exportReport(type) {
+        if (type === 'business') {
+            if (!window.ReportExporter) return;
+            try {
+                if (typeof app !== 'undefined' && app.showToast) app.showToast('Generando Informe Empresarial...', 'info');
+                const label = this.reportLabel || this._getReportRange().label;
+                await window.ReportExporter.exportBusinessPdf(label);
+                if (typeof app !== 'undefined' && app.showToast) app.showToast('Informe Empresarial PDF exportado', 'success');
+            } catch (e) {
+                console.error('Error exporting business report:', e);
+                if (typeof app !== 'undefined' && app.showToast) app.showToast('Error al exportar: ' + (e.message || e), 'error');
+            }
+            return;
+        }
+        if (!window.ReportExporter) return;
+        if (!this.reportSummary) await this.refreshReport();
+        if (!this.reportSummary) return;
+        const label = this.reportLabel || this._getReportRange().label;
+        try {
+            if (typeof app !== 'undefined' && app.showToast) app.showToast(type === 'pdf' ? 'Generando PDF...' : 'Generando Excel...', 'info');
+            if (type === 'pdf') {
+                await window.ReportExporter.exportPdf(this.reportSummary, label);
+            } else {
+                await window.ReportExporter.exportXlsx(this.reportSummary, label);
+            }
+            if (typeof app !== 'undefined' && app.showToast) app.showToast(type === 'pdf' ? 'PDF exportado' : 'Excel exportado', 'success');
+        } catch (e) {
+            console.error('Error exporting report:', e);
+            if (typeof app !== 'undefined' && app.showToast) app.showToast('Error al exportar: ' + (e.message || e), 'error');
+        }
     }
 
     _refreshCharts() {
