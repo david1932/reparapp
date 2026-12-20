@@ -647,7 +647,8 @@
                     trimestre: trimestre,
                     excluido_fiscal: bool(r.excluidoFiscal ?? r.excluido_fiscal ?? false),
                     sucursal_id: r.sucursalId || r.sucursal_id || sucursalId,
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -667,7 +668,8 @@
                     compatibilidad: str(r.compatibilidad || ''),
                     sucursal_id: r.sucursal_id || r.sucursalId || sucursalId,
                     es_servicio: bool(r.es_servicio ?? r.esServicio ?? (r.type === 'service')),
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -684,7 +686,8 @@
                     proveedor_id: (r.proveedor_id || r.proveedorId) ? localIdToCloud(r.proveedor_id || r.proveedorId) : null,
                     notas: str(r.notas || r.motivo || ''),
                     sucursal_id: r.sucursal_id || r.sucursalId || sucursalId,
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -717,7 +720,8 @@
                     forma_pago: str(r.forma_pago || r.formaPago || ''),
                     activo: bool(r.activo ?? true),
                     sucursal_id: r.sucursal_id || r.sucursalId || sucursalId,
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -736,7 +740,8 @@
                     app_logo_uri: r.app_logo_uri || r.appLogoUri || '',
                     invoice_logo_uri: r.invoice_logo_uri || r.invoiceLogoUri || '',
                     verifactu_enabled: bool(r.verifactu_enabled ?? r.verifactuEnabled ?? false),
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -1255,7 +1260,7 @@
                     excluido_fiscal: bool(r.excluido_fiscal ?? false),
                     sucursal_id: r.sucursal_id || sucursalId,
                     sucursalId: r.sucursal_id || sucursalId,
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
             }
@@ -1296,7 +1301,7 @@
                     es_servicio: bool(r.es_servicio ?? false),
                     esServicio: bool(r.es_servicio ?? false),
                     type: bool(r.es_servicio ?? false) ? 'service' : 'product',
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
             }
@@ -1321,7 +1326,7 @@
                     notas: str(r.notas || ''),
                     sucursal_id: r.sucursal_id || sucursalId,
                     sucursalId: r.sucursal_id || sucursalId,
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
             }
@@ -1360,7 +1365,7 @@
                     activo: r.activo === undefined ? true : bool(r.activo),
                     sucursal_id: r.sucursal_id || sucursalId,
                     sucursalId: r.sucursal_id || sucursalId,
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
 
@@ -1384,7 +1389,7 @@
                     verifactuEnabled: bool(r.verifactu_enabled ?? false),
                     verifactu_enabled: bool(r.verifactu_enabled ?? false),
                     esCentral: r.esCentral !== undefined ? bool(r.esCentral) : (r.id === 'default'),
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
 
