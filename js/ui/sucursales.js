@@ -31,14 +31,18 @@ class SucursalesUI {
                     if (serverSucursales && serverSucursales.length > 0) {
                         for (const s of serverSucursales) {
                             const local = await db.getSucursal(s.id);
-                            if (!local || local.nombre !== s.nombre || local.direccion !== s.direccion || local.telefono !== s.telefono) {
+                            if (!local || local.nombre !== s.nombre || local.direccion !== s.direccion || local.telefono !== s.telefono || local.titular !== s.titular || local.cif !== s.cif) {
                                 // Guardar directamente sin trigger de sync
                                 const data = {
                                     id: s.id,
                                     nombre: s.nombre,
                                     direccion: s.direccion || '',
                                     telefono: s.telefono || '',
-                                    esCentral: local ? local.esCentral : (s.id === 'default'),
+                                    titular: s.titular || '',
+                                    cif: s.cif || '',
+                                    iae: s.iae || '',
+                                    email: s.email || '',
+                                    esCentral: local ? local.esCentral : (s.id === 'df0e8586-0ee4-4f93-8f06-d3dd3fd1a29e' || s.nombre === 'REPARAL0'),
                                     deleted: 0,
                                     ultima_modificacion: Date.now()
                                 };
@@ -71,17 +75,24 @@ class SucursalesUI {
         if (!container) return;
 
         const sucursales = await db.getAllSucursales();
-        if (sucursales.length <= 1) {
+        if (sucursales.length === 0) {
             container.style.display = 'none';
             return;
         }
         container.style.display = 'inline-block';
 
-        const current = sucursales.find(s => s.id === this.selectedSucursalId) || sucursales[0];
-        const currentName = current ? current.nombre : 'Sucursal Principal';
+        const validIds = sucursales.map(s => s.id);
+        if (!validIds.includes(this.selectedSucursalId) && this.selectedSucursalId !== 'all') {
+            const main = sucursales.find(s => s.esCentral) || sucursales[0];
+            this.selectedSucursalId = main ? main.id : 'all';
+            await db.setSelectedSucursalId(this.selectedSucursalId);
+        }
+
+        const hasMultiple = sucursales.length > 1;
 
         container.innerHTML = `
-            <select id="branch-select" class="form-select" style="width:auto; min-width:160px; display:inline-block;">
+            <select id="branch-select" class="form-select" style="width:auto; min-width:160px; display:inline-block; font-size:0.85rem; padding:6px 12px; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color); border-radius:8px; cursor:pointer;">
+                ${hasMultiple ? `<option value="all" ${this.selectedSucursalId === 'all' ? 'selected' : ''}>🌐 Todas las sucursales</option>` : ''}
                 ${sucursales.map(s => `
                     <option value="${s.id}" ${s.id === this.selectedSucursalId ? 'selected' : ''}>
                         ${s.esCentral ? '🏢 ' : '🏪 '}${s.nombre}
@@ -96,11 +107,46 @@ class SucursalesUI {
     }
 
     /**
-     * Selecciona una sucursal y refresca la UI
+     * Selecciona una sucursal y refresca la UI (incluyendo Datos de Empresa y Configuración Fiscal)
      */
     async selectSucursal(id) {
         this.selectedSucursalId = id;
         await db.setSelectedSucursalId(id);
+        if (id && id !== 'all' && id !== 'default') {
+            await db.saveConfig('sucursal_id', id);
+        }
+
+        // Cargar los datos de empresa y fiscales específicos de la sucursal seleccionada
+        try {
+            let sucursal = null;
+            if (id === 'all') {
+                const sucursales = await db.getAllSucursales();
+                sucursal = sucursales.find(s => s.esCentral) || sucursales[0];
+            } else {
+                sucursal = await db.getSucursal(id);
+            }
+
+            if (sucursal) {
+                if (sucursal.nombre) await db.saveConfig('company_name', sucursal.nombre);
+                if (sucursal.titular || sucursal.razon_social) await db.saveConfig('company_legal_name', sucursal.titular || sucursal.razon_social);
+                if (sucursal.cif || sucursal.nif) await db.saveConfig('company_dni', sucursal.cif || sucursal.nif);
+                if (sucursal.direccion) await db.saveConfig('company_address', sucursal.direccion);
+                if (sucursal.telefono) await db.saveConfig('company_phone', sucursal.telefono);
+                if (sucursal.email) await db.saveConfig('company_email', sucursal.email);
+                if (sucursal.iae) await db.saveConfig('company_iae_codes', sucursal.iae);
+                if (sucursal.tax_iva) await db.saveConfig('tax_iva', sucursal.tax_iva);
+                if (sucursal.tax_irpf) await db.saveConfig('tax_irpf', sucursal.tax_irpf);
+                if (sucursal.verifactu_enabled !== undefined) await db.saveConfig('tax_alerts_enabled', sucursal.verifactu_enabled);
+
+                // Recargar el formulario de Ajustes
+                if (window.settingsUI) {
+                    await window.settingsUI.loadSettings();
+                }
+            }
+        } catch (err) {
+            console.error('Error updating company data on sucursal switch:', err);
+        }
+
         app.showToast(i18n.t('suc_changed') || 'Sucursal cambiada', 'success');
         // Migrar datos default si es necesario
         await db.migrateDefaultSucursal(id);
@@ -125,9 +171,12 @@ class SucursalesUI {
      */
     filterByBranch(data) {
         if (!data || !Array.isArray(data)) return data;
+        const currentId = this.selectedSucursalId;
+        if (!currentId || currentId === 'all' || currentId === 'default') return data;
         return data.filter(item => {
-            const itemBranch = item.sucursalId || item.sucursal_id || 'default';
-            return itemBranch === this.selectedSucursalId || this.selectedSucursalId === 'default';
+            const itemBranch = item.sucursal_id || item.sucursalId;
+            if (!itemBranch || itemBranch === 'default') return true;
+            return itemBranch === currentId;
         });
     }
 
@@ -172,6 +221,7 @@ class SucursalesUI {
                     ➕ Nueva Sucursal
                 </button>
             </div>
+            <div id="sucursal-form-container" style="display:none; margin-bottom: 12px; padding: 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px;"></div>
             <div class="sucursales-cards-container">
                 ${listHtml}
             </div>
@@ -223,6 +273,7 @@ class SucursalesUI {
                             ➕ Nueva Sucursal
                         </button>
                     </div>
+                    <div id="sucursal-form-container" style="display:none; margin-bottom: 12px; padding: 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px;"></div>
                     <div class="sucursales-cards-container">
                         ${listHtml}
                     </div>
@@ -232,47 +283,86 @@ class SucursalesUI {
     }
 
     /**
-     * Abre el modal para crear/editar sucursal
+     * Alias para abrir el modal / formulario de sucursal
      */
-    async openSucursalModal(id = null) {
+    openSucursalModal(id = null) {
+        return this.showForm(id);
+    }
+
+    /**
+     * Muestra el formulario embebido para crear/editar sucursal
+     */
+    async showForm(id = null) {
         try {
-            // Cerrar el modal de lista temporalmente para que el prompt sea visible
-            this.closeModal();
+            const formContainer = document.getElementById('sucursal-form-container');
+            if (!formContainer) return;
 
             let sucursal = null;
             if (id) sucursal = await db.getSucursal(id);
 
-            const title = sucursal ? 'Editar Sucursal' : 'Nueva Sucursal';
-            const nombre = await app.showPrompt({
-                title,
-                message: 'Nombre de la sucursal:',
-                placeholder: 'Ej: Sucursal Centro',
-                defaultValue: sucursal?.nombre || '',
-                icon: '🏢'
-            });
-            if (!nombre) return;
+            formContainer.innerHTML = `
+                <h4 style="margin: 0 0 10px 0; color: var(--cyber-cyan); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
+                    ${sucursal ? '✏️ Editar Sucursal' : '➕ Nueva Sucursal'}
+                </h4>
+                <input type="hidden" id="sucursal-edit-id" value="${sucursal ? sucursal.id : ''}">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Nombre de la Sucursal *</label>
+                        <input type="text" id="sucursal-input-nombre" class="form-input" placeholder="Ej: Sucursal Centro" value="${sucursal ? sucursal.nombre : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;" required>
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Dirección</label>
+                        <input type="text" id="sucursal-input-direccion" class="form-input" placeholder="Ej: Calle Principal 123" value="${sucursal ? (sucursal.direccion || '') : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Teléfono</label>
+                        <input type="tel" id="sucursal-input-telefono" class="form-input" placeholder="Ej: +34 600 000 000" value="${sucursal ? (sucursal.telefono || '') : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;">
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('sucursal-form-container').style.display='none'" style="padding: 4px 10px; font-size: 0.8rem;">Cancelar</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="window.sucursalesUI.saveInlineSucursal()" style="padding: 4px 12px; font-size: 0.8rem; background: var(--cyber-pink); border: none; color: #fff; font-weight: bold;">Guardar</button>
+                    </div>
+                </div>
+            `;
+            formContainer.style.display = 'block';
+            document.getElementById('sucursal-input-nombre')?.focus();
+        } catch (err) {
+            console.error('Error in showForm:', err);
+        }
+    }
 
-            const direccion = await app.showPrompt({
-                title: `${title} - Dirección`,
-                message: 'Dirección (opcional):',
-                placeholder: 'Calle, Ciudad, etc.',
-                defaultValue: sucursal?.direccion || '',
-                icon: '📍'
-            });
+    async saveInlineSucursal() {
+        try {
+            const id = document.getElementById('sucursal-edit-id')?.value || null;
+            const nombre = document.getElementById('sucursal-input-nombre')?.value?.trim();
+            const direccion = document.getElementById('sucursal-input-direccion')?.value?.trim() || '';
+            const telefono = document.getElementById('sucursal-input-telefono')?.value?.trim() || '';
 
-            const telefono = await app.showPrompt({
-                title: `${title} - Teléfono`,
-                message: 'Teléfono (opcional):',
-                placeholder: '+34 600 000 000',
-                defaultValue: sucursal?.telefono || '',
-                icon: '📞'
-            });
+            if (!nombre) {
+                app.showToast('Por favor ingrese el nombre de la sucursal', 'error');
+                return;
+            }
+
+            // --- VALIDACIÓN DE LÍMITE DE SUCURSALES POR LICENCIA ---
+            if (!id) {
+                const currentSucursales = await db.getAllSucursales();
+                const isOwner = window.licenseManager?.licenseData?.isOwner || false;
+                const maxSucursales = window.licenseManager?.licenseData?.max_sucursales || (isOwner ? 999 : 1);
+
+                if (!isOwner && currentSucursales.length >= maxSucursales) {
+                    app.showToast(`Límite alcanzado: Tu licencia permite un máximo de ${maxSucursales} sucursal(es).`, 'error');
+                    return;
+                }
+            }
+
+            let sucursal = null;
+            if (id) sucursal = await db.getSucursal(id);
 
             const data = {
-                id: sucursal?.id || null,
+                id: id || null,
                 nombre,
-                direccion: direccion || '',
-                telefono: telefono || '',
+                direccion,
+                telefono,
                 esCentral: sucursal?.esCentral || false,
                 synced: sucursal?.synced || false
             };
@@ -285,13 +375,12 @@ class SucursalesUI {
                 await this.selectSucursal(data.id);
             }
 
-            // Reabrir modal de lista con datos actualizados
-            this.openModal();
+            // Re-render sucursales list in modal and switcher
+            await this.openModal();
             await this.renderBranchSwitcher();
+            if (window.settingsUI) window.settingsUI.updateLicenseCard();
         } catch (err) {
-            // Reabrir modal aunque falle
-            this.openModal();
-            console.error('Error in openSucursalModal:', err);
+            console.error('Error in saveInlineSucursal:', err);
             app.showToast('Error: ' + err.message, 'error');
         }
     }

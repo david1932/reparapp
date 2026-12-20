@@ -70,6 +70,12 @@ class SyncManager {
             }
 
             let sucursalId = await db.getConfig('sucursal_id');
+            try {
+                const selectedBranch = await db.getSelectedSucursalId();
+                if (selectedBranch && selectedBranch !== 'all' && selectedBranch !== 'default') {
+                    sucursalId = selectedBranch;
+                }
+            } catch (e) { /* mantener config */ }
             const LEGACY_BRANCH_IDS = ['161cfda2-f8d2-45cd-8744-08a88470a2e4', '24fe7c9c-4735-453e-9bb8-4a6540920a8b', '3855d9b8-f048-4fdb-8c0d-f660517fa2b6', 'ecf77f38-dcb8-456d-8bda-ce89d803625f', 'default'];
             if (!sucursalId || LEGACY_BRANCH_IDS.includes(sucursalId)) {
                 try {

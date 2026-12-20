@@ -1727,9 +1727,16 @@ class Database {
         // Caja actual: saldo de sesión abierta
         let currentCash = 0;
         try {
-            const activeSession = await this.getActiveSession();
+            let cashBranch = window.sucursalesUI ? window.sucursalesUI.getSelectedId() : null;
+            if (!cashBranch || cashBranch === 'all') cashBranch = await this.getConfig('sucursal_id');
+            const activeSession = await this.getActiveSession(cashBranch);
             if (activeSession) {
-                currentCash = activeSession.saldoFinalEsperado || activeSession.saldoInicial || 0;
+                const initial = Number(activeSession.saldoInicial ?? activeSession.saldo_inicial ?? 0) || 0;
+                try {
+                    currentCash = await this._computeExpectedBalance(activeSession.id, initial, activeSession.sucursal_id || activeSession.sucursalId || cashBranch);
+                } catch (e) {
+                    currentCash = activeSession.saldoFinalEsperado || initial || 0;
+                }
             }
         } catch (e) {}
 
@@ -2860,7 +2867,7 @@ class Database {
         if (!session) throw new Error('Sesión no encontrada');
         session.fechaCierre = Date.now();
         session.saldoFinalReal = Number(saldoFinalReal) || 0;
-        session.saldoFinalEsperado = await this._computeExpectedBalance(sessionId, session.saldoInicial);
+        session.saldoFinalEsperado = await this._computeExpectedBalance(sessionId, session.saldoInicial, session.sucursal_id || session.sucursalId || null);
         session.diferencia = session.saldoFinalReal - session.saldoFinalEsperado;
         session.estado = 'CERRADA';
         session.notaCierre = notaCierre;
@@ -2874,8 +2881,14 @@ class Database {
         });
     }
 
-    async _computeExpectedBalance(sessionId, saldoInicial) {
-        const movs = await this.getMovimientosBySession(sessionId);
+    async _computeExpectedBalance(sessionId, saldoInicial, branchId = null) {
+        let movs = await this.getMovimientosBySession(sessionId);
+        if (branchId && branchId !== 'all' && branchId !== 'default') {
+            movs = movs.filter(m => {
+                const mb = m.sucursal_id || m.sucursalId;
+                return !mb || mb === 'default' || mb === branchId;
+            });
+        }
         let balance = saldoInicial;
         for (const m of movs) {
             const tipo = m.tipo;
@@ -2905,6 +2918,12 @@ class Database {
 
     async getActiveSession(sucursalId = null) {
         if (!this.db) await this.init();
+        if (!sucursalId) {
+            try {
+                sucursalId = await this.getConfig('selected_sucursal_id');
+                if (!sucursalId || sucursalId === 'all') sucursalId = await this.getConfig('sucursal_id');
+            } catch (e) { sucursalId = null; }
+        }
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(['caja_sessions'], 'readonly');
             const store = tx.objectStore('caja_sessions');
@@ -2916,8 +2935,8 @@ class Database {
                     resolve(null);
                     return;
                 }
-                if (!sucursalId) {
-                    resolve(sessions[0]);
+                if (!sucursalId || sucursalId === 'all') {
+                    resolve(sessions[0] || null);
                     return;
                 }
                 const match = sessions.find(s =>
@@ -2926,7 +2945,7 @@ class Database {
                     (!s.sucursalId && !s.sucursal_id) ||
                     sucursalId === 'default'
                 );
-                resolve(match || sessions[0] || null);
+                resolve(match || null);
             };
             req.onerror = () => reject(req.error);
         });
