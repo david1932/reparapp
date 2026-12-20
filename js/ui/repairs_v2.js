@@ -15,7 +15,9 @@ class RepairsUI {
         this.filterHasta = '';
         this.templates = null;
         this.usedParts = []; // Current repair parts
-        this.repairPhotos = []; // Current repair photos (base64)
+        this.repairPhotos = []; // Current repair photos (base64; alineadas con repairPhotoDriveIds)
+        this.repairPhotoDriveIds = []; // Drive file ID por cada slot de repairPhotos (null si pendiente)
+        this.removedPhotoDriveIds = []; // Drive IDs de fotos eliminadas en esta edición
         this.partsSearchWidget = null;
         this.allProducts = []; // Cache for search
         this.stream = null; // Camera stream
@@ -214,6 +216,9 @@ class RepairsUI {
     }
 
     applyFilters(repairs) {
+        if (window.sucursalesUI) {
+            repairs = window.sucursalesUI.filterByBranch(repairs);
+        }
         if (this.filterClienteId) {
             repairs = repairs.filter(r => r.cliente_id === this.filterClienteId);
         }
@@ -387,8 +392,10 @@ class RepairsUI {
      * Obtiene el nombre del cliente por ID
      */
     getClienteName(clienteId) {
-        const cliente = this.clientes.find(c => c.id === clienteId);
-        return cliente ? cliente.nombre : i18n.t('cliente_desconocido');
+        const cliente = this.clientes.find(c => String(c.id) === String(clienteId));
+        if (!cliente) return i18n.t('cliente_desconocido');
+        const apellido = cliente.apellido || cliente.apellidos || '';
+        return `${cliente.nombre || ''} ${apellido}`.trim();
     }
 
     /**
@@ -476,9 +483,22 @@ class RepairsUI {
     /**
      * Renderiza una tarjeta de reparación
      */
+    _canClaimWarranty(reparacion) {
+        if (!reparacion) return false;
+        const estado = String(reparacion.estado || '').toLowerCase();
+        if (estado !== 'entregado' && estado !== 'entregada') return false;
+        const meses = Number(reparacion.garantia_meses ?? reparacion.garantiaMeses ?? 0);
+        if (!Number.isFinite(meses) || meses <= 0) return false;
+        const end = window.RmaManager && window.RmaManager.warrantyEndForRepair
+            ? window.RmaManager.warrantyEndForRepair(reparacion)
+            : (reparacion.fecha_fin_garantia || null);
+        return end && Date.now() <= Number(end);
+    }
+
     renderCard(reparacion) {
         const cliente = this.clientes.find(c => String(c.id) === String(reparacion.cliente_id));
-        const clienteName = cliente ? `${cliente.nombre || ''} ${cliente.apellido || ''}`.trim() : i18n.t('cliente_desconocido');
+        const apellido = cliente ? (cliente.apellido || cliente.apellidos || '') : '';
+        const clienteName = cliente ? `${cliente.nombre || ''} ${apellido}`.trim() : i18n.t('cliente_desconocido');
         const clientePhone = cliente ? cliente.telefono || '' : '';
         const clienteDni = cliente ? cliente.dni || '' : '';
 
@@ -673,17 +693,17 @@ class RepairsUI {
                         ` : ''}
 
                         <div style="margin-top: 2px; text-align: left; width: 100%; display: flex; flex-wrap: wrap; gap: 4px;">
-                            ${reparacion.firmaEntrada ? `
+                            ${(reparacion.firmaEntrada || reparacion.firma_entrada) ? `
                             <div style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.7rem; color: var(--electric-blue); background: rgba(30, 144, 255, 0.1); padding: 2px 6px; border-radius: 4px;">
                                 📥 Recepción ✍️
                             </div>
                             ` : ''}
-                            ${reparacion.firmaRecogida ? `
+                            ${(reparacion.firmaRecogida || reparacion.firma_recogida) ? `
                             <div style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.7rem; color: var(--status-completed); background: rgba(0, 255, 198, 0.08); padding: 2px 6px; border-radius: 4px;">
                                 📤 Entrega ✍️
                             </div>
                             ` : ''}
-                            ${!reparacion.firmaEntrada && !reparacion.firmaRecogida ? `
+                            ${(!reparacion.firmaEntrada && !reparacion.firma_entrada && !reparacion.firmaRecogida && !reparacion.firma_recogida) ? `
                             <div style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; color: var(--text-muted); background: rgba(255, 255, 255, 0.03); padding: 2px 6px; border-radius: 4px;">
                                 ⚠️ Sin firmas
                             </div>
@@ -720,6 +740,16 @@ class RepairsUI {
                         <button class="btn btn-icon btn-sm btn-print-label" data-action="print-label" data-id="${reparacion.id}" title="Imprimir Etiqueta" style="color: var(--electric-cyan);">
                             <span class="material-icons" style="font-size: 16px;">label</span>
                         </button>
+
+                        ${this._canClaimWarranty(reparacion) ? `
+
+
+                        <button class="btn btn-icon btn-sm btn-claim-warranty" data-action="claim-warranty" data-id="${reparacion.id}" title="Reclamar garantía" style="color: #39ff14;">🛡️</button>
+
+
+                        ` : ''}
+
+                        ${(reparacion.photos && reparacion.photos.length) ? '<button class="btn btn-icon btn-sm btn-photos-pdf" data-action="photos-pdf" data-id="' + reparacion.id + '" title="PDF de fotos">📷</button>' : ''}
 
                         <button class="btn btn-icon btn-sm btn-convert" data-action="convert" data-id="${reparacion.id}" title="Convertir Documento" style="color: #FF9800;">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px;">
@@ -993,6 +1023,42 @@ class RepairsUI {
             });
         });
 
+        // PDF de fotos de reparación
+        document.querySelectorAll('[data-action="photos-pdf"]').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                try {
+                    const rep = await db.getReparacion(btn.dataset.id);
+                    if (!rep) return;
+                    const cli = rep.cliente_id ? await db.getCliente(rep.cliente_id).catch(() => null) : null;
+                    if (!window.ReportExporter) return;
+                    app.showToast('Generando PDF de fotos...', 'info');
+                    await window.ReportExporter.exportRepairPhotosPdf(rep, cli, rep.photos || []);
+                    app.showToast('PDF de fotos exportado', 'success');
+                } catch (err) {
+                    console.error('Photos PDF error:', err);
+                    app.showToast('Error al generar PDF de fotos: ' + (err.message || err), 'error');
+                }
+            });
+        });
+
+        // Reclamar garantía (RMA)
+
+        document.querySelectorAll('[data-action="claim-warranty"]').forEach(btn => {
+
+            btn.addEventListener('click', (e) => {
+
+                e.stopPropagation();
+
+                if (window.rmaUI) window.rmaUI.openClaimForRepair(btn.dataset.id);
+
+            });
+
+        });
+
+        
+        
+
         // Eliminar
         document.querySelectorAll('[data-action="delete"]').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -1190,8 +1256,13 @@ class RepairsUI {
                     }, 300);
                 };
 
-                loadSigToPad('entry', currentRep?.firmaEntrada, currentRep?.signatureStrokesEntry);
-                loadSigToPad('pickup', currentRep?.firmaRecogida || currentRep?.signature, currentRep?.signatureStrokesPickup || currentRep?.signatureStrokes);
+                const isDeliveredModal = ['listo', 'entregado'].includes(currentRep?.estado);
+                const sigRawModal = currentRep?.signature || currentRep?.signature_url || currentRep?.firma_url;
+                const entrySigModal = currentRep?.firmaEntrada || currentRep?.firma_entrada || (!isDeliveredModal ? sigRawModal : null);
+                const pickupSigModal = currentRep?.firmaRecogida || currentRep?.firma_recogida || (isDeliveredModal ? sigRawModal : null);
+
+                loadSigToPad('entry', entrySigModal, currentRep?.signatureStrokesEntry || (!isDeliveredModal ? currentRep?.signatureStrokes : null));
+                loadSigToPad('pickup', pickupSigModal, currentRep?.signatureStrokesPickup || (isDeliveredModal ? currentRep?.signatureStrokes : null));
 
                 // Load Pattern Lock data
                 if (currentRep?.patron_puntos && currentRep.patron_puntos.length > 0) {
@@ -1211,9 +1282,29 @@ class RepairsUI {
                 this.usedParts = currentRep?.parts || [];
                 await this.initPartsSearch();
                 this.renderUsedParts();
+                // Sección Copiloto Técnico IA
+                const copilotSection = document.getElementById('copiloto-tecnico-section');
+                if (copilotSection) {
+                    copilotSection.innerHTML = '';
+                    if (currentRep && window.aiUI && typeof window.aiUI.renderCopilotForRepair === 'function') {
+                        await window.aiUI.renderCopilotForRepair(currentRep, copilotSection);
+                    }
+                }
 
-                // Load Photos
-                this.repairPhotos = currentRep?.photos || [];
+                // Sección RMA (reclamar garantía) para reparación entregada
+                const rmaSection = document.getElementById('reparacion-rma-section');
+                if (rmaSection) {
+                    rmaSection.innerHTML = '';
+                    if (currentRep && window.rmaUI && typeof window.rmaUI.renderClaimEntryForRepair === 'function') {
+                        await window.rmaUI.renderClaimEntryForRepair(currentRep, rmaSection);
+                    }
+                }
+
+                // Load Photos (array alineado con fotosDriveIds; null = pendiente de descargar)
+                this.repairPhotos = Array.isArray(currentRep?.photos) ? currentRep.photos.slice() : [];
+                this.repairPhotoDriveIds = Array.isArray(currentRep?.fotosDriveIds) ? currentRep.fotosDriveIds.slice() : [];
+                this.removedPhotoDriveIds = [];
+                this._normalizeRepairPhotoArrays();
                 this.renderPhotos();
 
                 // ── Google Drive: descargar fotos si faltan ──
@@ -1223,8 +1314,8 @@ class RepairsUI {
 
                 // ── Google Drive: descargar firmas si faltan ──
                 if (window.googleDriveManager?.isConnected() &&
-                    ((currentRep?.firmaEntradaDriveId && !currentRep?.firmaEntrada) ||
-                     (currentRep?.firmaRecogidaDriveId && !currentRep?.firmaRecogida))) {
+                    ((currentRep?.firmaEntradaDriveId && !currentRep?.firmaEntrada && !currentRep?.firma_entrada) ||
+                     (currentRep?.firmaRecogidaDriveId && !currentRep?.firmaRecogida && !currentRep?.firma_recogida))) {
                     this.downloadSignaturesFromDrive(currentRep).catch(e => console.error('Drive signature download error:', e));
                 }
 
@@ -1240,7 +1331,8 @@ class RepairsUI {
                         el.style.opacity = '0.3';
                         el.style.pointerEvents = 'none';
                     });
-                    if (id && currentRep && currentRep.rgpd_accepted) {
+                    const hasSig = !!(currentRep?.firmaEntrada || currentRep?.firma_entrada || currentRep?.firmaRecogida || currentRep?.firma_recogida || currentRep?.signature);
+                    if (id && currentRep && (currentRep.rgpd_accepted || hasSig)) {
                         rgpdCheckbox.checked = true;
                         document.querySelectorAll('#signature-canvas-area-entry, #signature-canvas-area-pickup').forEach(el => {
                             el.style.opacity = '1';
@@ -1324,9 +1416,13 @@ class RepairsUI {
                 garantia_meses: parseInt(document.getElementById('reparacion-garantia-meses').value) || 0
             };
 
-            // Calcular fecha_fin_garantia automáticamente
+            // Calcular fecha_fin_garantia automáticamente (Android deliverReparacion)
             const garantiaMeses = reparacion.garantia_meses || 0;
-            const fechaEntrega = reparacion.fecha_entrega;
+            let fechaEntrega = reparacion.fecha_entrega;
+            if ((reparacion.estado === 'entregado' || reparacion.estado === 'entregada') && !fechaEntrega) {
+                fechaEntrega = Date.now();
+                reparacion.fecha_entrega = fechaEntrega;
+            }
             if (garantiaMeses > 0 && fechaEntrega) {
                 reparacion.fecha_fin_garantia = fechaEntrega + (garantiaMeses * 30 * 24 * 60 * 60 * 1000);
             } else {
@@ -1371,6 +1467,12 @@ class RepairsUI {
 
             const savedRep = await db.saveReparacion(reparacion);
 
+            if (window.RmaManager && typeof window.RmaManager.onRepairSaved === 'function') {
+
+                try { await window.RmaManager.onRepairSaved(savedRep); } catch (e) { console.warn('RMA onRepairSaved:', e); }
+
+            }
+
             // Deduct stock if completing for the first time
             if (isClosing && reparacion.parts && reparacion.parts.length > 0 && !reparacion.stock_deducted) {
                 await this.deductPartsStock(reparacion.parts, reparacion.id);
@@ -1379,29 +1481,19 @@ class RepairsUI {
                 await db.saveReparacion(reparacion);
             }
 
-            // ── Google Drive: subir fotos (solo si hay cambios) ──
+            // ── Fotos: reconciliar con Google Drive (subir nuevas, borrar eliminadas) ──
+            const sucursalId = await db.getConfig('sucursal_id') || 'default';
+            let needsSave = false;
+            try {
+                if (await this._syncRepairPhotosToDrive(savedRep, sucursalId)) needsSave = true;
+            } catch (e) {
+                console.error('Error sync photos to Drive:', e);
+            }
+
+            // ── Google Drive: subir firmas (solo si no tienen Drive ID aún) ──
             if (window.googleDriveManager && window.googleDriveManager.isConnected()) {
-                const sucursalId = await db.getConfig('sucursal_id') || 'default';
-                let needsSave = false;
-
-                const oldCount = (savedRep.fotosDriveIds || []).filter(id => id).length;
-                if (this.repairPhotos.length > 0 && this.repairPhotos.length !== oldCount) {
-                    try {
-                        const result = await window.googleDriveManager.uploadRepairPhotosToDrive(sucursalId, savedRep.id, this.repairPhotos);
-                        if (result && result.driveIds && result.driveIds.length > 0) {
-                            savedRep.fotosDriveIds = result.driveIds;
-                            savedRep.driveFolderId = result.folderId;
-                            savedRep.driveSyncStatus = 'synced';
-                            needsSave = true;
-                        }
-                    } catch (e) {
-                        console.error('Error syncing photos to Drive:', e);
-                    }
-                }
-
-                // ── Google Drive: subir firmas (solo si no tienen Drive ID aún) ──
-                const firmaEntrada = reparacion.firmaEntrada || reparacion.signature;
-                const firmaRecogida = reparacion.firmaRecogida;
+                const firmaEntrada = reparacion.firmaEntrada || reparacion.firma_entrada || reparacion.signature;
+                const firmaRecogida = reparacion.firmaRecogida || reparacion.firma_recogida;
                 const needEntrySig = firmaEntrada && !savedRep.firmaEntradaDriveId;
                 const needPickupSig = firmaRecogida && !savedRep.firmaRecogidaDriveId;
                 if (needEntrySig || needPickupSig) {
@@ -1422,9 +1514,9 @@ class RepairsUI {
                         console.error('Error syncing signatures to Drive:', e);
                     }
                 }
-
-                if (needsSave) await db.saveReparacion(savedRep);
             }
+
+            if (needsSave) await db.saveReparacion(savedRep);
 
             this.closeModal();
             await this.render();
@@ -1443,6 +1535,22 @@ class RepairsUI {
      */
     async deleteReparacion(id) {
         try {
+            // Limpiar en Google Drive la carpeta/fotos/firmas de la reparación (si hay Drive conectado)
+            try {
+                const rec = await db.getReparacion(id);
+                if (rec && window.googleDriveManager && window.googleDriveManager.isConnected()) {
+                    if (rec.driveFolderId) {
+                        await window.googleDriveManager.deleteRepairFolder(rec.driveFolderId);
+                    } else {
+                        const mediaIds = [...(rec.fotosDriveIds || []), rec.firmaEntradaDriveId, rec.firmaRecogidaDriveId].filter(Boolean);
+                        for (const fid of mediaIds) {
+                            try { await window.googleDriveManager.deleteFile(fid); } catch (e) { console.warn('Drive delete file:', fid, e && e.message); }
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('No se pudo limpiar Drive al borrar la reparación:', e && e.message);
+            }
             await db.deleteReparacion(id);
             await this.render();
             app.showToast(i18n.t('toast_deleted'), 'success');
@@ -2217,7 +2325,7 @@ class RepairsUI {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
             const base64 = canvas.toDataURL('image/jpeg', 0.8);
-            this.repairPhotos.push(base64);
+            this._addRepairPhoto(base64);
             this.renderPhotos();
             this.stopCamera();
         }
@@ -2227,7 +2335,7 @@ class RepairsUI {
         Array.from(files).forEach(file => {
             const reader = new FileReader();
             reader.onload = (e) => {
-                this.repairPhotos.push(e.target.result);
+                this._addRepairPhoto(e.target.result);
                 this.renderPhotos();
             };
             reader.readAsDataURL(file);
@@ -2255,7 +2363,7 @@ class RepairsUI {
 
                 const reader = new FileReader();
                 reader.onload = (e) => {
-                    this.repairPhotos.push(e.target.result);
+                    this._addRepairPhoto(e.target.result);
                     this.renderPhotos();
                     app.showToast(i18n.t('rep_photo_pasted'), 'success');
                 };
@@ -2264,8 +2372,39 @@ class RepairsUI {
         }
     }
 
+    _normalizeRepairPhotoArrays() {
+        if (!Array.isArray(this.repairPhotos)) this.repairPhotos = [];
+        if (!Array.isArray(this.repairPhotoDriveIds)) this.repairPhotoDriveIds = [];
+        if (!Array.isArray(this.removedPhotoDriveIds)) this.removedPhotoDriveIds = [];
+        const n = Math.max(this.repairPhotos.length, this.repairPhotoDriveIds.length);
+        for (let i = 0; i < n; i++) {
+            if (this.repairPhotos[i] === undefined) this.repairPhotos[i] = null;
+            if (this.repairPhotoDriveIds[i] === undefined) this.repairPhotoDriveIds[i] = null;
+        }
+    }
+
+    _addRepairPhoto(dataUrl) {
+        this._normalizeRepairPhotoArrays();
+        this.repairPhotos.push(dataUrl);
+        this.repairPhotoDriveIds.push(null);
+    }
+
+    _replaceRepairPhoto(index, dataUrl) {
+        this._normalizeRepairPhotoArrays();
+        const oldId = this.repairPhotoDriveIds[index];
+        if (oldId) {
+            this.removedPhotoDriveIds.push(oldId);
+            this.repairPhotoDriveIds[index] = null;
+        }
+        this.repairPhotos[index] = dataUrl;
+    }
+
     removePhoto(index) {
+        this._normalizeRepairPhotoArrays();
+        const removedId = this.repairPhotoDriveIds[index];
+        if (removedId) this.removedPhotoDriveIds.push(removedId);
         this.repairPhotos.splice(index, 1);
+        this.repairPhotoDriveIds.splice(index, 1);
         this.renderPhotos();
     }
 
@@ -2273,39 +2412,141 @@ class RepairsUI {
         const gallery = document.getElementById('repair-photo-gallery');
         if (!gallery) return;
 
-        gallery.innerHTML = this.repairPhotos.map((photo, index) => `
+        gallery.innerHTML = this.repairPhotos.map((photo, index) => {
+            if (!photo) return '';
+            return `
             <div style="position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color); background: #000;">
                 <img src="${photo}" style="width: 100%; height: 100%; object-fit: cover; cursor: pointer;" onclick="repUI.viewPhoto(${index})">
                 <button type="button" onclick="repUI.removePhoto(${index})" 
                     style="position: absolute; top: 4px; right: 4px; background: rgba(255, 71, 87, 0.9); color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index: 5;">&times;</button>
                 <button type="button" onclick="repUI.openPhotoEditor(${index})" 
                     style="position: absolute; bottom: 4px; right: 4px; background: rgba(30, 144, 255, 0.9); color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index: 5;" title="Editar">✏️</button>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
     }
 
     /**
-     * Descarga fotos desde Google Drive si no están disponibles localmente
+     * Sincroniza altas/bajas/ediciones de fotos con Google Drive y actualiza savedRep.
+     * Devuelve true si savedRep cambió y debe persistirse.
+     */
+    async _syncRepairPhotosToDrive(savedRep, sucursalId) {
+        if (!savedRep) return false;
+        this._normalizeRepairPhotoArrays();
+        let needsSave = false;
+        const gd = window.googleDriveManager;
+        const connected = !!(gd && typeof gd.isConnected === 'function' && gd.isConnected());
+
+        // Borrados pendientes (de esta edición o de ediciones anteriores sin Drive)
+        const pendingDelete = [...new Set([...(savedRep.pendingDriveDeleteIds || []), ...this.removedPhotoDriveIds].filter(Boolean))];
+        if (pendingDelete.length) {
+            if (connected) {
+                for (const id of pendingDelete) {
+                    try { await gd.deleteFile(id); } catch (e) { console.warn('No se pudo borrar foto de Drive:', id, e && e.message); }
+                }
+                savedRep.pendingDriveDeleteIds = [];
+                this.removedPhotoDriveIds = [];
+                needsSave = true;
+            } else {
+                savedRep.pendingDriveDeleteIds = pendingDelete;
+                this.removedPhotoDriveIds = [];
+                needsSave = true;
+            }
+        }
+
+        // Subir fotos nuevas o editadas (slot con foto local pero sin Drive ID)
+        if (connected) {
+            const missingIdx = [];
+            for (let i = 0; i < this.repairPhotos.length; i++) {
+                if (this.repairPhotos[i] && !this.repairPhotoDriveIds[i]) missingIdx.push(i);
+            }
+            if (missingIdx.length) {
+                try {
+                    const folders = await gd.ensureRepairFolderStructure(sucursalId, savedRep.id);
+                    const folderId = savedRep.driveFolderId || folders?.repairFolderId;
+                    if (folderId && !savedRep.driveFolderId) { savedRep.driveFolderId = folderId; needsSave = true; }
+                    for (const i of missingIdx) {
+                        try {
+                            const up = await gd.uploadRepairPhoto(
+                                this.repairPhotos[i],
+                                `foto_${Date.now()}_${i}.jpg`,
+                                folderId,
+                                savedRep.id,
+                                sucursalId
+                            );
+                            if (up && up.id) {
+                                this.repairPhotoDriveIds[i] = up.id;
+                                needsSave = true;
+                            }
+                        } catch (e) { console.error('Error subiendo foto a Drive:', e); }
+                    }
+                    if (this.repairPhotoDriveIds.some(Boolean)) {
+                        savedRep.driveSyncStatus = 'synced';
+                        needsSave = true;
+                    }
+                } catch (e) { console.error('Error preparando carpeta de Drive:', e); }
+            }
+        }
+
+        // Compactar slots vacíos y reflejar arrays alineados en savedRep
+        const finalPhotos = [];
+        const finalIds = [];
+        const n = Math.max(this.repairPhotos.length, this.repairPhotoDriveIds.length);
+        let compacted = false;
+        for (let i = 0; i < n; i++) {
+            const ph = this.repairPhotos[i] || null;
+            const id = this.repairPhotoDriveIds[i] || null;
+            if (!ph && !id) { compacted = true; continue; }
+            finalPhotos.push(ph);
+            finalIds.push(id);
+        }
+        const prevPhotos = JSON.stringify(savedRep.photos || []);
+        const prevIds = JSON.stringify((savedRep.fotosDriveIds || []).map(x => x || null));
+        this.repairPhotos = finalPhotos;
+        this.repairPhotoDriveIds = finalIds;
+        const nextPhotos = JSON.stringify(finalPhotos);
+        const nextIds = JSON.stringify(finalIds);
+        if (compacted || prevPhotos !== nextPhotos || prevIds !== nextIds) needsSave = true;
+        savedRep.photos = finalPhotos;
+        savedRep.fotosDriveIds = finalIds;
+        savedRep.fotosIniciales = finalPhotos
+            .map((ph, i) => finalIds[i] ? ('drive_' + finalIds[i] + '.jpg') : (ph || null))
+            .filter(Boolean);
+        return needsSave;
+    }
+
+    /**
+     * Descarga a los slots vacíos las fotos de Drive que falten localmente.
      */
     async downloadPhotosFromDrive(repair) {
-        if (!repair?.fotosDriveIds?.length) return;
-        const driveIds = repair.fotosDriveIds.filter(id => id);
-        if (!driveIds.length) return;
-
+        const ids = Array.isArray(repair?.fotosDriveIds) ? repair.fotosDriveIds : (Array.isArray(this.repairPhotoDriveIds) ? this.repairPhotoDriveIds : []);
+        if (!Array.isArray(ids) || !ids.some(Boolean)) return;
+        this._normalizeRepairPhotoArrays();
+        // Si los IDs remotos no coinciden con los locales, realinear conservando fotos por Drive ID
+        if (this.repairPhotoDriveIds.length !== ids.length || this.repairPhotoDriveIds.some((id, i) => (id && ids[i] && id !== ids[i]))) {
+            const byId = new Map();
+            this.repairPhotoDriveIds.forEach((id, i) => { if (id && this.repairPhotos[i]) byId.set(String(id), this.repairPhotos[i]); });
+            const oldPhotos = this.repairPhotos;
+            this.repairPhotoDriveIds = ids.map(id => id || null);
+            this.repairPhotos = ids.map((id, i) => byId.get(String(id)) || oldPhotos[i] || null);
+            this._normalizeRepairPhotoArrays();
+        } else if (this.repairPhotos.length < ids.length) {
+            this._normalizeRepairPhotoArrays();
+        }
+        const missingIdx = [];
+        ids.forEach((id, i) => { if (id && !this.repairPhotos[i]) missingIdx.push(i); });
+        if (!missingIdx.length) return;
         try {
-            const photos = await window.googleDriveManager.downloadRepairPhotosFromDrive(driveIds);
+            const photos = await window.googleDriveManager.downloadRepairPhotosFromDrive(missingIdx.map(i => ids[i]));
             let added = 0;
-            photos.forEach((base64, index) => {
-                if (base64 && !this.repairPhotos.some(p => p === base64)) {
-                    this.repairPhotos.push(base64);
-                    added++;
+            photos.forEach((base64, k) => {
+                if (base64) {
+                    const i = missingIdx[k];
+                    if (i !== undefined) { this.repairPhotos[i] = base64; added++; }
                 }
             });
             if (added > 0) {
                 this.renderPhotos();
-                if (typeof app !== 'undefined') {
-                    app.showToast(`${added} foto(s) descargadas de Google Drive`, 'info');
-                }
+                if (typeof app !== 'undefined') app.showToast(`${added} foto(s) descargadas de Google Drive`, 'info');
             }
         } catch (e) {
             console.error('Error downloading photos from Drive:', e);
@@ -2317,20 +2558,22 @@ class RepairsUI {
         try {
             let downloaded = false;
 
-            if (repair.firmaEntradaDriveId && !repair.firmaEntrada) {
+            if (repair.firmaEntradaDriveId && !repair.firmaEntrada && !repair.firma_entrada) {
                 const base64 = await window.googleDriveManager.downloadSignatureAsBase64(repair.firmaEntradaDriveId);
                 if (base64) {
                     repair.firmaEntrada = base64;
+                    repair.firma_entrada = base64;
                     this._setSignaturePad('entry', base64);
                     downloaded = true;
                     console.log('Drive: firma entrada descargada on-demand');
                 }
             }
 
-            if (repair.firmaRecogidaDriveId && !repair.firmaRecogida) {
+            if (repair.firmaRecogidaDriveId && !repair.firmaRecogida && !repair.firma_recogida) {
                 const base64 = await window.googleDriveManager.downloadSignatureAsBase64(repair.firmaRecogidaDriveId);
                 if (base64) {
                     repair.firmaRecogida = base64;
+                    repair.firma_recogida = base64;
                     this._setSignaturePad('pickup', base64);
                     downloaded = true;
                     console.log('Drive: firma recogida descargada on-demand');
@@ -2375,22 +2618,18 @@ class RepairsUI {
         try {
             let needsSave = false;
             const existing = await db.getReparacion(repairId) || {};
-
-            // Sincronizar fotos (solo si cambiaron)
-            const oldCount = (existing.fotosDriveIds || []).filter(id => id).length;
-            if (this.repairPhotos.length > 0 && this.repairPhotos.length !== oldCount) {
-                const result = await window.googleDriveManager.uploadRepairPhotosToDrive(sucursalId, repairId, this.repairPhotos);
-                if (result?.driveIds?.length) {
-                    existing.fotosDriveIds = result.driveIds;
-                    existing.driveFolderId = result.folderId;
-                    existing.driveSyncStatus = 'synced';
-                    needsSave = true;
-                }
+            this._normalizeRepairPhotoArrays();
+            if (!this.repairPhotoDriveIds.some(Boolean) && Array.isArray(existing.fotosDriveIds) && existing.fotosDriveIds.length === this.repairPhotos.length) {
+                this.repairPhotoDriveIds = existing.fotosDriveIds.slice();
             }
+            existing.id = existing.id || repairId;
+            existing.photos = this.repairPhotos.slice();
+            existing.fotosDriveIds = this.repairPhotoDriveIds.slice();
+            if (await this._syncRepairPhotosToDrive(existing, sucursalId)) needsSave = true;
 
             // Sincronizar firmas (solo si faltan Drive IDs)
-            const firmaEntrada = existing.firmaEntrada || existing.signature;
-            const firmaRecogida = existing.firmaRecogida;
+            const firmaEntrada = existing.firmaEntrada || existing.firma_entrada || existing.signature;
+            const firmaRecogida = existing.firmaRecogida || existing.firma_recogida;
             const needEntrySig = firmaEntrada && !existing.firmaEntradaDriveId;
             const needPickupSig = firmaRecogida && !existing.firmaRecogidaDriveId;
             if (needEntrySig || needPickupSig) {
@@ -2604,7 +2843,7 @@ class RepairsUI {
         const saveBtn = document.getElementById('pe-btn-save');
         saveBtn.onclick = () => {
             const editedBase64 = canvas.toDataURL('image/jpeg', 0.85);
-            this.repairPhotos[index] = editedBase64;
+            this._replaceRepairPhoto(index, editedBase64);
             this.renderPhotos();
             
             cleanup();
@@ -2992,6 +3231,30 @@ class RepairsUI {
             console.error('Error opening conversion options:', err);
             app.showToast('Error al abrir convertidor', 'error');
         }
+    }
+
+    async openPhotoEditor(imageSource, callback = null) {
+        let photoIndex = null;
+        if (typeof imageSource === 'number') {
+            photoIndex = imageSource;
+            imageSource = this.repairPhotos[photoIndex];
+        }
+        if (!imageSource) return null;
+        if (!window.photoEditor) {
+            app.showToast('El editor de fotos no está disponible', 'error');
+            return null;
+        }
+        const editedDataUrl = await window.photoEditor.open(imageSource);
+        if (editedDataUrl) {
+            if (photoIndex !== null) {
+                this._replaceRepairPhoto(photoIndex, editedDataUrl);
+                this.renderPhotos();
+                app.showToast('Imagen editada correctamente', 'success');
+            } else if (callback) {
+                callback(editedDataUrl);
+            }
+        }
+        return editedDataUrl;
     }
 }
 

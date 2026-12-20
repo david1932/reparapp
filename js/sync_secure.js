@@ -41,7 +41,7 @@ class SyncManager {
     /**
      * Ejecuta sincronización completa bidireccional
      */
-    async sync() {
+    async sync(forceFull = false) {
         if (this.isSyncing) {
             return { success: false, message: 'Sincronización en progreso' };
         }
@@ -50,6 +50,12 @@ class SyncManager {
             return { success: false, message: 'Supabase no configurado' };
         }
 
+        if (forceFull) {
+            this.lastSyncTimestamp = 0;
+            await db.setConfig('last_sync', 0);
+        }
+
+        const syncStartedAt = Date.now();
         this.isSyncing = true;
         this.updateSyncUI(true);
 
@@ -64,48 +70,45 @@ class SyncManager {
             }
 
             let sucursalId = await db.getConfig('sucursal_id');
-            if (!sucursalId || sucursalId === 'default') {
+            const LEGACY_BRANCH_IDS = ['161cfda2-f8d2-45cd-8744-08a88470a2e4', '24fe7c9c-4735-453e-9bb8-4a6540920a8b', '3855d9b8-f048-4fdb-8c0d-f660517fa2b6', 'ecf77f38-dcb8-456d-8bda-ce89d803625f', 'default'];
+            if (!sucursalId || LEGACY_BRANCH_IDS.includes(sucursalId)) {
                 try {
                     const sucursales = await supabaseClient.getSucursales(licenseKey);
                     if (sucursales && sucursales.length > 0) {
-                        sucursalId = sucursales[0].id;
-                        await db.setConfig('sucursal_id', sucursalId);
-                        console.log('Sync: Sucursal ID detectada desde la nube:', sucursalId);
+                        const central = sucursales.find(s => s.esCentral) || sucursales[0];
+                        sucursalId = central.id;
                     } else {
-                        sucursalId = 'default';
+                        sucursalId = 'df0e8586-0ee4-4f93-8f06-d3dd3fd1a29e';
                     }
                 } catch (e) {
-                    console.warn('Sync: No se pudo obtener sucursal, usando default:', e);
-                    sucursalId = 'default';
+                    console.warn('Sync: No se pudo obtener sucursal, usando REPARALO central:', e);
+                    sucursalId = 'df0e8586-0ee4-4f93-8f06-d3dd3fd1a29e';
                 }
+                await db.setConfig('sucursal_id', sucursalId);
             }
 
             // AUTO-REPAIR: Corregir formatos de fecha antes de sincronizar
             if (typeof app !== 'undefined' && app.progress) { app.progress.update(0, 'Reparando datos locales...'); app.progress.log('🔧 Reparando datos locales...', 'info'); }
             await this.repairLocalData();
 
-            // CLEANUP: Borrar datos antiguos de la nube (Política 10 días)
-            if (typeof app !== 'undefined' && app.progress) { app.progress.update(5, 'Limpiando datos antiguos...'); app.progress.log('🗑️ Limpiando datos antiguos (>10 días)...', 'info'); }
-            await this.cleanupOldData();
-
-            // Paso 1: Descargar cambios del servidor
-            if (typeof app !== 'undefined' && app.progress) { app.progress.update(10, 'Descargando cambios del servidor...'); app.progress.log('⬇️ Descargando cambios del servidor...', 'sync'); }
-            const pullStats = await this.pullFromServer(licenseKey, sucursalId);
-            const pullTotal = Object.values(pullStats).reduce((a, b) => a + (b || 0), 0);
-            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   Clientes: ${pullStats.clientes || 0} | Reparaciones: ${pullStats.reparaciones || 0} | Facturas: ${pullStats.facturas || 0}`, 'success');
-
-            // Paso 2: Subir cambios locales
-            if (typeof app !== 'undefined' && app.progress) { app.progress.update(50, 'Subiendo cambios locales...'); app.progress.log('⬆️ Subiendo cambios locales...', 'sync'); }
+            // Paso 1: Subir cambios locales (mismo orden que Android: push y después pull)
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(5, 'Subiendo cambios locales...'); app.progress.log('⬆️ Subiendo cambios locales...', 'sync'); }
             const pushStats = await this.pushToServer(licenseKey, sucursalId);
-            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   Clientes: ${pushStats.clientes || 0} | Reparaciones: ${pushStats.reparaciones || 0} | Facturas: ${pushStats.facturas || 0}`, 'success');
+            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   📤 Subidos: ${this.formatStatsSummary(pushStats)}`, 'success');
 
-            // Actualizar timestamp SOLO si no hubo errores graves
-            // Si hubo errores, mantenemos el timestamp antiguo para reintentar la próxima vez
-            if (pushStats.errors === 0) {
-                this.lastSyncTimestamp = Date.now();
+            // Paso 2: Descargar cambios del servidor
+            if (typeof app !== 'undefined' && app.progress) { app.progress.update(50, 'Descargando cambios del servidor...'); app.progress.log('⬇️ Descargando cambios del servidor...', 'sync'); }
+            const pullStats = await this.pullFromServer(licenseKey, sucursalId);
+            if (typeof app !== 'undefined' && app.progress) app.progress.log(`   📥 Descargados: ${this.formatStatsSummary(pullStats)}`, 'success');
+
+            // Actualizar timestamp de última sincronización solo si no hubo errores al subir ni al bajar.
+            // Se guarda la hora de INICIO (con 1s de margen), no la de fin: cualquier cambio o
+            // borrado ocurrido mientras la sincronización estaba en curso quedará incluido en el siguiente push.
+            if ((!pushStats || !pushStats.errors) && !this._lastPullHadErrors) {
+                this.lastSyncTimestamp = Math.max(0, syncStartedAt - 1000);
                 await db.setConfig('last_sync', this.lastSyncTimestamp);
             } else {
-                console.warn('Sync completed with errors. Timestamp NOT updated to ensure retry.');
+                console.warn('[Sync] Push/Pull con errores; no se avanza last_sync para reintentar los cambios.');
             }
 
             this.isSyncing = false;
@@ -148,6 +151,37 @@ class SyncManager {
             this.updateSyncUI(false);
             return { success: false, message: `Error al sincronizar: ${error.message || error}` };
         }
+    }
+
+    formatStatsSummary(stats) {
+        if (!stats) return 'Sin datos';
+        const map = [
+            ['clientes', '👥 Clientes'],
+            ['reparaciones', '🛠️ Reparaciones'],
+            ['reparacionItems', '🔩 Piezas'],
+            ['facturas', '🧾 Facturas'],
+            ['citas', '📅 Citas'],
+            ['recordatorios', '⏰ Recordatorios'],
+            ['products', '📦 Stock'],
+            ['stockMovements', '📊 Mov.Stock'],
+            ['stockReservations', '📌 Res.Stock'],
+            ['cajaSessions', '💰 Ses.Caja'],
+            ['cajaMovimientos', '💵 Mov.Caja'],
+            ['gastos', '🧾 Gastos'],
+            ['ingresosExtra', '💸 Ing.Extra'],
+            ['proveedores', '🏢 Proveedores'],
+            ['presupuestos', '📋 Presupuestos'],
+            ['users', '👤 Usuarios'],
+            ['fiscalPeriods', '📈 Fiscal']
+        ];
+        const parts = [];
+        for (const [key, label] of map) {
+            const count = stats[key] || 0;
+            if (count > 0) {
+                parts.push(`${label}: ${count}`);
+            }
+        }
+        return parts.length > 0 ? parts.join(' | ') : 'Sin datos';
     }
 
     /**
@@ -213,7 +247,7 @@ class SyncManager {
                                 boolMap[enKey] = val === 'OK' ? true : (val === 'FALLA' ? false : val);
                             }
                             local.checklist = boolMap;
-                            await db.saveReparacion(local);
+                            await db.saveReparacionPreservingTimestamp(local);
                             imported++;
                         }
                     }
@@ -419,6 +453,11 @@ class SyncManager {
             console.warn('Sync: Error al sincronizar sucursales:', e);
         }
 
+        // Descargar fotos y firmas desde Google Drive si existen Drive IDs en reparaciones
+        if (window.googleDriveManager?.isConnected() && serverReparaciones.length > 0) {
+            this._syncDrivePhotos(serverReparaciones).catch(e => console.error('Drive media sync error:', e));
+        }
+
         return {
             clientes: serverClientes.length,
             reparaciones: serverReparaciones.length,
@@ -537,7 +576,9 @@ class SyncManager {
                 if (cliente.deleted) {
                     await supabaseClient.deleteCliente(cliente.id);
                 } else {
-                    // CONSTRUIR PAYLOAD LIMPIO (Solo campos que existen en Supabase)
+                    let cBranch = cliente.sucursal_id || cliente.sucursalId;
+                    if (!cBranch || LEGACY_BRANCH_IDS.includes(cBranch)) cBranch = sucursalId;
+
                     const payload = {
                         id: cliente.id,
                         nombre: cliente.nombre,
@@ -546,10 +587,13 @@ class SyncManager {
                         direccion: cliente.direccion || '',
                         notas: cliente.notas || '',
                         dni: cliente.dni || '',
-                        sucursal_id: sucursalId,
+                        sucursal_id: cBranch,
                         licencia_key: licenseKey,
                         // REVERT: Database expects BIGINT (numbers), not ISO Strings
-                        fecha_creacion: new Date(cliente.fecha_creacion).getTime(),
+                        fecha_creacion: (() => {
+                            const parsed = cliente.fecha_creacion ? new Date(cliente.fecha_creacion).getTime() : Date.now();
+                            return isNaN(parsed) ? Date.now() : parsed;
+                        })(),
                         ultima_modificacion: Date.now()
                     };
 
@@ -602,6 +646,9 @@ class SyncManager {
                 if (reparacion.deleted) {
                     await supabaseClient.deleteReparacion(reparacion.id);
                 } else {
+                    let rBranch = reparacion.sucursal_id || reparacion.sucursalId;
+                    if (!rBranch || LEGACY_BRANCH_IDS.includes(rBranch)) rBranch = sucursalId;
+
                     const cleanPayload = {
                         id: reparacion.id,
                         cliente_id: reparacion.cliente_id || reparacion.clientId,
@@ -609,9 +656,12 @@ class SyncManager {
                         estado: localToCloudStatus(reparacion.estado || 'pendiente'),
                         precio: reparacion.precio || reparacion.coste || 0,
                         precio_final: reparacion.precio_final || null,
-                        sucursal_id: sucursalId,
+                        sucursal_id: rBranch,
                         licencia_key: licenseKey,
-                        fecha_creacion: new Date(reparacion.fecha_creacion || reparacion.fechaCreacion || Date.now()).getTime(),
+                        fecha_creacion: (() => {
+                            const parsed = new Date(reparacion.fecha_creacion || reparacion.fechaCreacion || Date.now()).getTime();
+                            return isNaN(parsed) ? Date.now() : parsed;
+                        })(),
                         ultima_modificacion: Date.now(),
                         dispositivo: reparacion.dispositivo || reparacion.tipoDispositivo || reparacion.tipo || 'otros',
                         notas: reparacion.notas || '',
@@ -683,9 +733,19 @@ class SyncManager {
                         }
                     }
 
-                    if (reparacion.firmaEntrada) cleanPayload.firmaEntrada = reparacion.firmaEntrada;
-                    if (reparacion.firmaRecogida) cleanPayload.firmaRecogida = reparacion.firmaRecogida;
-                    if (reparacion.signature) cleanPayload.signature = reparacion.signature;
+                    const feSig = reparacion.firmaEntrada || reparacion.firma_entrada;
+                    const frSig = reparacion.firmaRecogida || reparacion.firma_recogida;
+                    const mainSig = reparacion.signature || frSig || feSig;
+                    if (mainSig) cleanPayload.signature = mainSig;
+                    if (feSig) {
+                        cleanPayload.firma_entrada = feSig;
+                        cleanPayload.firmaEntrada = feSig;
+                    }
+                    if (frSig) {
+                        cleanPayload.firma_recogida = frSig;
+                        cleanPayload.firmaRecogida = frSig;
+                    }
+
                     if (reparacion.signatureStrokes) cleanPayload.signatureStrokes = reparacion.signatureStrokes;
                     if (reparacion.signatureStrokesEntry) cleanPayload.signatureStrokesEntry = reparacion.signatureStrokesEntry;
                     if (reparacion.signatureStrokesPickup) cleanPayload.signatureStrokesPickup = reparacion.signatureStrokesPickup;
@@ -717,9 +777,12 @@ class SyncManager {
                 if (factura.deleted) {
                     await supabaseClient.deleteFactura(factura.id);
                 } else {
+                    let fBranch = factura.sucursal_id || factura.sucursalId;
+                    if (!fBranch || LEGACY_BRANCH_IDS.includes(fBranch)) fBranch = sucursalId;
+
                     const payload = { 
                         ...factura,
-                        sucursal_id: sucursalId,
+                        sucursal_id: fBranch,
                         licencia_key: licenseKey
                     };
                     delete payload.user_id;
@@ -786,12 +849,14 @@ class SyncManager {
                         nombre: p.nombre || p.name || '',
                         descripcion: p.descripcion || p.description || '',
                         categoria: p.categoria || p.category || '',
-                        precio: Number(p.precio || p.price || p.precio_venta || 0),
-                        precioCompra: Number(p.precioCompra || p.cost || p.purchase_price || 0),
-                        stock: Number(p.stock || 0),
-                        stockMinimo: Number(p.stockMinimo || p.stock_minimo || p.minStock || 0),
-                        proveedorId: p.proveedorId || p.proveedor_id || p.supplier || '',
-                        codigoBarras: p.codigoBarras || p.codigo_barras || '',
+                        subcategoria: p.subcategoria || p.subCategory || '',
+                        precio_venta: Number(p.precio_venta || p.precio || p.price || 0),
+                        precio_compra: Number(p.precio_compra || p.precioCompra || p.cost || 0),
+                        cantidad: Number(p.cantidad || p.stock || 0),
+                        stock_minimo: Number(p.stock_minimo || p.stockMinimo || p.minStock || 0),
+                        barcode: p.barcode || p.codigoBarras || p.sku || '',
+                        es_servicio: Boolean(p.es_servicio || p.type === 'service'),
+                        proveedor_id: p.proveedor_id || p.proveedorId || p.supplier || '',
                         sucursal_id: sucursalId,
                         licencia_key: licenseKey,
                         ultima_modificacion: Date.now()
@@ -1145,10 +1210,25 @@ class SyncManager {
                     modified = true;
                 }
 
+                // Normalizar firmas (firma_entrada/firmaEntrada y firma_recogida/firmaRecogida)
+                const isDelivered = ['listo', 'entregado'].includes(r.estado);
+                const sigRaw = r.signature || r.signature_url || r.firma_url;
+                const feSig = r.firmaEntrada || r.firma_entrada || (!isDelivered ? sigRaw : null);
+                if (feSig && (r.firmaEntrada !== feSig || r.firma_entrada !== feSig)) {
+                    r.firmaEntrada = feSig;
+                    r.firma_entrada = feSig;
+                    modified = true;
+                }
+                const frSig = r.firmaRecogida || r.firma_recogida || (isDelivered ? sigRaw : null);
+                if (frSig && (r.firmaRecogida !== frSig || r.firma_recogida !== frSig)) {
+                    r.firmaRecogida = frSig;
+                    r.firma_recogida = frSig;
+                    modified = true;
+                }
+
                 if (modified) {
-                    // Actualizar timestamp para forzar subida
-                    r.ultima_modificacion = Date.now();
-                    await db.saveReparacion(r);
+                    // Save local sanitizations preserving timestamp to avoid feedback loops
+                    await db.saveReparacionPreservingTimestamp(r);
                     fixedCount++;
                 }
             }
@@ -1324,54 +1404,71 @@ class SyncManager {
                 if (!local) continue;
                 let needsSave = false;
 
-                // Descargar fotos si hay Drive IDs pero no fotos locales
+                // Descargar fotos que falten en la caché local alineada con fotosDriveIds
                 let rawIds = serverRep.fotos_drive_ids ?? serverRep.fotosDriveIds ?? null;
                 if (typeof rawIds === 'string') try { rawIds = JSON.parse(rawIds); } catch (e) { rawIds = []; }
                 const driveIds = Array.isArray(rawIds) ? rawIds : [];
-                if (driveIds.length > 0 && !local.photos?.length) {
-                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
-                        Math.round((idx / total) * 100),
-                        `📷 Descargando ${driveIds.length} foto(s) para ${serverRep.id?.slice(0,8)}...`
-                    );
-                    const base64photos = await window.googleDriveManager.downloadRepairPhotosFromDrive(driveIds);
-                    const valid = base64photos.filter(p => p);
-                    if (valid.length) {
-                        local.photos = valid;
+                if (driveIds.length > 0) {
+                    const currentPhotos = Array.isArray(local.photos) ? local.photos.slice() : [];
+                    if (currentPhotos.length !== driveIds.length) {
+                        const localIds = Array.isArray(local.fotosDriveIds) ? local.fotosDriveIds : [];
+                        const byId = new Map();
+                        if (localIds.length === currentPhotos.length) {
+                            localIds.forEach((id, i) => { if (id && currentPhotos[i]) byId.set(String(id), currentPhotos[i]); });
+                        }
+                        local.photos = driveIds.map((id, i) => byId.get(String(id)) || currentPhotos[i] || null);
                         needsSave = true;
-                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`📷 ${valid.length} foto(s) para ${serverRep.id?.slice(0,8)}`, 'drive');
-                        console.log(`Drive: ${valid.length} foto(s) descargadas para ${serverRep.id}`);
+                    }
+                    const missingIdx = [];
+                    driveIds.forEach((id, i) => { if (id && !local.photos[i]) missingIdx.push(i); });
+                    if (missingIdx.length) {
+                        try {
+                            const downloaded = await window.googleDriveManager.downloadRepairPhotosFromDrive(missingIdx.map(i => String(driveIds[i])));
+                            let added = 0;
+                            downloaded.forEach((p, k) => {
+                                if (p) { const i = missingIdx[k]; if (i !== undefined) { local.photos[i] = p; added++; } }
+                            });
+                            if (added > 0) {
+                                needsSave = true;
+                                console.log(`Drive: ${added} foto(s) descargadas para ${serverRep.id}`);
+                            }
+                        } catch (e) { console.error(`Drive: error fotos ${serverRep.id}:`, e); }
                     }
                 }
 
                 // Descargar firmas si hay Drive IDs pero no firma local
                 const firmaEntradaId = serverRep.firma_entrada_drive_id || serverRep.firmaEntradaDriveId;
                 const firmaRecogidaId = serverRep.firma_recogida_drive_id || serverRep.firmaRecogidaDriveId;
-                if (firmaEntradaId && !local.firmaEntrada) {
-                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
-                        Math.round((idx / total) * 100),
-                        `✍️ Descargando firma de entrada para ${serverRep.id?.slice(0,8)}...`
-                    );
+                if (firmaEntradaId && (!local.firmaEntrada && !local.firma_entrada)) {
                     try {
-                        local.firmaEntrada = await window.googleDriveManager.downloadSignatureAsBase64(firmaEntradaId);
-                        needsSave = true;
-                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`✍️ Firma entrada para ${serverRep.id?.slice(0,8)}`, 'drive');
-                        console.log(`Drive: firma entrada descargada para ${serverRep.id}`);
+                        const base64 = await window.googleDriveManager.downloadSignatureAsBase64(firmaEntradaId);
+                        if (base64) {
+                            local.firmaEntrada = base64;
+                            local.firma_entrada = base64;
+                            needsSave = true;
+                            console.log(`Drive: firma entrada descargada para ${serverRep.id}`);
+                        }
                     } catch (e) { console.error(`Drive: error firma entrada ${serverRep.id}:`, e); }
                 }
-                if (firmaRecogidaId && !local.firmaRecogida) {
-                    if (typeof app !== 'undefined' && app.progress) app.progress.update(
-                        Math.round((idx / total) * 100),
-                        `✍️ Descargando firma de recogida para ${serverRep.id?.slice(0,8)}...`
-                    );
+                if (firmaRecogidaId && (!local.firmaRecogida && !local.firma_recogida)) {
                     try {
-                        local.firmaRecogida = await window.googleDriveManager.downloadSignatureAsBase64(firmaRecogidaId);
-                        needsSave = true;
-                        if (typeof app !== 'undefined' && app.progress) app.progress.log(`✍️ Firma recogida para ${serverRep.id?.slice(0,8)}`, 'drive');
-                        console.log(`Drive: firma recogida descargada para ${serverRep.id}`);
+                        const base64 = await window.googleDriveManager.downloadSignatureAsBase64(firmaRecogidaId);
+                        if (base64) {
+                            local.firmaRecogida = base64;
+                            local.firma_recogida = base64;
+                            needsSave = true;
+                            console.log(`Drive: firma recogida descargada para ${serverRep.id}`);
+                        }
                     } catch (e) { console.error(`Drive: error firma recogida ${serverRep.id}:`, e); }
                 }
 
-                if (needsSave) await db.saveReparacion(local);
+                if (needsSave) {
+                    if (typeof db.saveReparacionPreservingTimestamp === 'function') {
+                        await db.saveReparacionPreservingTimestamp(local);
+                    } else {
+                        await db.saveReparacion(local);
+                    }
+                }
             } catch (e) {
                 console.error(`Drive: error en sync para ${serverRep.id}:`, e);
             }

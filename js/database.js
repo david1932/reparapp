@@ -4,7 +4,16 @@
  */
 
 const DB_NAME = 'GestionAppDB';
-const DB_VERSION = 21;
+const DB_VERSION = 27;
+
+function ensureDataUrl(val) {
+    if (!val || typeof val !== 'string') return '';
+    const trimmed = val.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('data:') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+    if (trimmed.startsWith('/') || trimmed.startsWith('file:') || trimmed.startsWith('content:')) return '';
+    return 'data:image/png;base64,' + trimmed;
+}
 
 const CHECKLIST_KEY_MAP = {
   // Español
@@ -97,6 +106,7 @@ class Database {
                 this.ensureDefaultConfig(); // Create default configs if missing
                 await this.migrateLegacyCaja(); // v15: migrate old caja store to sessions + movimientos
                 await this.syncExistingInvoiceRepairPrices(); // backfill repair prices from existing invoices
+                await this.migrateLegacySucursalIds(); // migrate legacy duplicate branch UUIDs to central REPARALO UUID
                 resolve(this.db);
             };
 
@@ -249,8 +259,71 @@ class Database {
                 // v20: Fiscal periods store (Modelo 303/130 carry-forward)
                 if (!db.objectStoreNames.contains('fiscal_periods')) {
                     const fpStore = db.createObjectStore('fiscal_periods', { keyPath: 'id' });
-                    fpStore.createIndex('period', 'period', { unique: true }); // "2026-1T"
+                    fpStore.createIndex('period', 'period', { unique: false }); // "2026-1T"
                     fpStore.createIndex('year', 'year', { unique: false });
+                }
+
+                // v22: Veri*Factu fiscal events store (Ley Antifraude)
+                if (!db.objectStoreNames.contains('verifactu_eventos')) {
+                    const vfStore = db.createObjectStore('verifactu_eventos', { keyPath: 'id' });
+                    vfStore.createIndex('secuencia', 'secuencia', { unique: false });
+                    vfStore.createIndex('numeroFactura', 'numeroFactura', { unique: false });
+                    vfStore.createIndex('fechaEvento', 'fechaEvento', { unique: false });
+                    vfStore.createIndex('tipo', 'tipo', { unique: false });
+                }
+                // v26: permitir múltiples tipos por periodo/sucursal (Android) y secuencias por sucursal
+                if (db.objectStoreNames.contains('fiscal_periods')) {
+                    const fpStore = event.target.transaction.objectStore('fiscal_periods');
+                    if (fpStore.indexNames.contains('period')) fpStore.deleteIndex('period');
+                    fpStore.createIndex('period', 'period', { unique: false });
+                    fpStore.createIndex('sucursal_id', 'sucursal_id', { unique: false });
+                }
+                if (db.objectStoreNames.contains('verifactu_eventos')) {
+                    const vfStore = event.target.transaction.objectStore('verifactu_eventos');
+                    if (vfStore.indexNames.contains('secuencia')) vfStore.deleteIndex('secuencia');
+                    vfStore.createIndex('secuencia', 'secuencia', { unique: false });
+                    vfStore.createIndex('sucursalId', 'sucursalId', { unique: false });
+                }
+
+                // v23: Store de reclamaciones (Hojas de Reclamaciones)
+                if (!db.objectStoreNames.contains('reclamaciones')) {
+                    const recStore = db.createObjectStore('reclamaciones', { keyPath: 'id' });
+                    recStore.createIndex('cliente_id', 'cliente_id', { unique: false });
+                    recStore.createIndex('numero', 'numero', { unique: false });
+                    recStore.createIndex('fecha', 'fecha', { unique: false });
+                    recStore.createIndex('estado', 'estado', { unique: false });
+                    recStore.createIndex('deleted', 'deleted', { unique: false });
+                    recStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
+                }
+
+                // v24: Reservas de stock (compatibilidad sync Android)
+                if (!db.objectStoreNames.contains('stock_reservations')) {
+                    const srStore = db.createObjectStore('stock_reservations', { keyPath: 'id' });
+                    srStore.createIndex('item_id', 'item_id', { unique: false });
+                    srStore.createIndex('reparacion_id', 'reparacion_id', { unique: false });
+                    srStore.createIndex('sucursal_id', 'sucursal_id', { unique: false });
+                    srStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
+                }
+
+                // v25: Reclamaciones RMA (Android) + cierres fiscales
+                if (!db.objectStoreNames.contains('reclamaciones_rma')) {
+                    const rrStore = db.createObjectStore('reclamaciones_rma', { keyPath: 'id' });
+                    rrStore.createIndex('reparacion_original_id', 'reparacion_original_id', { unique: false });
+                    rrStore.createIndex('sucursal_id', 'sucursal_id', { unique: false });
+                    rrStore.createIndex('estado', 'estado', { unique: false });
+                    rrStore.createIndex('ultima_modificacion', 'ultima_modificacion', { unique: false });
+                }
+                if (!db.objectStoreNames.contains('fiscal_closings')) {
+                    const fcStore = db.createObjectStore('fiscal_closings', { keyPath: 'id' });
+                    fcStore.createIndex('sucursalId', 'sucursalId', { unique: false });
+                    fcStore.createIndex('year', 'year', { unique: false });
+                    fcStore.createIndex('quarter', 'quarter', { unique: false });
+                    fcStore.createIndex('tipo', 'tipo', { unique: false });
+                }
+                if (!db.objectStoreNames.contains('fixed_assets')) {
+                    const faStore = db.createObjectStore('fixed_assets', { keyPath: 'id' });
+                    faStore.createIndex('sucursalId', 'sucursalId', { unique: false });
+                    faStore.createIndex('fechaAdquisicion', 'fechaAdquisicion', { unique: false });
                 }
 
                 // ESTRUCTURAL: Asegurar índices 'deleted' y 'ultima_modificacion' en todos los stores para sync
@@ -400,6 +473,19 @@ class Database {
         return Date.now();
     }
 
+    /** Lee un registro crudo (incluye soft-deleted) para fusionar campos no presentes en formularios. */
+    async getRawFromStore(storeName, id) {
+        if (!this.db) await this.init();
+        return new Promise((resolve, reject) => {
+            try {
+                const tx = this.db.transaction([storeName], 'readonly');
+                const req = tx.objectStore(storeName).get(id);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error);
+            } catch (e) { resolve(null); }
+        });
+    }
+
     // ==================== CLIENTES ====================
 
     /**
@@ -436,6 +522,17 @@ class Database {
      */
     async saveCliente(cliente) {
         const now = this.getTimestamp();
+        const incoming = { ...cliente };
+
+        if (cliente.id) {
+            const existing = await this.getRawFromStore('clientes', cliente.id);
+            if (existing) {
+                cliente = { ...existing, ...cliente };
+                if (incoming.apellido !== undefined && incoming.apellidos === undefined) cliente.apellidos = incoming.apellido || '';
+                if (incoming.apellidos !== undefined && incoming.apellido === undefined) cliente.apellido = incoming.apellidos || '';
+                if (incoming.apellido !== undefined) cliente.apellido = incoming.apellido || '';
+            }
+        }
 
         if (!cliente.id) {
             // Nuevo cliente
@@ -464,8 +561,8 @@ class Database {
                 if (typeof fileSync !== 'undefined') fileSync.syncTable('clientes');
 
                 // Active Sync Trigger
-                if (window.syncManager) {
-                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                if (window.syncManager && !window.syncManager.isSyncing) {
+                    setTimeout(() => window.syncManager.sync(false), 1000);
                 }
                 resolve(cliente);
             };
@@ -507,8 +604,8 @@ class Database {
                         if (typeof fileSync !== 'undefined') fileSync.syncTable('clientes');
 
                         // Active Sync Trigger
-                        if (window.syncManager) {
-                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        if (window.syncManager && !window.syncManager.isSyncing) {
+                            setTimeout(() => window.syncManager.sync(false), 1000);
                         }
                         resolve(true);
                     };
@@ -562,6 +659,18 @@ class Database {
                     r.deleted !== true &&
                     r.deleted !== '1'
                 );
+
+                // Normalizar firmas en reparaciones al leer de IndexedDB
+                if (storeName === 'reparaciones') {
+                    active.forEach(r => {
+                        const isDelivered = ['listo', 'entregado'].includes(r.estado);
+                        const sigRaw = r.signature || r.signature_url || r.firma_url;
+                        const fe = ensureDataUrl(r.firmaEntrada || r.firma_entrada || (!isDelivered ? sigRaw : null));
+                        if (fe) { r.firmaEntrada = fe; r.firma_entrada = fe; }
+                        const fr = ensureDataUrl(r.firmaRecogida || r.firma_recogida || (isDelivered ? sigRaw : null));
+                        if (fr) { r.firmaRecogida = fr; r.firma_recogida = fr; }
+                    });
+                }
 
                 // Limpiar DNI concatenado por error en los clientes
                 if (storeName === 'clientes') {
@@ -771,7 +880,18 @@ class Database {
             const store = transaction.objectStore('reparaciones');
             const request = store.get(id);
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => {
+                const r = request.result;
+                if (r) {
+                    const isDelivered = ['listo', 'entregado'].includes(r.estado);
+                    const sigRaw = r.signature || r.signature_url || r.firma_url;
+                    const fe = ensureDataUrl(r.firmaEntrada || r.firma_entrada || (!isDelivered ? sigRaw : null));
+                    if (fe) { r.firmaEntrada = fe; r.firma_entrada = fe; }
+                    const fr = ensureDataUrl(r.firmaRecogida || r.firma_recogida || (isDelivered ? sigRaw : null));
+                    if (fr) { r.firmaRecogida = fr; r.firma_recogida = fr; }
+                }
+                resolve(r);
+            };
             request.onerror = () => reject(request.error);
         });
     }
@@ -780,6 +900,10 @@ class Database {
      * Crea o actualiza una reparación
      */
     async saveReparacion(reparacion) {
+        if (reparacion.id) {
+            const existing = await this.getRawFromStore('reparaciones', reparacion.id);
+            if (existing) reparacion = { ...existing, ...reparacion };
+        }
         if (reparacion.estado) {
             reparacion.estado = cloudToLocalStatus(reparacion.estado);
         }
@@ -803,6 +927,20 @@ class Database {
             } catch (e) {
                 console.warn('Could not set user_id (non-blocking):', e);
             }
+        }
+
+        // Auto-asignar sucursal activa si no está definida
+        if ((!reparacion.sucursal_id || reparacion.sucursal_id === 'default') && window.sucursalesUI) {
+            const activeBranch = window.sucursalesUI.getSelectedId();
+            if (activeBranch && activeBranch !== 'all' && activeBranch !== 'default') {
+                reparacion.sucursal_id = activeBranch;
+            }
+        }
+        if (!reparacion.sucursal_id || reparacion.sucursal_id === 'default') {
+            try {
+                const cfgBranch = await this.getConfig('sucursal_id');
+                if (cfgBranch) reparacion.sucursal_id = cfgBranch;
+            } catch (e) { /* noop */ }
         }
 
         reparacion.ultima_modificacion = now;
@@ -832,12 +970,11 @@ class Database {
                     }, 0);
                 }
 
-                // TRIGGER EXTENDED: Cloud Sync (Supabase) - Force true to bypass cooldown on edit
-                if (window.syncManager) {
+                // TRIGGER EXTENDED: Cloud Sync (Supabase)
+                if (window.syncManager && !window.syncManager.isSyncing) {
                     setTimeout(() => {
-                        console.log('☁️ Auto-triggering Cloud Sync (Active Mode)...');
-                        window.syncManager.sync(true, true).catch(e => console.warn('Auto-sync failed:', e));
-                    }, 500);
+                        window.syncManager.sync(false).catch(e => console.warn('Auto-sync failed:', e));
+                    }, 1000);
                 }
 
                 resolve(reparacion);
@@ -856,6 +993,20 @@ class Database {
     }
 
     /**
+     * Guarda una reparación en IndexedDB preservando su timestamp y sin disparar auto-sync
+     */
+    async saveReparacionPreservingTimestamp(reparacion) {
+        if (!this.db) await this.init();
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['reparaciones'], 'readwrite');
+            const store = transaction.objectStore('reparaciones');
+            const request = store.put(reparacion);
+            request.onsuccess = () => resolve(reparacion);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    /**
      * Obtiene reparaciones de un cliente
      */
     async getReparacionesByCliente(clienteId) {
@@ -867,6 +1018,14 @@ class Database {
 
             request.onsuccess = () => {
                 const active = request.result.filter(r => !r.deleted);
+                active.forEach(r => {
+                    const isDelivered = ['listo', 'entregado'].includes(r.estado);
+                    const sigRaw = r.signature || r.signature_url || r.firma_url;
+                    const fe = ensureDataUrl(r.firmaEntrada || r.firma_entrada || (!isDelivered ? sigRaw : null));
+                    if (fe) { r.firmaEntrada = fe; r.firma_entrada = fe; }
+                    const fr = ensureDataUrl(r.firmaRecogida || r.firma_recogida || (isDelivered ? sigRaw : null));
+                    if (fr) { r.firmaRecogida = fr; r.firma_recogida = fr; }
+                });
                 resolve(active);
             };
             request.onerror = () => reject(request.error);
@@ -893,8 +1052,8 @@ class Database {
                         if (typeof fileSync !== 'undefined') fileSync.syncTable('reparaciones');
 
                         // Active Sync Trigger
-                        if (window.syncManager) {
-                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        if (window.syncManager && !window.syncManager.isSyncing) {
+                            setTimeout(() => window.syncManager.sync(false), 1000);
                         }
                         resolve(true);
                     };
@@ -996,6 +1155,10 @@ class Database {
      * Guarda una cita
      */
     async saveCita(cita) {
+        if (cita.id) {
+            const existing = await this.getRawFromStore('citas', cita.id);
+            if (existing) cita = { ...existing, ...cita };
+        }
         const now = this.getTimestamp();
 
         if (!cita.id) {
@@ -1221,6 +1384,37 @@ class Database {
     }
 
     /**
+     * Elimina registros locales que ya no existen en la nube (borrados hechos en Android/otro equipo).
+     * Solo poda filas antiguas (ultima_modificacion <= cutoffTs) para no tocar cambios locales pendientes.
+     */
+    async pruneMissingFromStore(storeName, keepIdSet, cutoffTs = 0, alwaysKeepIds = []) {
+        if (!this.db) await this.init();
+        if (!this.db.objectStoreNames.contains(storeName)) return 0;
+        const keep = keepIdSet instanceof Set ? keepIdSet : new Set(keepIdSet || []);
+        const always = new Set((alwaysKeepIds || []).map(String));
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction([storeName], 'readwrite');
+            const store = tx.objectStore(storeName);
+            const req = store.getAll();
+            let removed = 0;
+            req.onsuccess = () => {
+                const rows = req.result || [];
+                for (const row of rows) {
+                    const id = String(row.id);
+                    if (keep.has(id) || always.has(id)) continue;
+                    const ts = Number(row.ultima_modificacion) || 0;
+                    if (cutoffTs > 0 && ts > cutoffTs) continue;
+                    store.delete(row.id);
+                    removed++;
+                }
+            };
+            req.onerror = () => reject(req.error);
+            tx.oncomplete = () => resolve(removed);
+            tx.onerror = () => reject(tx.error);
+        });
+    }
+
+    /**
      * Obtiene facturas modificadas después de un timestamp
      */
     async getFacturasModifiedAfter(timestamp) {
@@ -1241,7 +1435,7 @@ class Database {
     /**
      * Importa datos del servidor (para sincronización)
      */
-    async importFromServer(clientes, reparaciones, facturas = [], cajaSessions = [], cajaMovimientos = [], products = [], gastos = [], ingresosExtra = [], proveedores = [], recordatorios = [], stockMovements = [], presupuestos = [], citas = [], reparacionItems = [], users = [], fiscalPeriods = [], stockReservations = []) {
+    async importFromServer(clientes, reparaciones, facturas = [], cajaSessions = [], cajaMovimientos = [], products = [], gastos = [], ingresosExtra = [], proveedores = [], recordatorios = [], stockMovements = [], presupuestos = [], citas = [], reparacionItems = [], users = [], fiscalPeriods = [], stockReservations = [], reclamacionesRma = [], fiscalClosings = [], verifactuEventos = []) {
         const importBatch = async (items, storeName) => {
             if (!items || items.length === 0) return;
 
@@ -1259,7 +1453,9 @@ class Database {
 
             for (const item of items) {
                 const local = localMap.get(item.id);
-                if (!local || item.ultima_modificacion > local.ultima_modificacion) {
+                const localTs = local && local.ultima_modificacion ? local.ultima_modificacion : 0;
+                const incomingTs = item.ultima_modificacion || 0;
+                if (!local || incomingTs >= localTs || (item.sucursal_id && local.sucursal_id !== item.sucursal_id)) {
                     const mergedItem = { ...item };
                     if (storeName === 'reparaciones') {
                         if (mergedItem.estado) {
@@ -1311,6 +1507,54 @@ class Database {
                         if (mergedItem.driveSyncStatus != null) { mergedItem.drive_sync_status = mergedItem.driveSyncStatus; }
                         if (mergedItem.firmaEntradaDriveId != null) { mergedItem.firma_entrada_drive_id = mergedItem.firmaEntradaDriveId; }
                         if (mergedItem.firmaRecogidaDriveId != null) { mergedItem.firma_recogida_drive_id = mergedItem.firmaRecogidaDriveId; }
+
+                        // Reconciliar caché local de fotos con los Drive IDs canónicos de la nube.
+                        // mergedItem.photos queda alineado índice a índice con fotosDriveIds
+                        // (null = foto aún no descargada de Drive en este dispositivo).
+                        try {
+                            const parseDriveIds = (v) => {
+                                if (Array.isArray(v)) return v.filter(x => x !== null && x !== undefined && x !== '');
+                                if (typeof v === 'string') { try { const p = JSON.parse(v); return Array.isArray(p) ? p.filter(x => x !== null && x !== undefined && x !== '') : []; } catch (e) { return []; } }
+                                return [];
+                            };
+                            const remoteIds = parseDriveIds(mergedItem.fotosDriveIds ?? mergedItem.fotos_drive_ids);
+                            const localPhotos = Array.isArray(local.photos) ? local.photos : [];
+                            const localIds = parseDriveIds(local.fotosDriveIds ?? local.fotos_drive_ids);
+                            const cloudDataPhotos = Array.isArray(mergedItem.photos) ? mergedItem.photos.filter(p => typeof p === 'string' && p.startsWith('data:')) : [];
+                            if (remoteIds.length === 0) {
+                                mergedItem.photos = cloudDataPhotos;
+                                mergedItem.fotosDriveIds = [];
+                            } else {
+                                const cacheById = new Map();
+                                if (localIds.length === localPhotos.length) {
+                                    localIds.forEach((id, i) => { if (id && localPhotos[i]) cacheById.set(String(id), localPhotos[i]); });
+                                } else if (localPhotos.length === remoteIds.length) {
+                                    remoteIds.forEach((id, i) => { if (localPhotos[i]) cacheById.set(String(id), localPhotos[i]); });
+                                }
+                                if (cloudDataPhotos.length === remoteIds.length) {
+                                    remoteIds.forEach((id, i) => { if (cloudDataPhotos[i] && !cacheById.has(String(id))) cacheById.set(String(id), cloudDataPhotos[i]); });
+                                }
+                                mergedItem.fotosDriveIds = remoteIds;
+                                mergedItem.photos = remoteIds.map(id => cacheById.get(String(id)) || null);
+                            }
+                        } catch (e) { console.warn('Reconciliación fotos Drive falló:', e); }
+
+                        // Normalize Base64 / raw signature fields from server (Android parity)
+                        const isDelivered = ['listo', 'entregado'].includes(mergedItem.estado);
+                        const sigRaw = mergedItem.signature || mergedItem.signature_url || mergedItem.firma_url;
+                        const fEntrada = ensureDataUrl(mergedItem.firmaEntrada || mergedItem.firma_entrada || (!isDelivered ? sigRaw : null));
+                        if (fEntrada) {
+                            mergedItem.firmaEntrada = fEntrada;
+                            mergedItem.firma_entrada = fEntrada;
+                        }
+                        const fRecogida = ensureDataUrl(mergedItem.firmaRecogida || mergedItem.firma_recogida || (isDelivered ? sigRaw : null));
+                        if (fRecogida) {
+                            mergedItem.firmaRecogida = fRecogida;
+                            mergedItem.firma_recogida = fRecogida;
+                        }
+                        if (sigRaw && !mergedItem.signature) {
+                            mergedItem.signature = ensureDataUrl(sigRaw);
+                        }
                     }
                     if (storeName === 'facturas') {
                         // Normalize itemsJson/items → lineas for compatibility with Android cloud format
@@ -1339,19 +1583,70 @@ class Database {
                         if (!mergedItem.monedaSimbolo) mergedItem.monedaSimbolo = '€';
                         if (!mergedItem.monedaCodigo) mergedItem.monedaCodigo = 'EUR';
                     }
-                    // Preservar datos de firma, fotos y RGPD que Supabase no almacena por privacidad/espacio
-                    if (local) {
-                        if (local.firmaEntrada) mergedItem.firmaEntrada = local.firmaEntrada;
-                        if (local.firmaRecogida) mergedItem.firmaRecogida = local.firmaRecogida;
-                        if (local.signature) mergedItem.signature = local.signature;
-                        if (local.signatureStrokes) mergedItem.signatureStrokes = local.signatureStrokes;
-                        if (local.signatureStrokesEntry) mergedItem.signatureStrokesEntry = local.signatureStrokesEntry;
-                        if (local.signatureStrokesPickup) mergedItem.signatureStrokesPickup = local.signatureStrokesPickup;
-                        if (local.photos) mergedItem.photos = local.photos;
-                        if (local.rgpd_accepted) mergedItem.rgpd_accepted = local.rgpd_accepted;
-                        if (local.rgpd_accepted_date) mergedItem.rgpd_accepted_date = local.rgpd_accepted_date;
+                    if (storeName === 'products') {
+                        if (mergedItem.nombre && !mergedItem.name) mergedItem.name = mergedItem.nombre;
+                        if (mergedItem.name && !mergedItem.nombre) mergedItem.nombre = mergedItem.name;
+                        if (mergedItem.categoria && !mergedItem.category) mergedItem.category = mergedItem.categoria;
+                        if (mergedItem.category && !mergedItem.categoria) mergedItem.categoria = mergedItem.category;
+                        if (mergedItem.subcategoria && !mergedItem.subCategory) mergedItem.subCategory = mergedItem.subcategoria;
+                        if (mergedItem.subCategory && !mergedItem.subcategoria) mergedItem.subcategoria = mergedItem.subCategory;
+                        if (mergedItem.precio_venta != null && mergedItem.price == null) mergedItem.price = Number(mergedItem.precio_venta);
+                        if (mergedItem.precio != null && mergedItem.price == null) mergedItem.price = Number(mergedItem.precio);
+                        if (mergedItem.price != null && mergedItem.precio == null) mergedItem.precio = mergedItem.price;
+                        if (mergedItem.precio_compra != null && mergedItem.cost == null) mergedItem.cost = Number(mergedItem.precio_compra);
+                        if (mergedItem.precioCompra != null && mergedItem.cost == null) mergedItem.cost = Number(mergedItem.precioCompra);
+                        if (mergedItem.cost != null && mergedItem.precioCompra == null) mergedItem.precioCompra = mergedItem.cost;
+                        if (mergedItem.cantidad != null && mergedItem.stock == null) mergedItem.stock = Number(mergedItem.cantidad);
+                        if (mergedItem.stock != null && mergedItem.cantidad == null) mergedItem.cantidad = mergedItem.stock;
+                        if (mergedItem.stock_minimo != null && mergedItem.minStock == null) mergedItem.minStock = Number(mergedItem.stock_minimo);
+                        if (mergedItem.stockMinimo != null && mergedItem.minStock == null) mergedItem.minStock = Number(mergedItem.stockMinimo);
+                        if (mergedItem.minStock != null && mergedItem.stockMinimo == null) mergedItem.stockMinimo = mergedItem.minStock;
+                        if (mergedItem.barcode && !mergedItem.sku) mergedItem.sku = mergedItem.barcode;
+                        if (mergedItem.sku && !mergedItem.barcode) mergedItem.barcode = mergedItem.sku;
+                        if (mergedItem.codigoBarras && !mergedItem.sku) mergedItem.sku = mergedItem.codigoBarras;
+                        if (mergedItem.es_servicio) mergedItem.type = 'service';
                     }
-                    store.put(mergedItem);
+                    // Preservar datos locales que no viajan a la nube (trazos de firma y RGPD)
+                    if (local) {
+                        if (local.signatureStrokes && !mergedItem.signatureStrokes) mergedItem.signatureStrokes = local.signatureStrokes;
+                        if (local.signatureStrokesEntry && !mergedItem.signatureStrokesEntry) mergedItem.signatureStrokesEntry = local.signatureStrokesEntry;
+                        if (local.signatureStrokesPickup && !mergedItem.signatureStrokesPickup) mergedItem.signatureStrokesPickup = local.signatureStrokesPickup;
+                        if (local.rgpd_accepted && !mergedItem.rgpd_accepted) mergedItem.rgpd_accepted = local.rgpd_accepted;
+                        if (local.rgpd_accepted_date && !mergedItem.rgpd_accepted_date) mergedItem.rgpd_accepted_date = local.rgpd_accepted_date;
+                    }
+                    if (storeName === 'facturas' && local) {
+                        if (local.hashVerifactu && !mergedItem.hashVerifactu) mergedItem.hashVerifactu = local.hashVerifactu;
+                        if (local.verifactuSecuencia && !mergedItem.verifactuSecuencia) mergedItem.verifactuSecuencia = local.verifactuSecuencia;
+                        if (local.desgloseIva && !mergedItem.desgloseIva) mergedItem.desgloseIva = local.desgloseIva;
+                    }
+                    if (storeName === 'presupuestos' && local) {
+                        if (local.estado) mergedItem.estado = local.estado;
+                        if (local.validez) mergedItem.validez = local.validez;
+                    }
+                    let recordToPut = mergedItem;
+                    if (storeName === 'verifactu_eventos' && local) {
+                        recordToPut = { ...local, ...mergedItem };
+                        ['base', 'iva', 'total', 'nifEmisor', 'desgloseIva'].forEach(k => {
+                            if ((recordToPut[k] === undefined || recordToPut[k] === null) && local[k] !== undefined && local[k] !== null) {
+                                recordToPut[k] = local[k];
+                            }
+                        });
+                    }
+                    if (storeName === 'verifactu_eventos') {
+                        const seqConflict = existingItems.find(e => e.id !== recordToPut.id && Number(e.secuencia) === Number(recordToPut.secuencia));
+                        if (seqConflict) {
+                            console.warn(`[Sync] Evento ${recordToPut.id} omitido: secuencia ${recordToPut.secuencia} ya usada por ${seqConflict.id}`);
+                            continue;
+                        }
+                    }
+                    if (storeName === 'users') {
+                        const pinConflict = existingItems.find(e => e.id !== recordToPut.id && e.pin === recordToPut.pin);
+                        if (pinConflict) {
+                            console.warn(`[Sync] Usuario ${recordToPut.id} omitido: PIN duplicado con ${pinConflict.id}`);
+                            continue;
+                        }
+                    }
+                    store.put(recordToPut);
                 } else if (storeName === 'reparaciones' && local && item.checklist &&
                            typeof item.checklist === 'object' && Object.keys(item.checklist).length > 0 &&
                            (!local.checklist || typeof local.checklist !== 'object' || Object.keys(local.checklist).length === 0)) {
@@ -1390,6 +1685,9 @@ class Database {
         await importBatch(users, 'users');
         await importBatch(fiscalPeriods, 'fiscal_periods');
         await importBatch(stockReservations, 'stock_reservations');
+        await importBatch(verifactuEventos, 'verifactu_eventos');
+        await importBatch(reclamacionesRma, 'reclamaciones_rma');
+        await importBatch(fiscalClosings, 'fiscal_closings');
     }
 
     // ==================== ESTADÍSTICAS ====================
@@ -1398,11 +1696,19 @@ class Database {
      * Obtiene estadísticas generales
      */
     async getStats() {
-        const clientes = await this.getAllClientes();
-        const reparaciones = await this.getAllReparaciones();
-        const facturas = await this.getAllFacturas();
-        const citas = await this.getAllCitas();
-        const ingresosExtra = await this.getAllIngresosExtra();
+        let clientes = await this.getAllClientes();
+        let reparaciones = await this.getAllReparaciones();
+        let facturas = await this.getAllFacturas();
+        let citas = await this.getAllCitas();
+        let ingresosExtra = await this.getAllIngresosExtra();
+
+        if (window.sucursalesUI) {
+            clientes = window.sucursalesUI.filterByBranch(clientes);
+            reparaciones = window.sucursalesUI.filterByBranch(reparaciones);
+            facturas = window.sucursalesUI.filterByBranch(facturas);
+            citas = window.sucursalesUI.filterByBranch(citas);
+            ingresosExtra = window.sucursalesUI.filterByBranch(ingresosExtra);
+        }
 
         const today = new Date();
         const todayStr = today.toISOString().split('T')[0];
@@ -1493,6 +1799,10 @@ class Database {
      * Crea o actualiza una factura
      */
     async saveFactura(factura) {
+        if (factura.id) {
+            const existing = await this.getRawFromStore('facturas', factura.id);
+            if (existing) factura = { ...existing, ...factura };
+        }
         const now = this.getTimestamp();
 
         if (!factura.id) {
@@ -1510,9 +1820,32 @@ class Database {
             }
         }
 
+        // Auto-asignar sucursal activa si no está definida
+        if ((!factura.sucursal_id || factura.sucursal_id === 'default') && window.sucursalesUI) {
+            const activeBranch = window.sucursalesUI.getSelectedId();
+            if (activeBranch && activeBranch !== 'all' && activeBranch !== 'default') {
+                factura.sucursal_id = activeBranch;
+            }
+        }
+        if (!factura.sucursal_id || factura.sucursal_id === 'default') {
+            try {
+                const cfgBranch = await this.getConfig('sucursal_id');
+                if (cfgBranch) factura.sucursal_id = cfgBranch;
+            } catch (e) { /* noop */ }
+        }
+
         // Set moneda defaults (Android parity)
         if (!factura.monedaSimbolo) factura.monedaSimbolo = '€';
         if (!factura.monedaCodigo) factura.monedaCodigo = 'EUR';
+        // Trimestre/año local (el gestor filtra por '1T'..'4T' y año)
+        if (factura.fecha) {
+            const fDate = new Date(factura.fecha);
+            if (!isNaN(fDate.getTime())) {
+                if (!factura.anio) factura.anio = fDate.getFullYear();
+                if (!factura.trimestre) factura.trimestre = ['1T', '2T', '3T', '4T'][Math.floor(fDate.getMonth() / 3)];
+                else if (typeof factura.trimestre === 'number') factura.trimestre = `${factura.trimestre}T`;
+            }
+        }
 
         // Auto-calculate costeTotalRepuestos and margenNeto
         if (factura.lineas && Array.isArray(factura.lineas) && factura.lineas.length > 0) {
@@ -1569,8 +1902,8 @@ class Database {
                 }
 
                 if (typeof fileSync !== 'undefined') fileSync.syncTable('facturas');
-                if (window.syncManager) {
-                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                if (window.syncManager && !window.syncManager.isSyncing) {
+                    setTimeout(() => window.syncManager.sync(false), 1000);
                 }
                 resolve(factura);
             };
@@ -1614,8 +1947,8 @@ class Database {
                     const putReq = store.put(record);
                     putReq.onsuccess = () => {
                         if (typeof fileSync !== 'undefined') fileSync.syncTable('facturas');
-                        if (window.syncManager) {
-                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        if (window.syncManager && !window.syncManager.isSyncing) {
+                            setTimeout(() => window.syncManager.sync(false), 1000);
                         }
                         resolve(true);
                     };
@@ -2026,7 +2359,7 @@ class Database {
         }
 
         return new Promise((resolve, reject) => {
-            const allPossibleStores = ['clientes', 'reparaciones', 'facturas', 'products', 'citas', 'gastos', 'ingresos_extra', 'caja', 'caja_sessions', 'caja_movimientos', 'users', 'handles', 'sucursales', 'proveedores', 'config', 'recordatorios', 'stock_movements', 'presupuestos'];
+            const allPossibleStores = ['clientes', 'reparaciones', 'reparacion_items', 'facturas', 'products', 'citas', 'gastos', 'ingresos_extra', 'caja', 'caja_sessions', 'caja_movimientos', 'users', 'handles', 'sucursales', 'proveedores', 'config', 'recordatorios', 'stock_movements', 'stock_reservations', 'presupuestos', 'fiscal_periods', 'fiscal_closings', 'fixed_assets', 'verifactu_eventos', 'reclamaciones', 'reclamaciones_rma'];
             const storesToClear = allPossibleStores.filter(name => this.db.objectStoreNames.contains(name));
 
             if (storesToClear.length === 0) {
@@ -2061,24 +2394,134 @@ class Database {
      * Obtiene todos los productos (excluyendo eliminados)
      */
     async getAllProducts() {
-        return this.getAllActive('products');
+        const products = await this.getAllActive('products');
+        const hierarchyMap = {
+            "Móviles": ["Pantallas", "Baterías", "Puertos de Carga", "Cámaras", "Cristales Traseros", "Chasis / Marco", "Altavoces / Auriculares", "Flex", "Placa Base", "Accesorios"],
+            "Consolas": ["Mandos / Joysticks", "Lectores / Lentes", "Puerto HDMI", "Fuentes de Alimentación", "Ventiladores / Disipadores", "SSD/HDD", "Accesorios"],
+            "Ordenadores": ["Pantallas / Paneles", "Teclados / Touchpads", "Baterías Laptop", "SSD/HDD", "Memorias RAM", "Cargadores / Adaptadores", "Bisagras / Carcasas", "Accesorios"],
+            "Dispositivos": ["Móviles Nuevos", "Móviles Reacondicionados", "Tablets / iPads", "Ordenadores / Portátiles", "Consolas", "Smartwatches / Wearables"],
+            "Servicios": ["Reparaciones", "Mantenimiento", "Limpieza", "Diagnósticos", "Software"],
+            "Otros": ["Accesorios", "Limpieza y Mantenimiento", "Software y Desbloqueos", "Herramientas"]
+        };
+
+        return products.map(p => {
+            if (p.nombre && !p.name) p.name = p.nombre;
+            if (p.name && !p.nombre) p.nombre = p.name;
+            if (p.categoria && !p.category) p.category = p.categoria;
+            if (p.category && !p.categoria) p.categoria = p.category;
+            if (p.subcategoria && !p.subCategory) p.subCategory = p.subcategoria;
+            if (p.subCategory && !p.subcategoria) p.subcategoria = p.subCategory;
+            if (p.precio_venta != null && p.price == null) p.price = Number(p.precio_venta);
+            if (p.precio != null && p.price == null) p.price = Number(p.precio);
+            if (p.price != null && p.precio == null) p.precio = p.price;
+            if (p.precio_compra != null && p.cost == null) p.cost = Number(p.precio_compra);
+            if (p.precioCompra != null && p.cost == null) p.cost = Number(p.precioCompra);
+            if (p.cost != null && p.precioCompra == null) p.precioCompra = p.cost;
+            if (p.cantidad != null && p.stock == null) p.stock = Number(p.cantidad);
+            if (p.stock != null && p.cantidad == null) p.cantidad = p.stock;
+            if (p.stock_minimo != null && p.minStock == null) p.minStock = Number(p.stock_minimo);
+            if (p.stockMinimo != null && p.minStock == null) p.minStock = Number(p.stockMinimo);
+            if (p.minStock != null && p.stockMinimo == null) p.stockMinimo = p.minStock;
+            if (p.barcode && !p.sku) p.sku = p.barcode;
+            if (p.sku && !p.barcode) p.barcode = p.sku;
+            if (p.codigoBarras && !p.sku) p.sku = p.codigoBarras;
+            if (p.es_servicio && !p.type) p.type = 'service';
+
+            // Auto-map legacy subcategory names stored in category field to parent category
+            let cat = (p.category || '').trim();
+            let subcat = (p.subcategoria || '').trim();
+
+            if (cat && !subcat) {
+                for (const [parent, subList] of Object.entries(hierarchyMap)) {
+                    if (subList.some(s => s.toLowerCase() === cat.toLowerCase())) {
+                        p.subcategoria = cat;
+                        p.subCategory = cat;
+                        p.category = parent;
+                        p.categoria = parent;
+                        break;
+                    }
+                }
+            }
+
+            return p;
+        });
     }
 
     /**
      * Guarda o actualiza un producto
      */
     async saveProduct(product) {
+        const incoming = { ...product };
+        if (product.id) {
+            const existing = await this.getRawFromStore('products', product.id);
+            if (existing) product = { ...existing, ...product };
+        }
         if (!product.id) {
             product.id = this.generateUUID();
         }
-        // Normalize field names: English -> Spanish
+        if (incoming.price !== undefined || incoming.precio !== undefined) {
+            const p = incoming.price !== undefined ? incoming.price : incoming.precio;
+            product.price = p; product.precio = p; product.precio_venta = p;
+        }
+        if (incoming.name !== undefined || incoming.nombre !== undefined) {
+            const n = incoming.name !== undefined ? incoming.name : incoming.nombre;
+            product.name = n; product.nombre = n;
+        }
+        if (incoming.category !== undefined || incoming.categoria !== undefined) {
+            const cat = incoming.category !== undefined ? incoming.category : incoming.categoria;
+            product.category = cat; product.categoria = cat;
+        }
+        if (incoming.subcategoria !== undefined || incoming.subCategory !== undefined) {
+            const sub = incoming.subcategoria !== undefined ? incoming.subcategoria : incoming.subCategory;
+            product.subcategoria = sub; product.subCategory = sub;
+        }
+        if (incoming.descripcion !== undefined || incoming.description !== undefined) {
+            const d = incoming.descripcion !== undefined ? incoming.descripcion : incoming.description;
+            product.descripcion = d; product.description = d;
+        }
+        if (incoming.sku !== undefined || incoming.barcode !== undefined || incoming.codigo_barras !== undefined) {
+            const b = incoming.barcode !== undefined ? incoming.barcode : (incoming.sku !== undefined ? incoming.sku : incoming.codigo_barras);
+            product.barcode = b; product.sku = b; product.codigo_barras = b;
+        }
+        if (incoming.type !== undefined) {
+            product.type = incoming.type;
+            product.es_servicio = incoming.type === 'service';
+        }
+        if (incoming.proveedor_id !== undefined || incoming.supplier !== undefined) {
+            const prov = incoming.proveedor_id !== undefined ? incoming.proveedor_id : incoming.supplier;
+            product.proveedor_id = prov; product.provider = prov;
+        }
+        if (incoming.sucursal_id !== undefined || incoming.sucursalId !== undefined) {
+            product.sucursal_id = incoming.sucursal_id !== undefined ? incoming.sucursal_id : incoming.sucursalId;
+        }
+        if (incoming.cost !== undefined || incoming.precioCompra !== undefined || incoming.precio_compra !== undefined) {
+            const c = incoming.cost !== undefined ? incoming.cost : (incoming.precioCompra !== undefined ? incoming.precioCompra : incoming.precio_compra);
+            product.cost = c; product.precioCompra = c; product.precio_compra = c;
+        }
+        if (incoming.stock !== undefined || incoming.cantidad !== undefined) {
+            const s = incoming.stock !== undefined ? incoming.stock : incoming.cantidad;
+            product.stock = s; product.cantidad = s;
+        }
+        if (incoming.minStock !== undefined || incoming.stock_minimo !== undefined || incoming.stockMinimo !== undefined) {
+            const m = incoming.minStock !== undefined ? incoming.minStock : (incoming.stock_minimo !== undefined ? incoming.stock_minimo : incoming.stockMinimo);
+            product.minStock = m; product.stock_minimo = m; product.stockMinimo = m;
+        }
+        // Normalize field names: English <-> Spanish
         if (!product.nombre && product.name) product.nombre = product.name;
+        if (!product.name && product.nombre) product.name = product.nombre;
         if (!product.categoria && product.category) product.categoria = product.category;
-        if (!product.precio && product.price) product.precio = product.price;
-        if (!product.precioCompra && product.cost) product.precioCompra = product.cost;
-        if (!product.stock_minimo && product.minStock) product.stock_minimo = product.minStock;
+        if (!product.category && product.categoria) product.category = product.categoria;
+        if (!product.subcategoria && product.subCategory) product.subcategoria = product.subCategory;
+        if (!product.subCategory && product.subcategoria) product.subCategory = product.subcategoria;
+        if (product.precio == null && product.price != null) product.precio = product.price;
+        if (product.precio_venta == null && product.price != null) product.precio_venta = product.price;
+        if (product.precioCompra == null && product.cost != null) product.precioCompra = product.cost;
+        if (product.precio_compra == null && product.cost != null) product.precio_compra = product.cost;
+        if (product.cantidad == null && product.stock != null) product.cantidad = product.stock;
+        if (product.stock_minimo == null && product.minStock != null) product.stock_minimo = product.minStock;
         if (!product.descripcion && product.description) product.descripcion = product.description;
         if (!product.codigo_barras && product.barcode) product.codigo_barras = product.barcode;
+        if (!product.barcode && product.sku) product.barcode = product.sku;
         if (!product.proveedor_id && product.supplier) product.proveedor_id = product.supplier;
         product.ultima_modificacion = this.getTimestamp();
 
@@ -2399,7 +2842,8 @@ class Database {
             diferencia: null,
             estado: 'ABIERTA',
             notaCierre: '',
-            sucursalId
+            sucursalId,
+            ultima_modificacion: Date.now()
         };
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(['caja_sessions'], 'readwrite');
@@ -2420,6 +2864,7 @@ class Database {
         session.diferencia = session.saldoFinalReal - session.saldoFinalEsperado;
         session.estado = 'CERRADA';
         session.notaCierre = notaCierre;
+        session.ultima_modificacion = Date.now();
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(['caja_sessions'], 'readwrite');
             const store = tx.objectStore('caja_sessions');
@@ -2458,7 +2903,7 @@ class Database {
         });
     }
 
-    async getActiveSession(sucursalId = 'default') {
+    async getActiveSession(sucursalId = null) {
         if (!this.db) await this.init();
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(['caja_sessions'], 'readonly');
@@ -2467,7 +2912,21 @@ class Database {
             const req = index.getAll('ABIERTA');
             req.onsuccess = () => {
                 const sessions = req.result || [];
-                resolve(sessions.find(s => s.sucursalId === sucursalId) || null);
+                if (sessions.length === 0) {
+                    resolve(null);
+                    return;
+                }
+                if (!sucursalId) {
+                    resolve(sessions[0]);
+                    return;
+                }
+                const match = sessions.find(s =>
+                    s.sucursalId === sucursalId ||
+                    s.sucursal_id === sucursalId ||
+                    (!s.sucursalId && !s.sucursal_id) ||
+                    sucursalId === 'default'
+                );
+                resolve(match || sessions[0] || null);
             };
             req.onerror = () => reject(req.error);
         });
@@ -2492,6 +2951,7 @@ class Database {
         if (!this.db) await this.init();
         if (!mov.id) mov.id = this.generateUUID();
         if (!mov.fecha) mov.fecha = Date.now();
+        mov.ultima_modificacion = Date.now();
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(['caja_movimientos'], 'readwrite');
             const store = tx.objectStore('caja_movimientos');
@@ -2605,24 +3065,51 @@ class Database {
     async addGasto(gasto) {
         if (!gasto.id || typeof gasto.id === 'number') {
             gasto.id = this.generateUUID();
+        } else {
+            const existing = await this.getRawFromStore('gastos', gasto.id);
+            if (existing) gasto = { ...existing, ...gasto };
         }
-        if (!gasto.ultima_modificacion) gasto.ultima_modificacion = Date.now();
+        gasto.ultima_modificacion = Date.now();
         // Android parity: default 100% deductible
         if (gasto.porcentajeDeducible === undefined) gasto.porcentajeDeducible = 100;
         return this.addToStore('gastos', gasto);
     }
-    async getAllGastos() { return this.getAllFromStore('gastos'); }
-    async deleteGasto(id) { return this.deleteFromStore('gastos', id); }
+    async getAllGastos() {
+        const all = await this.getAllFromStore('gastos');
+        return all.filter(g => g.deleted !== 1 && g.deleted !== true && g.deleted !== '1');
+    }
+    async deleteGasto(id) {
+        const rec = await this.getRawFromStore('gastos', id);
+        if (!rec) return true;
+        rec.deleted = 1;
+        rec.ultima_modificacion = Date.now();
+        await this.addToStore('gastos', rec);
+        return true;
+    }
 
     async addIngresoExtra(ingreso) {
         if (!ingreso.id || typeof ingreso.id === 'number') {
             ingreso.id = this.generateUUID();
+        } else {
+            const existing = await this.getRawFromStore('ingresos_extra', ingreso.id);
+            if (existing) ingreso = { ...existing, ...ingreso };
         }
-        if (!ingreso.ultima_modificacion) ingreso.ultima_modificacion = Date.now();
+        ingreso.ultima_modificacion = Date.now();
+        if (ingreso.deleted === undefined) ingreso.deleted = 0;
         return this.addToStore('ingresos_extra', ingreso);
     }
-    async getAllIngresosExtra() { return this.getAllFromStore('ingresos_extra'); }
-    async deleteIngresoExtra(id) { return this.deleteFromStore('ingresos_extra', id); }
+    async getAllIngresosExtra() {
+        const all = await this.getAllFromStore('ingresos_extra');
+        return all.filter(i => i.deleted !== 1 && i.deleted !== true && i.deleted !== '1');
+    }
+    async deleteIngresoExtra(id) {
+        const rec = await this.getRawFromStore('ingresos_extra', id);
+        if (!rec) return true;
+        rec.deleted = 1;
+        rec.ultima_modificacion = Date.now();
+        await this.addToStore('ingresos_extra', rec);
+        return true;
+    }
 
     async getGastosByQuarter(year, quarter) {
         const all = await this.getAllGastos();
@@ -2634,7 +3121,10 @@ class Database {
      */
     async saveUser(user) {
         if (!this.db) await this.init();
-
+        if (user.id) {
+            const existing = await this.getRawFromStore('users', user.id);
+            if (existing) user = { ...existing, ...user };
+        }
         // Validación básica
         if (!user.pin || !user.nombre) throw new Error("Datos incompletos");
 
@@ -2677,7 +3167,10 @@ class Database {
 
     async getSelectedSucursalId() {
         const val = await this.getConfig('selected_sucursal_id');
-        return val || 'default';
+        if (val && val !== 'default') return val;
+        const sucursales = await this.getAllSucursales();
+        const main = sucursales.find(s => s.esCentral) || sucursales[0];
+        return main ? main.id : 'all';
     }
 
     async setSelectedSucursalId(id) {
@@ -2687,8 +3180,12 @@ class Database {
     async getAllSucursales() {
         if (!this.db) await this.init();
         let sucursales = await this.getAllActive('sucursales');
+
+        // Filtrar la sucursal vacia 'default' si existen sucursales reales
+        if (sucursales.length > 1) {
+            sucursales = sucursales.filter(s => s.id !== 'default');
+        }
         
-        // Si no hay ninguna sucursal o no está la principal, crear la central por defecto
         if (sucursales.length === 0) {
             const central = {
                 id: 'default',
@@ -2701,6 +3198,12 @@ class Database {
             };
             await this.saveSucursal(central);
             sucursales = [central];
+        } else {
+            // Si ninguna está marcada como central, asignar a REPARAL0 o primera
+            if (!sucursales.some(s => s.esCentral)) {
+                const main = sucursales.find(s => s.id !== 'test-uuid-0000-0000-000000000000') || sucursales[0];
+                if (main) main.esCentral = true;
+            }
         }
         return sucursales;
     }
@@ -2725,8 +3228,8 @@ class Database {
             const request = store.put(sucursal);
             request.onsuccess = () => {
                 // Trigger sync if syncManager exists
-                if (window.syncManager) {
-                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                if (window.syncManager && !window.syncManager.isSyncing) {
+                    setTimeout(() => window.syncManager.sync(false), 1000);
                 }
                 resolve(sucursal);
             };
@@ -2747,8 +3250,8 @@ class Database {
                     record.ultima_modificacion = this.getTimestamp();
                     const putRequest = store.put(record);
                     putRequest.onsuccess = () => {
-                        if (window.syncManager) {
-                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        if (window.syncManager && !window.syncManager.isSyncing) {
+                            setTimeout(() => window.syncManager.sync(false), 1000);
                         }
                         resolve(true);
                     };
@@ -2763,6 +3266,56 @@ class Database {
 
     async migrateDefaultSucursal(targetSucursalId) {
         return true;
+    }
+
+    async migrateLegacySucursalIds() {
+        if (!this.db) return;
+        const LEGACY_IDS = [
+            '161cfda2-f8d2-45cd-8744-08a88470a2e4',
+            '24fe7c9c-4735-453e-9bb8-4a6540920a8b',
+            '3855d9b8-f048-4fdb-8c0d-f660517fa2b6',
+            'ecf77f38-dcb8-456d-8bda-ce89d803625f',
+            'default'
+        ];
+        const TARGET_ID = 'df0e8586-0ee4-4f93-8f06-d3dd3fd1a29e';
+        const TEST_ID = 'test-uuid-0000-0000-000000000000';
+        const TEST_CLIENT_IDS = ['b9692952-0d32-4c02-812a-c6282fbf03ef', '6f247304-f82a-4403-9169-f841dbf624c0', '617c77c3-7c3f-42f6-8f72-3ce399ae070f', '54a85dbd-fc9b-48bd-a954-cd18e7f2ac17'];
+        const stores = ['clientes', 'reparaciones', 'facturas', 'products', 'citas', 'gastos', 'ingresos_extra', 'caja_sessions', 'caja_movimientos'];
+
+        for (const storeName of stores) {
+            if (!this.db.objectStoreNames.contains(storeName)) continue;
+            try {
+                const tx = this.db.transaction([storeName], 'readwrite');
+                const store = tx.objectStore(storeName);
+                const items = await new Promise(r => {
+                    const req = store.getAll();
+                    req.onsuccess = () => r(req.result || []);
+                    req.onerror = () => r([]);
+                });
+
+                for (const item of items) {
+                    const bId = item.sucursal_id || item.sucursalId;
+                    if (LEGACY_IDS.includes(bId)) {
+                        const isTestItem = TEST_CLIENT_IDS.includes(item.id) || TEST_CLIENT_IDS.includes(item.cliente_id);
+                        const assignedBranch = isTestItem ? TEST_ID : TARGET_ID;
+                        if (item.sucursal_id !== undefined || item.sucursalId === undefined) item.sucursal_id = assignedBranch;
+                        if (item.sucursalId !== undefined) item.sucursalId = assignedBranch;
+                        store.put(item);
+                    }
+                }
+            } catch (e) {
+                console.warn(`Migration of legacy branch IDs in ${storeName} skipped:`, e);
+            }
+        }
+
+        const sel = await this.getConfig('selected_sucursal_id');
+        if (LEGACY_IDS.includes(sel)) {
+            await this.setConfig('selected_sucursal_id', TARGET_ID);
+        }
+        const activeSucursal = await this.getConfig('sucursal_id');
+        if (LEGACY_IDS.includes(activeSucursal)) {
+            await this.setConfig('sucursal_id', TARGET_ID);
+        }
     }
 
     // ==================== PROVEEDORES (SUPPLIERS) ====================
@@ -2783,6 +3336,10 @@ class Database {
 
     async saveProveedor(proveedor) {
         if (!this.db) await this.init();
+        if (proveedor.id) {
+            const existing = await this.getRawFromStore('proveedores', proveedor.id);
+            if (existing) proveedor = { ...existing, ...proveedor };
+        }
         const now = this.getTimestamp();
         if (!proveedor.id) {
             proveedor.id = this.generateUUID();
@@ -2795,8 +3352,8 @@ class Database {
             const store = transaction.objectStore('proveedores');
             const request = store.put(proveedor);
             request.onsuccess = () => {
-                if (window.syncManager) {
-                    setTimeout(() => window.syncManager.sync(true, true), 1000);
+                if (window.syncManager && !window.syncManager.isSyncing) {
+                    setTimeout(() => window.syncManager.sync(false), 1000);
                 }
                 resolve(proveedor);
             };
@@ -2817,8 +3374,8 @@ class Database {
                     record.ultima_modificacion = this.getTimestamp();
                     const putRequest = store.put(record);
                     putRequest.onsuccess = () => {
-                        if (window.syncManager) {
-                            setTimeout(() => window.syncManager.sync(true, true), 1000);
+                        if (window.syncManager && !window.syncManager.isSyncing) {
+                            setTimeout(() => window.syncManager.sync(false), 1000);
                         }
                         resolve(true);
                     };
@@ -2854,11 +3411,10 @@ class Database {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['recordatorios'], 'readonly');
             const store = transaction.objectStore('recordatorios');
-            const index = store.index('completado');
-            const request = index.getAll(0);
+            const request = store.getAll();
             request.onsuccess = () => {
                 const all = request.result || [];
-                resolve(all.filter(r => r.fecha <= ahora));
+                resolve(all.filter(r => !r.deleted && !r.completado && (r.fecha || r.triggerDate || 0) <= ahora));
             };
             request.onerror = () => reject(request.error);
         });
@@ -2866,6 +3422,10 @@ class Database {
 
     async saveRecordatorio(recordatorio) {
         if (!this.db) await this.init();
+        if (recordatorio.id) {
+            const existing = await this.getRawFromStore('recordatorios', recordatorio.id);
+            if (existing) recordatorio = { ...existing, ...recordatorio };
+        }
         const now = this.getTimestamp();
         if (!recordatorio.id) {
             recordatorio.id = this.generateUUID();
@@ -2917,6 +3477,7 @@ class Database {
                 const record = request.result;
                 if (record) {
                     record.completado = 1;
+                    record.completed = true;
                     record.ultima_modificacion = this.getTimestamp();
                     const putRequest = store.put(record);
                     putRequest.onsuccess = () => resolve(true);
@@ -2953,6 +3514,8 @@ class Database {
         if (!this.db) await this.init();
         if (!movement.id) movement.id = this.generateUUID();
         if (!movement.fecha) movement.fecha = Date.now();
+        movement.ultima_modificacion = Date.now();
+        movement.deleted = movement.deleted || 0;
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['stock_movements'], 'readwrite');
             const store = transaction.objectStore('stock_movements');
@@ -2981,6 +3544,10 @@ class Database {
 
     async savePresupuesto(presupuesto) {
         if (!this.db) await this.init();
+        if (presupuesto.id) {
+            const existing = await this.getRawFromStore('presupuestos', presupuesto.id);
+            if (existing) presupuesto = { ...existing, ...presupuesto };
+        }
         const now = this.getTimestamp();
         if (!presupuesto.id) presupuesto.id = this.generateUUID();
         presupuesto.ultima_modificacion = now;
@@ -3099,9 +3666,15 @@ class Database {
         });
     }
 
-    async getFiscalPeriod(period) {
+    async getFiscalPeriod(period, type = null) {
         if (!this.db) await this.init();
         const all = await this.getAllFromStore('fiscal_periods');
+        if (type) {
+            const exact = all.find(p => p.period === period && p.type === type);
+            if (exact) return exact;
+            const ids = all.find(p => (p.id === `${period}|${type}` || p.period === period) && (!p.type || p.type === type));
+            if (ids) return ids;
+        }
         return all.find(p => p.period === period) || null;
     }
 
@@ -3161,6 +3734,199 @@ class Database {
         } catch (e) {
             console.warn('syncExistingInvoiceRepairPrices error:', e);
         }
+    }
+
+    async addVerifactuEvento(evento) {
+        if (!evento.ultima_modificacion) evento.ultima_modificacion = Date.now();
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['verifactu_eventos'], 'readwrite');
+            const store = tx.objectStore('verifactu_eventos');
+            const req = store.add(evento);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async getVerifactuEventos() {
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['verifactu_eventos'], 'readonly');
+            const store = tx.objectStore('verifactu_eventos');
+            const index = store.index('secuencia');
+            const req = index.getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async getLastVerifactuEvento(sucursalId = null) {
+        const eventos = await this.getVerifactuEventos();
+        let list = eventos;
+        if (sucursalId) {
+            list = eventos.filter(e => String(e.sucursalId || e.sucursal_id || 'default') === String(sucursalId));
+        }
+        list = [...list].sort((a, b) => Number(a.secuencia || 0) - Number(b.secuencia || 0));
+        return list.length ? list[list.length - 1] : null;
+    }
+
+    async getAllReclamaciones() {
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['reclamaciones'], 'readonly');
+            const store = tx.objectStore('reclamaciones');
+            const req = store.getAll();
+            req.onsuccess = () => {
+                const list = (req.result || []).filter(r => r.deleted !== 1);
+                resolve(list);
+            };
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async getReclamacion(id) {
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['reclamaciones'], 'readonly');
+            const store = tx.objectStore('reclamaciones');
+            const req = store.get(id);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async saveReclamacion(rec) {
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['reclamaciones'], 'readwrite');
+            const store = tx.objectStore('reclamaciones');
+            rec.ultima_modificacion = Date.now();
+            if (!rec.id) rec.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+            if (!rec.deleted) rec.deleted = 0;
+            const req = store.put(rec);
+            req.onsuccess = () => resolve(rec);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async deleteReclamacion(id) {
+        const rec = await this.getReclamacion(id);
+        if (rec) {
+            rec.deleted = 1;
+            await this.saveReclamacion(rec);
+        }
+    }
+
+    async generateNextReclamacionNumber() {
+        const all = await this.getAllReclamaciones();
+        const year = new Date().getFullYear();
+        const count = all.filter(r => new Date(r.fecha).getFullYear() === year).length + 1;
+        return `REC-${year}-${String(count).padStart(3, '0')}`;
+    }
+
+    // ── Reclamaciones RMA (modelo Android) ──
+
+    async getAllReclamacionesRma() {
+        const all = await this.getAllFromStore('reclamaciones_rma');
+        return all.filter(r => !r.deleted);
+    }
+
+    async getReclamacionRma(id) {
+        return this.getRawFromStore('reclamaciones_rma', id);
+    }
+
+    async saveReclamacionRma(rec) {
+        if (!rec.id) rec.id = this.generateUUID();
+        rec.ultima_modificacion = rec.ultima_modificacion || Date.now();
+        if (rec.deleted === undefined) rec.deleted = 0;
+        await this.addToStore('reclamaciones_rma', rec);
+        return rec;
+    }
+
+    async deleteReclamacionRma(id) {
+        const rec = await this.getRawFromStore('reclamaciones_rma', id);
+        if (!rec) return true;
+        rec.deleted = 1;
+        rec.ultima_modificacion = Date.now();
+        await this.addToStore('reclamaciones_rma', rec);
+        return true;
+    }
+
+    async getReclamacionesRmaModifiedAfter(timestamp) {
+        const all = await this.getAllFromStore('reclamaciones_rma');
+        return all.filter(r => (r.ultima_modificacion || 0) > timestamp);
+    }
+
+    // ── Cierres fiscales ──
+
+    async getAllFiscalClosings() {
+        return this.getAllFromStore('fiscal_closings');
+    }
+
+    async saveFiscalClosing(c) {
+        if (!c.id) c.id = this.generateUUID();
+        c.ultima_modificacion = c.ultima_modificacion || Date.now();
+        await this.addToStore('fiscal_closings', c);
+        return c;
+    }
+
+    async deleteFiscalClosing(id) {
+        return this.deleteFromStore('fiscal_closings', id);
+    }
+
+    async getFiscalClosingsModifiedAfter(timestamp) {
+        const all = await this.getAllFromStore('fiscal_closings');
+        return all.filter(c => (c.ultima_modificacion || 0) > timestamp);
+    }
+
+    async getFiscalClosing(sucursalId, year, quarter, tipo) {
+        const all = await this.getAllFromStore('fiscal_closings');
+        const tipoNorm = String(tipo).padStart(2, '0');
+        return all.find(c =>
+            String(c.sucursalId || c.sucursal_id || 'default') === String(sucursalId || 'default') &&
+            Number(c.year) === Number(year) &&
+            Number(c.quarter) === Number(quarter) &&
+            String(c.tipo).padStart(2, '0') === tipoNorm
+        ) || null;
+    }
+
+    // ── Inmovilizado (amortizaciones) ──
+
+    async getAllFixedAssets(sucursalId = null) {
+        const all = await this.getAllFromStore('fixed_assets');
+        return all.filter(a => a.deleted !== 1 && a.deleted !== true && a.deleted !== '1' &&
+            (!sucursalId || !a.sucursalId || a.sucursalId === 'default' || a.sucursalId === sucursalId));
+    }
+
+    async getFixedAsset(id) {
+        return this.getRawFromStore('fixed_assets', id);
+    }
+
+    async saveFixedAsset(asset) {
+        if (!this.db) await this.init();
+        if (!asset.id) asset.id = this.generateUUID();
+        if (!asset.sucursalId) {
+            try {
+                asset.sucursalId = await this.getSelectedSucursalId() || await this.getConfig('sucursal_id') || 'default';
+            } catch (e) { asset.sucursalId = 'default'; }
+        }
+        const cat = String(asset.categoria || 'INFORMATICA').toUpperCase();
+        const pctByCat = { INFORMATICA: 25, EQUIPOS: 25, MOBILIARIO: 10, VEHICULOS: 16, OTROS: 20 };
+        asset.categoria = cat;
+        asset.nombre = String(asset.nombre || '').trim() || 'Bien';
+        asset.fechaAdquisicion = Number(asset.fechaAdquisicion) || Date.now();
+        asset.valorAdquisicion = Number(asset.valorAdquisicion) || 0;
+        asset.valorResidual = Number(asset.valorResidual) || 0;
+        asset.porcentajeAnual = Number(asset.porcentajeAnual) || pctByCat[cat] || 25;
+        asset.ivaSoportado = Number(asset.ivaSoportado) || 0;
+        if (asset.activo === undefined) asset.activo = true;
+        asset.deleted = 0;
+        await this.addToStore('fixed_assets', asset);
+        return asset;
+    }
+
+    async deleteFixedAsset(id) {
+        return this.deleteFromStore('fixed_assets', id);
+    }
+
+    async getVerifactuEventosModifiedAfter(timestamp) {
+        const all = await this.getVerifactuEventos();
+        return all.filter(e => (e.ultima_modificacion || 0) > timestamp);
     }
 }
 

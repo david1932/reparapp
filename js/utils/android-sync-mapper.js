@@ -436,7 +436,7 @@
                     tecnico_id: userIdToCloud(r.assigned_to_id ?? r.tecnico_id ?? r.tecnicoId ?? null),
                     numero_presupuesto: str(r.numero_presupuesto || r.numeroPresupuesto || '') || null,
                     drive_folder_id: r.driveFolderId || r.drive_folder_id || null,
-                    fotos_drive_ids: jsonStringArray(Array.isArray(r.fotosDriveIds) && r.fotosDriveIds.length ? r.fotosDriveIds : jsonArray(r.fotos_drive_ids ?? r.fotosDriveIds)),
+                    fotos_drive_ids: jsonStringArray(Array.isArray(r.fotosDriveIds) ? r.fotosDriveIds : jsonArray(r.fotos_drive_ids ?? r.fotosDriveIds)),
                     firma_entrada_drive_id: r.firmaEntradaDriveId || r.firma_entrada_drive_id || null,
                     firma_recogida_drive_id: r.firmaRecogidaDriveId || r.firma_recogida_drive_id || null,
                     drive_sync_status: r.driveSyncStatus || r.drive_sync_status || 'pending',
