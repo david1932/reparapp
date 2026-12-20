@@ -626,7 +626,8 @@
                     excluido_fiscal: bool(r.excluidoFiscal ?? r.excluido_fiscal ?? false),
                     porcentaje_deducible: num(r.porcentajeDeducible ?? r.porcentaje_deducible, 100),
                     sucursal_id: r.sucursalId || r.sucursal_id || sucursalId,
-                    licencia_key: licenseKey
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
                 };
             }
 
@@ -1221,7 +1222,7 @@
                     foto_uri: r.foto_uri || '',
                     sucursal_id: r.sucursal_id || sucursalId,
                     sucursalId: r.sucursal_id || sucursalId,
-                    ultima_modificacion: now,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
                     deleted: 0
                 };
             }

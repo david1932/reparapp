@@ -299,9 +299,22 @@ class SupabaseClient {
         return this.request('clientes?select=*');
     }
 
+    buildLicenseFilter(licenseKey) {
+        if (!licenseKey) return '';
+        const keys = new Set([licenseKey]);
+        keys.add('REDACTED_TENANT_KEY');
+        keys.add('REDACTED_OWNER_TOKEN');
+        const clauses = Array.from(keys).map(k => `licencia_key.eq.${encodeURIComponent(k)}`);
+        clauses.push('licencia_key.is.null');
+        return `&or=(${clauses.join(',')})`;
+    }
+
     async getClientesModifiedAfter(timestamp, licenseKey = '') {
-        let query = `clientes?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `clientes?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) {
+            query += this.buildLicenseFilter(licenseKey);
+        }
         return this.request(query);
     }
 
@@ -384,8 +397,13 @@ class SupabaseClient {
     }
 
     async getReparacionesModifiedAfter(timestamp, licenseKey = '') {
-        let query = `reparaciones?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `reparaciones?select=*`;
+        if (timestamp > 0) {
+            query += `&ultima_modificacion=gt.${timestamp}`;
+        }
+        if (licenseKey) {
+            query += this.buildLicenseFilter(licenseKey);
+        }
         return this.request(query);
     }
 
@@ -490,9 +508,32 @@ class SupabaseClient {
     }
 
     async getFacturasModifiedAfter(timestamp, licenseKey = '') {
-        let query = `facturas?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `facturas?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
+    }
+
+    async upsertFactura(factura) {
+        try {
+            const result = await this.request('facturas', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(factura)
+            });
+            return result ? result[0] : null;
+        } catch (error) {
+            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security') || error.message.includes('401') || error.message.includes('403'))) {
+                const patchData = { ...factura };
+                delete patchData.id;
+                const result = await this.request(`facturas?id=eq.${factura.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchData)
+                });
+                return result ? result[0] : null;
+            }
+            throw error;
+        }
     }
 
     /**
@@ -578,8 +619,9 @@ class SupabaseClient {
     // ==================== CAJA SESSIONS ====================
 
     async getCajaSessionsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `caja_sessions?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `caja_sessions?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -611,8 +653,9 @@ class SupabaseClient {
     // ==================== CAJA MOVIMIENTOS ====================
 
     async getCajaMovimientosModifiedAfter(timestamp, licenseKey = '') {
-        let query = `caja_movimientos?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `caja_movimientos?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -644,14 +687,20 @@ class SupabaseClient {
     // ==================== PRODUCTS (STOCK ITEMS) ====================
 
     async getProductsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `products?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
-        return this.request(query);
+        let query = `stock_items?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
+        try {
+            return await this.request(query);
+        } catch (err) {
+            console.warn('Error fetching stock_items from Supabase:', err);
+            return [];
+        }
     }
 
     async upsertProduct(product) {
         try {
-            const result = await this.request('products', {
+            const result = await this.request('stock_items', {
                 method: 'POST',
                 headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
                 body: JSON.stringify(product)
@@ -661,7 +710,7 @@ class SupabaseClient {
             if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
                 const patchData = { ...product };
                 delete patchData.id;
-                return this.request(`products?id=eq.${product.id}`, {
+                return this.request(`stock_items?id=eq.${product.id}`, {
                     method: 'PATCH',
                     body: JSON.stringify(patchData)
                 });
@@ -671,14 +720,15 @@ class SupabaseClient {
     }
 
     async deleteProduct(id) {
-        return this.request(`products?id=eq.${id}`, { method: 'DELETE' });
+        return this.request(`stock_items?id=eq.${id}`, { method: 'DELETE' });
     }
 
     // ==================== GASTOS ====================
 
     async getGastosModifiedAfter(timestamp, licenseKey = '') {
-        let query = `gastos?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `gastos?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -710,14 +760,15 @@ class SupabaseClient {
     // ==================== INGRESOS EXTRA ====================
 
     async getIngresosExtraModifiedAfter(timestamp, licenseKey = '') {
-        let query = `ingresos_extra?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `ingresos?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
     async upsertIngresoExtra(ingreso) {
         try {
-            const result = await this.request('ingresos_extra', {
+            const result = await this.request('ingresos', {
                 method: 'POST',
                 headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
                 body: JSON.stringify(ingreso)
@@ -727,7 +778,7 @@ class SupabaseClient {
             if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
                 const patchData = { ...ingreso };
                 delete patchData.id;
-                return this.request(`ingresos_extra?id=eq.${ingreso.id}`, {
+                return this.request(`ingresos?id=eq.${ingreso.id}`, {
                     method: 'PATCH',
                     body: JSON.stringify(patchData)
                 });
@@ -737,14 +788,15 @@ class SupabaseClient {
     }
 
     async deleteIngresoExtra(id) {
-        return this.request(`ingresos_extra?id=eq.${id}`, { method: 'DELETE' });
+        return this.request(`ingresos?id=eq.${id}`, { method: 'DELETE' });
     }
 
     // ==================== PROVEEDORES ====================
 
     async getProveedoresModifiedAfter(timestamp, licenseKey = '') {
-        let query = `proveedores?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `proveedores?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -776,14 +828,15 @@ class SupabaseClient {
     // ==================== RECORDATORIOS ====================
 
     async getRecordatoriosModifiedAfter(timestamp, licenseKey = '') {
-        let query = `recordatorios?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `reminders?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
     async upsertRecordatorio(recordatorio) {
         try {
-            const result = await this.request('recordatorios', {
+            const result = await this.request('reminders', {
                 method: 'POST',
                 headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
                 body: JSON.stringify(recordatorio)
@@ -793,7 +846,7 @@ class SupabaseClient {
             if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
                 const patchData = { ...recordatorio };
                 delete patchData.id;
-                return this.request(`recordatorios?id=eq.${recordatorio.id}`, {
+                return this.request(`reminders?id=eq.${recordatorio.id}`, {
                     method: 'PATCH',
                     body: JSON.stringify(patchData)
                 });
@@ -803,14 +856,15 @@ class SupabaseClient {
     }
 
     async deleteRecordatorio(id) {
-        return this.request(`recordatorios?id=eq.${id}`, { method: 'DELETE' });
+        return this.request(`reminders?id=eq.${id}`, { method: 'DELETE' });
     }
 
     // ==================== STOCK MOVEMENTS ====================
 
     async getStockMovementsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `stock_movements?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `stock_movements?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -842,8 +896,9 @@ class SupabaseClient {
     // ==================== STOCK RESERVATIONS ====================
 
     async getStockReservationsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `stock_reservations?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `stock_reservations?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -875,41 +930,26 @@ class SupabaseClient {
     // ==================== PRESUPUESTOS ====================
 
     async getPresupuestosModifiedAfter(timestamp, licenseKey = '') {
-        let query = `presupuestos?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `facturas?select=*&tipo_documento=eq.PRE`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
     async upsertPresupuesto(presupuesto) {
-        try {
-            const result = await this.request('presupuestos', {
-                method: 'POST',
-                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
-                body: JSON.stringify(presupuesto)
-            });
-            return result ? result[0] : null;
-        } catch (error) {
-            if (error.message && (error.message.includes('42501') || error.message.includes('row-level security'))) {
-                const patchData = { ...presupuesto };
-                delete patchData.id;
-                return this.request(`presupuestos?id=eq.${presupuesto.id}`, {
-                    method: 'PATCH',
-                    body: JSON.stringify(patchData)
-                });
-            }
-            throw error;
-        }
+        return this.upsertFactura(presupuesto);
     }
 
     async deletePresupuesto(id) {
-        return this.request(`presupuestos?id=eq.${id}`, { method: 'DELETE' });
+        return this.request(`facturas?id=eq.${id}`, { method: 'DELETE' });
     }
 
     // ==================== CITAS ====================
 
     async getCitasModifiedAfter(timestamp, licenseKey = '') {
-        let query = `citas?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `citas?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -941,8 +981,9 @@ class SupabaseClient {
     // ==================== REPARACION ITEMS ====================
 
     async getReparacionItemsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `reparacion_items?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `reparacion_items?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -974,8 +1015,9 @@ class SupabaseClient {
     // ==================== USERS (Staff sync) ====================
 
     async getUsersModifiedAfter(timestamp, licenseKey = '') {
-        let query = `users?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `users?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -1007,8 +1049,9 @@ class SupabaseClient {
     // ==================== FISCAL PERIODS (carry-forward sync) ====================
 
     async getFiscalPeriodsModifiedAfter(timestamp, licenseKey = '') {
-        let query = `fiscal_periods?select=*&ultima_modificacion=gt.${timestamp}`;
-        if (licenseKey) query += `&licencia_key=eq.${licenseKey}`;
+        let query = `fiscal_periods?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
         return this.request(query);
     }
 
@@ -1035,6 +1078,44 @@ class SupabaseClient {
 
     async deleteFiscalPeriod(id) {
         return this.request(`fiscal_periods?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== RECLAMACIONES RMA ====================
+
+    async getReclamacionesModifiedAfter(timestamp, licenseKey = '') {
+        let query = `reclamaciones?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
+        return this.request(query);
+    }
+
+    async upsertReclamacion(reclamacion) {
+        return this.request('reclamaciones', {
+            method: 'POST',
+            headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+            body: JSON.stringify(reclamacion)
+        });
+    }
+
+    async deleteReclamacion(id) {
+        return this.request(`reclamaciones?id=eq.${id}`, { method: 'DELETE' });
+    }
+
+    // ==================== EVENTOS FACTURACION (INSERT-ONLY) ====================
+
+    async getEventosFacturacionModifiedAfter(timestamp, licenseKey = '') {
+        let query = `eventos_facturacion?select=*`;
+        if (timestamp > 0) query += `&ultima_modificacion=gt.${timestamp}`;
+        if (licenseKey) query += this.buildLicenseFilter(licenseKey);
+        return this.request(query);
+    }
+
+    async upsertEventoFacturacion(evento) {
+        return this.request('eventos_facturacion', {
+            method: 'POST',
+            headers: { 'Prefer': 'resolution=ignore-duplicates,return=representation' },
+            body: JSON.stringify(evento)
+        });
     }
 }
 

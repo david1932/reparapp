@@ -19,7 +19,7 @@
     // Si la nube es más nueva, se omite el upsert (no se pisa) y se baja el
     // punto de partida del pull siguiente para que importFromServer aplique
     // la versión remota sobre la local (incomingTs > localTs).
-    const CONFLICT = { active: false, count: 0, minTs: null };
+    const CONFLICT = { active: false, count: 0, minTs: null, maxPushedTs: null };
     const UPSERT_METHOD_TABLE = {
         upsertCliente: 'clientes',
         upsertReparacion: 'reparaciones',
@@ -68,6 +68,9 @@
                             console.warn(`[SyncEngine] Conflicto en ${table}: remoto (${remoteTs}) > local (${localTs}); se omite push y el pull aplicará la versión remota.`);
                             return null;
                         }
+                        if (remoteTs !== null && remoteTs === localTs) {
+                            return null;
+                        }
                     }
                 }
                 // El timestamp que viaja a la nube es la hora real del push (no la de la
@@ -75,6 +78,7 @@
                 // a Drive), el pull incremental de otro dispositivo no debe saltarse la fila.
                 if (CONFLICT.active && payload && payload.ultima_modificacion !== undefined && payload.ultima_modificacion !== null) {
                     payload.ultima_modificacion = Date.now();
+                    CONFLICT.maxPushedTs = Math.max(CONFLICT.maxPushedTs || 0, payload.ultima_modificacion);
                 }
                 return orig.call(this, payload);
             };
@@ -96,8 +100,10 @@
     function changedSince(rows, since) {
         if (!since || since <= 0) return rows;
         return rows.filter(r => {
-            if (!r || r.ultima_modificacion === undefined || r.ultima_modificacion === null) return true;
-            return (M.toMillis(r.ultima_modificacion) || 0) > since;
+            if (!r) return false;
+            const raw = r.ultima_modificacion ?? r.ultimaModificacion;
+            if (raw === undefined || raw === null || raw === '') return false;
+            return (M.toMillis(raw) || 0) > since;
         });
     }
 
@@ -119,7 +125,7 @@
         const canonicalReady = (await db.getConfig('_sync_engine_canonical_v1')) === 'true';
         const last = canonicalReady ? (this.lastSyncTimestamp || 0) : 0;
         // Pequeño margen para absorber desfases de reloj entre dispositivos.
-        const since = last > 0 ? Math.max(0, last - 5 * 60 * 1000) : 0;
+        const since = last > 0 ? Math.max(0, last - 15 * 1000) : 0;
         const pullErrors = new Set();
         const safe = (promise, label) => promise.catch(e => {
             pullErrors.add(label);
@@ -302,7 +308,7 @@
                     s.esCentral = existing.esCentral;
                     s.ultima_modificacion = Math.max(Number(s.ultima_modificacion) || 0, Number(existing.ultima_modificacion) || 0);
                 }
-                await db.saveSucursal(s);
+                await db.saveSucursal(s, true);
             }
         } catch (e) { console.warn('[SyncEngine] sucursales pull:', e); }
 
@@ -353,19 +359,41 @@
                     }
                 };
 
-                // Tablas de pull completo (si falló su pull, no se poda)
-                if (!pullErrors.has('caja_sessions')) await prune('caja_sessions', ids(mappedCajaSessions));
-                if (!pullErrors.has('caja_movimientos')) await prune('caja_movimientos', ids(mappedCajaMovimientos));
-                if (!pullErrors.has('stock_items')) await prune('products', ids(mappedProducts));
-                if (!pullErrors.has('gastos')) await prune('gastos', ids(mappedGastos));
-                if (!pullErrors.has('ingresos')) await prune('ingresos_extra', ids(mappedIngresos));
-                if (!pullErrors.has('proveedores')) await prune('proveedores', ids(mappedProveedores));
-                if (!pullErrors.has('stock_movements')) await prune('stock_movements', ids(mappedStockMovements));
+                // Para todas las tablas se usa la lista COMPLETA de IDs de la nube:
+                // el pull puede ser incremental (solo cambios recientes), pero el prune
+                // nunca debe usar solo esas filas recientes como keep-set.
+                const keepFromCloud = async (table, select = 'id') => {
+                    const rows = await fetchCloudIds(table, select);
+                    if (!rows) return null;
+                    return new Set(rows.map(r => String(M.cloudIdToLocal(r.id) ?? r.id)));
+                };
+                if (!pullErrors.has('caja_sessions')) { const k = await keepFromCloud('caja_sessions'); if (k) await prune('caja_sessions', k); }
+                if (!pullErrors.has('caja_movimientos')) { const k = await keepFromCloud('caja_movimientos'); if (k) await prune('caja_movimientos', k); }
+                if (!pullErrors.has('stock_items')) { const k = await keepFromCloud('stock_items'); if (k) await prune('products', k); }
+                if (!pullErrors.has('gastos')) { const k = await keepFromCloud('gastos'); if (k) await prune('gastos', k); }
+                if (!pullErrors.has('ingresos')) { const k = await keepFromCloud('ingresos'); if (k) await prune('ingresos_extra', k); }
+                if (!pullErrors.has('proveedores')) { const k = await keepFromCloud('proveedores'); if (k) await prune('proveedores', k); }
+                if (!pullErrors.has('stock_movements')) { const k = await keepFromCloud('stock_movements'); if (k) await prune('stock_movements', k); }
+                if (!pullErrors.has('stock_reservations')) { const k = await keepFromCloud('stock_reservations'); if (k) await prune('stock_reservations', k); }
                 if (!pullErrors.has('fiscal_periods')) {
-                    await prune('fiscal_periods', ids(mappedFiscalPeriods));
-                    await prune('fiscal_closings', ids(mappedFiscalClosings));
+                    const rows = await fetchCloudIds('fiscal_periods', '*');
+                    if (rows) {
+                        const keepPeriods = new Set();
+                        const keepClosings = new Set();
+                        for (const row of rows) {
+                            const t = String(row.type || '').toLowerCase();
+                            if (t.startsWith('cierre_')) {
+                                const c = M.fromCloud('fiscal_closings', row, ctx);
+                                if (c) keepClosings.add(String(c.id));
+                            } else {
+                                const fp = M.fromCloud('fiscal_periods', row, ctx);
+                                if (fp) keepPeriods.add(String(fp.id));
+                            }
+                        }
+                        await prune('fiscal_periods', keepPeriods);
+                        await prune('fiscal_closings', keepClosings);
+                    }
                 }
-                if (!pullErrors.has('stock_reservations')) await prune('stock_reservations', ids(mappedStockReservations));
 
                 // Tablas incrementales: pedir lista completa de IDs (ligera) para detectar borrados
                 const [cliIdRows, repIdRows, factIdRows, citaIdRows, remIdRows, recIdRows] = await Promise.all([
@@ -452,10 +480,12 @@
         CONFLICT.active = true;
         CONFLICT.count = 0;
         CONFLICT.minTs = null;
+        CONFLICT.maxPushedTs = null;
+        this._maxPushedTs = 0;
 
         // 1) Sucursales
         try {
-            const sucursales = await localStore('sucursales');
+            const sucursales = changedSince(await localStore('sucursales'), since);
             for (const s of sucursales) {
                 if (!s || !s.id) continue;
                 try {
@@ -774,7 +804,13 @@
         // 20) Eventos VeriFactu (insert-only en Android)
         try {
             const all = await db.getVerifactuEventos().catch(() => []);
-            const rows = all.filter(e => !e.ultima_modificacion || since <= 0 || (M.toMillis(e.ultima_modificacion) || 0) > since);
+            const rows = all.filter(e => {
+                if (!e || !e.id || !e.hashEvento) return false;
+                if (!since || since <= 0) return true;
+                const raw = e.ultima_modificacion ?? e.ultimaModificacion;
+                if (raw === undefined || raw === null || raw === '') return false;
+                return (M.toMillis(raw) || 0) > since;
+            });
             for (const ev of rows) {
                 if (!ev || !ev.id || !ev.hashEvento) continue;
                 try {
@@ -787,6 +823,7 @@
         } catch (e) { fail('eventos_facturacion', e); }
 
         CONFLICT.active = false;
+        this._maxPushedTs = CONFLICT.maxPushedTs || 0;
         stats.conflictos = CONFLICT.count;
         if (CONFLICT.minTs !== null) {
             // Bajar el punto de partida del pull para traer la versión remota ganadora

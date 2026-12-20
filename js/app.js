@@ -229,13 +229,13 @@ class App {
                 if (!window.supabaseClient.isConfigured) return;
                 if (!localStorage.getItem('supabase_access_token')) return;
                 if (window.syncManager.isSyncing) return;
-                window.syncManager.sync(false).catch(e => console.warn('Auto-sync:', e && e.message ? e.message : e));
+                window.syncManager.sync(false, { silent: true }).catch(e => console.warn('Auto-sync:', e && e.message ? e.message : e));
             } catch (e) { console.warn('Auto-sync error:', e); }
         };
         this._autoSyncTimer = setInterval(() => {
             if (document.visibilityState === 'hidden') return;
             trySync();
-        }, 15000);
+        }, 30000);
         window.addEventListener('focus', trySync, { passive: true });
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') trySync();

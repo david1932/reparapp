@@ -3232,13 +3232,13 @@ class Database {
         return sucursales.find(s => s.id === id) || null;
     }
 
-    async saveSucursal(sucursal) {
+    async saveSucursal(sucursal, preserveTimestamp = false) {
         if (!this.db) await this.init();
         const now = this.getTimestamp();
         if (!sucursal.id) {
             sucursal.id = this.generateUUID();
         }
-        sucursal.ultima_modificacion = now;
+        if (!preserveTimestamp) sucursal.ultima_modificacion = now;
         if (sucursal.deleted === undefined) sucursal.deleted = 0;
 
         return new Promise((resolve, reject) => {

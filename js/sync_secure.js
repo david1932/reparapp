@@ -41,7 +41,8 @@ class SyncManager {
     /**
      * Ejecuta sincronización completa bidireccional
      */
-    async sync(forceFull = false) {
+    async sync(forceFull = false, options = {}) {
+        const silent = !!(options && options.silent);
         if (this.isSyncing) {
             return { success: false, message: 'Sincronización en progreso' };
         }
@@ -57,7 +58,7 @@ class SyncManager {
 
         const syncStartedAt = Date.now();
         this.isSyncing = true;
-        this.updateSyncUI(true);
+        if (!silent) this.updateSyncUI(true);
 
         try {
             // Resolve license key and sucursal ID
@@ -111,14 +112,14 @@ class SyncManager {
             // Se guarda la hora de INICIO (con 1s de margen), no la de fin: cualquier cambio o
             // borrado ocurrido mientras la sincronización estaba en curso quedará incluido en el siguiente push.
             if ((!pushStats || !pushStats.errors) && !this._lastPullHadErrors) {
-                this.lastSyncTimestamp = Math.max(0, syncStartedAt - 1000);
+                this.lastSyncTimestamp = Math.max(0, syncStartedAt - 1000, this._maxPushedTs || 0);
                 await db.setConfig('last_sync', this.lastSyncTimestamp);
             } else {
                 console.warn('[Sync] Push/Pull con errores; no se avanza last_sync para reintentar los cambios.');
             }
 
             this.isSyncing = false;
-            this.updateSyncUI(false);
+            if (!silent) this.updateSyncUI(false);
             this.updateLastSyncDisplay();
 
             const nonZero = (pullKey, pushKey, label) => {
@@ -154,7 +155,7 @@ class SyncManager {
         } catch (error) {
             console.error('Sync error:', error);
             this.isSyncing = false;
-            this.updateSyncUI(false);
+            if (!silent) this.updateSyncUI(false);
             return { success: false, message: `Error al sincronizar: ${error.message || error}` };
         }
     }
