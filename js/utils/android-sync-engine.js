@@ -70,6 +70,12 @@
                         }
                     }
                 }
+                // El timestamp que viaja a la nube es la hora real del push (no la de la
+                // edición local): si entre editar y subir pasó tiempo (p.ej. subiendo fotos
+                // a Drive), el pull incremental de otro dispositivo no debe saltarse la fila.
+                if (CONFLICT.active && payload && payload.ultima_modificacion !== undefined && payload.ultima_modificacion !== null) {
+                    payload.ultima_modificacion = Date.now();
+                }
                 return orig.call(this, payload);
             };
             wrapped.__conflictWrapped = true;
