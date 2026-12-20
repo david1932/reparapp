@@ -212,7 +212,7 @@ const pt = {
     'app_reconnect_folder_success': '✅ Pasta reconectada corretamente',
     'app_reconnect_folder_error': 'Não foi possível obter permissão para a pasta',
     'app_activation_success_title': 'Produto Ativado!',
-    'app_activation_success_msg': 'Obrigado por confiar no ReparApp PRO.\nLicença registrada em nome de: {name}',
+    'app_activation_success_msg': 'Obrigado por confiar no ReparApp Premium.\nLicença registrada em nome de: {name}',
 
     'ges_th_number': 'Nº Fatura',
     'ges_th_client': 'Cliente',
@@ -418,7 +418,7 @@ const pt = {
 
     // === AJUSTES - AYUDA ===
     'set_help_title': 'Ajuda e Guia de Uso',
-    'set_help_subtitle': 'Entenda como o ReparApp PRO funciona',
+    'set_help_subtitle': 'Entenda como o ReparApp Premium funciona',
     'set_help_loading': 'Carregando guia...',
     'set_faq_title': 'Perguntas Frequentes (FAQ)',
     'set_faq_subtitle': 'Soluções rápidas para dúvidas comuns',
@@ -485,7 +485,7 @@ const pt = {
     'inv_add_line': 'Adicionar Item',
 
     // === SETUP WIZARD ===
-    'wiz_welcome_title': 'Bem-vindo ao ReparApp!',
+    'wiz_welcome_title': 'Bem-vindo ao ReparApp Premium!',
     'wiz_welcome_subtitle': 'Você entrou com o acesso de resgate. Vamos configurar seu negócio em 2 minutos para que você possa começar a trabalhar.',
     'wiz_start': 'Começar Configuração',
     'wiz_verifying': 'Verificando...',
@@ -514,7 +514,7 @@ const pt = {
 
     // === LICENSING ===
     'lic_title': 'Ativação Requerida',
-    'lic_subtitle': 'Esta cópia do ReparApp PRO não está ativada.',
+    'lic_subtitle': 'Esta cópia do ReparApp Premium não está ativada.',
     'lic_company': 'Nome da Empresa / Titular',
     'lic_key': 'Chave do Produto',
     'lic_activate': 'Ativar Licença',

@@ -3,3 +3,6 @@ dist
 .env
 .DS_Store
 Thumbs.db
+
+# Engram local project config
+.engram/

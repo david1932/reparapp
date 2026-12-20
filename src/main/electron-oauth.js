@@ -206,7 +206,7 @@ async function authenticate(clientId, scope, clientSecret) {
             authWindow = new BrowserWindow({
                 width: 600,
                 height: 700,
-                title: 'ReparApp - Google Auth',
+                title: 'ReparApp Premium - Google Auth',
                 show: true,
                 webPreferences: {
                     nodeIntegration: false,

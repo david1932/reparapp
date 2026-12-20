@@ -18,7 +18,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#000000">
     <meta name="description" content="Gestión de Clientes y Reparaciones">
-    <title>ReparApp - Clientes y Reparaciones</title>
+    <title>ReparApp Premium - Clientes y Reparaciones</title>
     <link rel="stylesheet" href="styles/main.css?v=2">
     <link rel="stylesheet" href="styles/mobile.css" media="(max-width: 1024px)">
     <link rel="stylesheet" href="css/print.css">
@@ -37,7 +37,7 @@
     <div id="app-container" class="app-container">
         <!-- Mobile Top Bar (Hidden on desktop via CSS) -->
         <div class="mobile-top-bar">
-            <div class="mobile-logo">ReparApp</div>
+            <div class="mobile-logo">ReparApp Premium</div>
             <button class="btn-sync-mobile" id="btn-sync-mobile" title="Sincronizar" data-i18n="nav_sync"
                 ontouchstart="if(window.syncManager) window.syncManager.sync();"
                 onclick="if(window.syncManager) window.syncManager.sync();">
@@ -54,7 +54,7 @@
         <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-header">
-                <div class="sidebar-logo">ReparApp</div>
+                <div class="sidebar-logo">ReparApp Premium</div>
                 <div class="user-badge" id="sidebar-user-badge">
                     <span class="user-badge-avatar">👤</span>
                     <span class="user-badge-name" id="sidebar-user-name">---</span>
@@ -130,6 +130,22 @@
                         <line x1="3" y1="10" x2="21" y2="10"></line>
                     </svg>
                     <span data-i18n="nav_citas">Citas</span>
+                </a>
+                <a href="#" class="nav-item" data-view="ia">
+                    <span class="nav-icon">🤖</span>
+                    <span>IA</span>
+                </a>
+                <a href="#" class="nav-item" data-view="multimedia">
+                    <span class="nav-icon">🎞️</span>
+                    <span>Multimedia</span>
+                </a>
+                <a href="#" class="nav-item" data-view="reclamaciones">
+                    <span class="nav-icon">🛡️</span>
+                    <span>Reclamaciones</span>
+                </a>
+                <a href="#" class="nav-item" data-view="insights">
+                    <span class="nav-icon">💡</span>
+                    <span>Insights</span>
                 </a>
                 <a href="#" class="nav-item" data-view="pos">
                     <span class="nav-icon">🛒</span>
@@ -462,16 +478,15 @@
 
                 </header>
 
-                <!-- Panel: Resumen Fiscal (Windowed) -->
+                <!-- Panel: Resumen Fiscal (Cyberpunk Style) -->
                 <div class="gestor-panel"
-                    style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(168, 85, 247, 0.1)); border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 16px; padding: 24px; margin-bottom: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
+                    style="background: #090919; border: 1px solid var(--cyber-cyan); border-left: 4px solid var(--cyber-cyan); border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 0 20px rgba(0, 240, 255, 0.15);">
                     <div class="panel-header"
-                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1);">
+                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 240, 255, 0.2);">
                         <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-size: 1.5em;">📊</span>
-                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--text-primary);"
-                                data-i18n="ges_quarterly_summary" id="ges-summary-title">Resumen
-                                Trimestral</h2>
+                            <span style="font-size: 1.5em; filter: drop-shadow(0 0 8px var(--cyber-cyan));">📊</span>
+                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--cyber-cyan); text-shadow: 0 0 8px rgba(0, 240, 255, 0.4); letter-spacing: 1px; text-transform: uppercase;"
+                                data-i18n="ges_quarterly_summary" id="ges-summary-title">Resumen Trimestral</h2>
                         </div>
                         <div style="display: flex; gap: 16px; align-items: center;">
                             <!-- International Mode Toggle -->
@@ -492,40 +507,38 @@
                     <div class="grid-dashboard"
                         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
                         <div class="stat-card"
-                            style="background: var(--bg-card); border-radius: 12px; padding: 20px; border: 1px solid var(--border-color); text-align: center;">
+                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(0, 240, 255, 0.3); text-align: center; box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);">
                             <div style="font-size: 2rem; margin-bottom: 8px;">🧾</div>
                             <div class="stat-title label-iva-pay"
                                 style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
-                                data-i18n="ges_tax_iva_pay">IVA a
-                                Pagar (Mod. 303)</div>
+                                data-i18n="ges_tax_iva_pay">IVA a Pagar (Mod. 303)</div>
                             <div class="stat-value" id="tax-iva-balance"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--electric-cyan);">0.00 €</div>
+                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-cyan); text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);">0.00 €</div>
                             <div class="stat-change label-breakdown"
                                 style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
-                                data-i18n="ges_iva_breakdown">Devengado -
-                                Deducible</div>
+                                data-i18n="ges_iva_breakdown">Devengado - Deducible</div>
                         </div>
                         <div class="stat-card"
-                            style="background: var(--bg-card); border-radius: 12px; padding: 20px; border: 1px solid var(--border-color); text-align: center;">
+                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(255, 0, 85, 0.3); text-align: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.1);">
                             <div style="font-size: 2rem; margin-bottom: 8px;">💰</div>
                             <div class="stat-title label-irpf"
                                 style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
                                 data-i18n="ges_tax_irpf">IRPF (Mod. 130)</div>
                             <div class="stat-value" id="tax-irpf-balance"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--electric-purple);">0.00 €
+                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 10px rgba(255, 0, 85, 0.5);">0.00 €
                             </div>
                             <div class="stat-change"
                                 style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
                                 data-i18n="ges_irpf_breakdown">Pago fracc. est.</div>
                         </div>
                         <div class="stat-card"
-                            style="background: var(--bg-card); border-radius: 12px; padding: 20px; border: 1px solid var(--border-color); text-align: center;">
+                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(57, 255, 20, 0.3); text-align: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.1);">
                             <div style="font-size: 2rem; margin-bottom: 8px;">📈</div>
                             <div class="stat-title label-net-result"
                                 style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
                                 data-i18n="ges_net_result">Resultado Neto</div>
                             <div class="stat-value" id="tax-net-result"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--status-success);">0.00 €</div>
+                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 10px rgba(57, 255, 20, 0.5);">0.00 €</div>
                             <div class="stat-change"
                                 style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
                                 data-i18n="ges_net_breakdown">Ingresos - Gastos</div>
@@ -535,10 +548,10 @@
                     <div id="tax-carryforward" style="display:none;margin-top:12px;padding:8px 14px;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;border-radius:6px;font-size:0.85rem;font-weight:500;color:var(--text-primary);"></div>
                     <!-- Export Controls -->
                     <div
-                        style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-                        <span style="font-size: 0.85rem; color: var(--text-secondary);"
+                        style="margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 240, 255, 0.2); display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                        <span style="font-size: 0.85rem; color: var(--cyber-cyan); font-weight: 600;"
                             data-i18n="ges_export_title">Exportar:</span>
-                        <select id="export-month-select" class="form-select" style="width: 120px;">
+                        <select id="export-month-select" class="form-select" style="width: 120px; background: #050512; border: 1px solid rgba(0, 240, 255, 0.3); color: var(--text-primary);">
                             <option value="1" data-i18n="month_jan">Enero</option>
                             <option value="2" data-i18n="month_feb">Febrero</option>
                             <option value="3" data-i18n="month_mar">Marzo</option>
@@ -553,37 +566,39 @@
                             <option value="12" data-i18n="month_dec">Diciembre</option>
                         </select>
                         <button class="btn btn-secondary btn-sm" id="btn-export-month"
-                            data-i18n="ges_export_month">Mes</button>
+                            data-i18n="ges_export_month" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Mes</button>
                         <button class="btn btn-secondary btn-sm" id="btn-export-quarter"
-                            data-i18n="ges_export_quarter">Trimestre</button>
+                            data-i18n="ges_export_quarter" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Trimestre</button>
                         <button class="btn btn-secondary btn-sm" id="btn-export-year"
-                            data-i18n="ges_export_year">Año</button>
+                            data-i18n="ges_export_year" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Año</button>
                         <span style="flex:1;"></span>
+                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-balance"
+                            style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">📊 Balance / Trimestres</button>
+                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-amortizaciones"
+                            style="border: 1px solid var(--cyber-pink); color: var(--cyber-pink);">🏗️ Amortizaciones</button>
                         <button class="btn btn-secondary btn-sm" id="btn-fiscal-detalle"
-                            style="display:none;border-color:#a855f7;color:#a855f7;" data-i18n="ges_fiscal_detail_btn">📋 Ver Detalle</button>
+                            style="display:none;border-color:var(--cyber-pink);color:var(--cyber-pink);" data-i18n="ges_fiscal_detail_btn">📋 Ver Detalle</button>
                     </div>
                 </div>
 
-                <!-- Panel: Filtros y Datos (Windowed) -->
+                <!-- Panel: Filtros y Datos (Cyberpunk Neón) -->
                 <div class="gestor-panel"
-                    style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
+                    style="background: #090919; border: 1px solid rgba(0, 240, 255, 0.3); border-radius: 12px; padding: 24px; box-shadow: 0 0 20px rgba(0,0,0,0.4);">
                     <div class="panel-header"
-                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 240, 255, 0.2);">
                         <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-size: 1.5em;">📋</span>
-                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--text-primary);"
-                                data-i18n="ges_movements">
-                                Movimientos</h2>
+                            <span style="font-size: 1.5em; filter: drop-shadow(0 0 6px var(--cyber-cyan));">🗓️</span>
+                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--cyber-cyan); letter-spacing: 1px;"
+                                data-i18n="ges_period_title">Periodo Fiscal</h2>
                         </div>
-                        <!-- Filtros Trimestre -->
-                        <div id="gestor-quarter-container" class="filters-bar"
+                        <div class="filters-bar" id="gestor-quarter-container"
                             style="display: flex; gap: 12px; align-items: center;">
                             <select id="gestor-quarter" class="form-select"
-                                style="min-width: 180px; background: var(--bg-secondary); border-radius: 8px;">
+                                style="min-width: 180px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;">
                                 <!-- JS will populate -->
                             </select>
                             <select id="gestor-year" class="form-select"
-                                style="min-width: 100px; background: var(--bg-secondary); border-radius: 8px;">
+                                style="min-width: 100px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;">
                                 <!-- JS will populate -->
                             </select>
                         </div>
@@ -595,23 +610,22 @@
 
                         <!-- ========== PANEL GASTOS ========== -->
                         <div class="gestor-panel"
-                            style="flex: 1; background: linear-gradient(135deg, rgba(139, 92, 246, 0.05), rgba(168, 85, 247, 0.08)); border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 16px; padding: 0; overflow: hidden; display: flex; flex-direction: column;">
+                            style="flex: 1; background: #050512; border: 1px solid rgba(255, 0, 85, 0.4); border-radius: 12px; padding: 0; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 15px rgba(255, 0, 85, 0.1);">
                             <!-- Header del Panel Gastos -->
                             <div
-                                style="background: linear-gradient(135deg, #8b5cf6, #a855f7); padding: 5px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
+                                style="background: linear-gradient(135deg, rgba(255, 0, 85, 0.25), rgba(139, 92, 246, 0.25)); border-bottom: 2px solid var(--cyber-pink); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
                                 <div style="display: flex; align-items: center; gap: 12px;">
-                                    <span style="font-size: 1.5rem;">📉</span>
+                                    <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-pink));">📉</span>
                                     <div>
-                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: white;"
-                                            data-i18n="ges_expenses_title">Gastos
-                                            / Facturas Recibidas</h3>
-                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: rgba(255,255,255,0.8);"
+                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); letter-spacing: 1px; text-transform: uppercase;"
+                                            data-i18n="ges_expenses_title">Gastos / Facturas Recibidas</h3>
+                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);"
                                             data-i18n="ges_expenses_subtitle">
                                             IVA Soportado deducible (Mod. 303)</p>
                                     </div>
                                 </div>
                                 <button class="btn" id="btn-add-gasto" onclick="window.managerUI.openModal();"
-                                    style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 0 12px; height: 32px; font-weight: 600; font-size: 0.9rem; gap: 8px; display: flex; align-items: center;">
+                                    style="background: rgba(255, 0, 85, 0.2); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.3); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); cursor: pointer; text-transform: uppercase;">
                                     <span>➕</span> <span data-i18n="ges_btn_add_expense">Añadir Gasto</span>
                                 </button>
                             </div>
@@ -620,26 +634,26 @@
                                 <div id="gastos-list">
                                     <table class="data-table" style="width: 100%; border-collapse: collapse;">
                                         <thead>
-                                            <tr style="background: rgba(139, 92, 246, 0.1);">
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #a855f7;"
+                                            <tr style="background: rgba(255, 0, 85, 0.12); border-bottom: 1px solid var(--cyber-pink);">
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_date">
                                                     Fecha</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #a855f7;"
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_provider">
                                                     Proveedor</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #a855f7;"
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_concept">
                                                     Concepto</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #a855f7;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_base">
                                                     Base</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #a855f7;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_tax">
                                                     IVA</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #a855f7;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_total">
                                                     Total</th>
-                                                <th style="padding: 12px; text-align: center; font-weight: 600; color: #a855f7; font-size:0.8rem;"
+                                                <th style="padding: 12px; text-align: center; font-weight: 700; color: var(--cyber-pink); font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_deducible_pct">
                                                     % Ded.</th>
                                                 <th style="padding: 12px;"></th>
@@ -659,17 +673,17 @@
 
                         <!-- ========== PANEL INGRESOS ========== -->
                         <div class="gestor-panel"
-                            style="flex: 1; background: linear-gradient(135deg, rgba(16, 185, 129, 0.05), rgba(34, 197, 94, 0.08)); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 16px; padding: 0; overflow: hidden; display: flex; flex-direction: column;">
+                            style="flex: 1; background: #050512; border: 1px solid rgba(57, 255, 20, 0.4); border-radius: 12px; padding: 0; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 15px rgba(57, 255, 20, 0.1);">
                             <!-- Header del Panel Ingresos -->
                             <div
-                                style="background: linear-gradient(135deg, #10b981, #22c55e); padding: 5px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
+                                style="background: linear-gradient(135deg, rgba(57, 255, 20, 0.2), rgba(0, 240, 255, 0.2)); border-bottom: 2px solid var(--cyber-green); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
                                 <div style="display: flex; align-items: center; gap: 12px;">
-                                    <span style="font-size: 1.5rem;">📈</span>
+                                    <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-green));">📈</span>
                                     <div>
-                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: white;"
+                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 8px rgba(57, 255, 20, 0.5); letter-spacing: 1px; text-transform: uppercase;"
                                             data-i18n="ges_income_title">
                                             Ingresos / Facturas Emitidas</h3>
-                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: rgba(255,255,255,0.8);"
+                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);"
                                             data-i18n="ges_income_subtitle">
                                             IVA Repercutido a declarar (Mod. 303)</p>
                                     </div>
@@ -679,7 +693,7 @@
                                     <button class="btn" id="btn-sync-ingresos"
                                         onclick="window.managerUI.syncIngresos();" title="Sincronizar Facturas"
                                         data-i18n-title="ges_btn_sync_income"
-                                        style="background: rgba(0, 255, 198, 0.15); border: 1px solid var(--electric-cyan); color: var(--electric-cyan); height: 32px; width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer;">
+                                        style="background: rgba(0, 240, 255, 0.15); border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan); height: 34px; width: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; box-shadow: 0 0 8px rgba(0, 240, 255, 0.3);">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
                                             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
@@ -690,7 +704,7 @@
                                     </button>
                                     <button class="btn" id="btn-add-ingreso"
                                         onclick="window.managerUI.addManualIncome();"
-                                        style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 0 12px; height: 32px; font-weight: 600; font-size: 0.9rem; gap: 8px; display: flex; align-items: center;">
+                                        style="background: rgba(57, 255, 20, 0.2); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.3); text-shadow: 0 0 8px rgba(57, 255, 20, 0.5); cursor: pointer; text-transform: uppercase;">
                                         <span>➕</span> <span data-i18n="ges_btn_add_income">Añadir Ingreso</span>
                                     </button>
                                 </div>
@@ -700,23 +714,23 @@
                                 <div id="ingresos-list">
                                     <table class="data-table" style="width: 100%; border-collapse: collapse;">
                                         <thead>
-                                            <tr style="background: rgba(16, 185, 129, 0.1);">
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #10b981;"
+                                            <tr style="background: rgba(57, 255, 20, 0.12); border-bottom: 1px solid var(--cyber-green);">
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_date">
                                                     Fecha</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #10b981;"
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_inv_num">
                                                     Nº Factura</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 600; color: #10b981;"
+                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_client">
                                                     Cliente</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #10b981;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_base">
                                                     Base</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #10b981;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_tax">
                                                     IVA</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 600; color: #10b981;"
+                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_total">
                                                     Total</th>
                                                 <th style="padding: 12px;"></th>
@@ -741,8 +755,8 @@
             <!-- MODAL NUEVO GASTO -->
             <div class="modal-overlay" id="modal-gasto">
                 <div class="modal" style="max-width: 800px;">
-                    <div class="modal-header">
-                        <h2 class="modal-title" data-i18n="mod_expense_title">Registrar Gasto</h2>
+                    <div class="modal-header" style="background: linear-gradient(135deg, rgba(255, 0, 85, 0.15), rgba(157, 0, 255, 0.15)); border-bottom: 1px solid var(--cyber-pink);">
+                        <h2 class="modal-title" style="color: var(--cyber-pink); text-shadow: var(--glow-pink);" data-i18n="mod_expense_title">💸 Registrar Gasto</h2>
                         <button class="modal-close" data-close-modal="modal-gasto">&times;</button>
                     </div>
                     <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -804,11 +818,10 @@
                                     required>
                             </div>
 
-                            <!-- Desglose IVA -->
-                            <div style="background: #f9f9f9; padding: 10px; border-radius: 8px; margin-top: 10px;">
+                            <!-- Desglose IVA Cyberpunk -->
+                            <div style="background: rgba(255, 0, 85, 0.04); padding: 12px; border-radius: var(--radius-sm); margin-top: 10px; border: 1px dashed rgba(255, 0, 85, 0.3);">
                                 <div class="form-group">
-                                    <label class="form-label" id="label-gasto-tax" data-i18n="mod_expense_tax_type">Tipo
-                                        IVA Soportado</label>
+                                    <label class="form-label" id="label-gasto-tax" data-i18n="mod_expense_tax_type">Tipo IVA Soportado</label>
                                     <select id="gasto-iva-type" class="form-select">
                                         <option value="21">21% (General)</option>
                                         <option value="10">10% (Reducido)</option>
@@ -816,12 +829,9 @@
                                         <option value="0">0% (Exento)</option>
                                     </select>
                                 </div>
-                                <div
-                                    style="display: flex; justify-content: space-between; font-size: 0.85rem; color: #666;">
-                                    <span data-i18n="mod_expense_base_label">Base Imponible:</span> <b
-                                        id="gasto-calc-base">0.00 €</b>
-                                    <span data-i18n="mod_expense_tax_label">Cuota IVA:</span> <b
-                                        id="gasto-calc-iva">0.00 €</b>
+                                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
+                                    <span data-i18n="mod_expense_base_label">Base Imponible:</span> <b id="gasto-calc-base" style="color: var(--cyber-yellow);">0.00 €</b>
+                                    <span data-i18n="mod_expense_tax_label">Cuota IVA:</span> <b id="gasto-calc-iva" style="color: var(--cyber-cyan);">0.00 €</b>
                                 </div>
                             </div>
 
@@ -848,10 +858,9 @@
                             <!-- Deducible IRPF -->
                             <div class="form-group" style="margin-top: 10px;">
                                 <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                                    <input type="checkbox" id="gasto-deducible-irpf" checked>
+                                    <input type="checkbox" id="gasto-deducible-irpf" checked style="accent-color: var(--cyber-pink);">
                                     <span class="form-label" style="margin: 0;" id="label-gasto-deducible"
-                                        data-i18n="mod_expense_deducible">Deducible para IRPF (Modelo
-                                        130)</span>
+                                        data-i18n="mod_expense_deducible">Deducible para IRPF (Modelo 130)</span>
                                 </label>
                             </div>
 
@@ -859,28 +868,27 @@
                             <div class="form-group">
                                 <label class="form-label" data-i18n="mod_expense_deducible_pct">% Deducible</label>
                                 <div style="display:flex; align-items:center; gap:8px;">
-                                    <input type="range" id="gasto-porcentaje-deducible" min="0" max="100" value="100" style="flex:1; accent-color:var(--electric-cyan);" oninput="document.getElementById('gasto-porcentaje-deducible-val').textContent = this.value + '%'">
-                                    <span id="gasto-porcentaje-deducible-val" style="font-weight:600; min-width:45px; text-align:right; color:var(--electric-cyan);">100%</span>
+                                    <input type="range" id="gasto-porcentaje-deducible" min="0" max="100" value="100" style="flex:1; accent-color:var(--cyber-cyan);" oninput="document.getElementById('gasto-porcentaje-deducible-val').textContent = this.value + '%'">
+                                    <span id="gasto-porcentaje-deducible-val" style="font-weight:600; min-width:45px; text-align:right; color:var(--cyber-cyan);">100%</span>
                                 </div>
                             </div>
 
                             <div style="margin-top: 20px; text-align: right;">
-                                <button type="submit" class="btn btn-primary" data-i18n="mod_expense_btn_save">Guardar
-                                    Gasto</button>
+                                <button type="submit" class="btn btn-primary" data-i18n="mod_expense_btn_save">Guardar Gasto</button>
                             </div>
                         </form>
 
                         <!-- Columna Der: Escáner Ticket -->
-                        <div style="border-left: 1px solid #eee; padding-left: 20px;">
-                            <h3 data-i18n="mod_ocr_title">Escanear Ticket</h3>
+                        <div style="border-left: 1px dashed var(--border-color); padding-left: 20px;">
+                            <h3 style="color: var(--cyber-cyan);" data-i18n="mod_ocr_title">Escanear Ticket</h3>
                             <p class="text-subtitle" data-i18n="mod_ocr_subtitle">Captura o selecciona una imagen del
                                 ticket.</p>
 
                             <!-- Visor de Cámara -->
                             <div id="ocr-camera-box"
-                                style="width: 100%; height: 260px; background: #000; border-radius: 8px; overflow: hidden; position: relative; margin-bottom: 15px; border: 2px solid var(--border-color); display: flex; align-items: center; justify-content: center;">
+                                style="width: 100%; height: 260px; background: rgba(0,0,0,0.4); border-radius: var(--radius-sm); overflow: hidden; position: relative; margin-bottom: 15px; border: 1px dashed var(--cyber-pink); display: flex; align-items: center; justify-content: center;">
                                 <div id="ocr-placeholder"
-                                    style="color: #666; font-size: 0.9rem; position: absolute; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+                                    style="color: var(--text-secondary); font-size: 0.9rem; position: absolute; display: flex; flex-direction: column; align-items: center; gap: 10px;">
                                     <span style="font-size: 2rem;">📸</span>
                                     <span>Cámara Apagada</span>
                                 </div>
@@ -889,7 +897,7 @@
                                 <canvas id="ocr-canvas" style="display: none;"></canvas>
                                 <!-- Guía visual -->
                                 <div id="ocr-guide"
-                                    style="position: absolute; top: 10%; left: 10%; right: 10%; bottom: 10%; border: 2px dashed rgba(255,255,255,0.3); border-radius: 8px; pointer-events: none; display: none;">
+                                    style="position: absolute; top: 10%; left: 10%; right: 10%; bottom: 10%; border: 2px dashed rgba(255, 0, 85, 0.4); border-radius: 8px; pointer-events: none; display: none;">
                                 </div>
                             </div>
 
@@ -905,11 +913,10 @@
 
                                 <!-- Botón Derecha: Seleccionar Foto (Archivo) -->
                                 <button id="btn-ocr-upload" class="btn btn-secondary"
-                                    style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px; height: auto; background: var(--success-color); border-color: var(--success-color); color: white;"
+                                    style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px; height: auto;"
                                     onclick="document.getElementById('ocr-file-input').click()">
                                     <span style="font-size: 1.5rem; margin-bottom: 5px;">📂</span>
-                                    <span style="font-weight: 600;" data-i18n="mod_expense_btn_select_photo">Seleccionar
-                                        Foto</span>
+                                    <span style="font-weight: 600;" data-i18n="mod_expense_btn_select_photo">Seleccionar Foto</span>
                                 </button>
                             </div>
 
@@ -917,7 +924,7 @@
 
                             <!-- Status -->
                             <div id="ocr-status"
-                                style="border: 1px dashed var(--border-color); border-radius: 8px; padding: 10px; font-weight: bold; font-size: 0.85rem; color: var(--accent-color); text-align: center; min-height: 40px; display: flex; align-items: center; justify-content: center;">
+                                style="border: 1px dashed var(--border-color); border-radius: var(--radius-sm); padding: 10px; font-weight: bold; font-size: 0.85rem; color: var(--cyber-cyan); text-align: center; min-height: 40px; display: flex; align-items: center; justify-content: center; background: rgba(0,240,255,0.03);">
                                 <span data-i18n="mod_expense_status_waiting">Esperando acción...</span>
                             </div>
                             <div id="ocr-debug" style="display: none;">
@@ -930,8 +937,8 @@
             <!-- MODAL NUEVO INGRESO (Factura Emitida) -->
             <div class="modal-overlay" id="modal-ingreso">
                 <div class="modal" style="max-width: 600px;">
-                    <div class="modal-header" style="background: linear-gradient(135deg, #10b981, #22c55e);">
-                        <h2 class="modal-title" data-i18n="mod_income_title">📈 Registrar Ingreso / Factura Emitida</h2>
+                    <div class="modal-header" style="background: linear-gradient(135deg, rgba(0, 240, 255, 0.15), rgba(57, 255, 20, 0.15)); border-bottom: 1px solid var(--cyber-green);">
+                        <h2 class="modal-title" style="color: var(--cyber-green); text-shadow: var(--glow-green);" data-i18n="mod_income_title">📈 Registrar Ingreso / Factura Emitida</h2>
                         <button class="modal-close" data-close-modal="modal-ingreso">&times;</button>
                     </div>
                     <div class="modal-body">
@@ -992,17 +999,14 @@
                                     data-i18n-placeholder="mod_income_concept_placeholder" required>
                             </div>
 
-                            <!-- Desglose Económico -->
-                            <div
-                                style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(34, 197, 94, 0.1)); padding: 15px; border-radius: 8px; margin-top: 10px; border: 1px solid rgba(34, 197, 94, 0.2);">
-                                <h4 style="margin: 0 0 12px 0; font-size: 0.95rem; color: #10b981;"
-                                    data-i18n="mod_income_breakdown">💰 Desglose
-                                    Económico</h4>
+                            <!-- Desglose Económico Cyberpunk -->
+                            <div style="background: rgba(57, 255, 20, 0.04); padding: 14px; border-radius: var(--radius-sm); margin-top: 10px; border: 1px dashed rgba(57, 255, 20, 0.3);">
+                                <h4 style="margin: 0 0 12px 0; font-size: 0.95rem; color: var(--cyber-green);"
+                                    data-i18n="mod_income_breakdown">💰 Desglose Económico</h4>
 
                                 <!-- Base Imponible -->
                                 <div class="form-group">
-                                    <label class="form-label" data-i18n="mod_income_base">Base Imponible (sin
-                                        IVA)</label>
+                                    <label class="form-label" data-i18n="mod_income_base">Base Imponible (sin IVA)</label>
                                     <input type="number" step="0.01" id="ingreso-base" class="form-input"
                                         placeholder="0.00" required>
                                 </div>
@@ -1010,8 +1014,7 @@
                                 <!-- Tipo IVA -->
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                     <div class="form-group">
-                                        <label class="form-label" id="label-ingreso-tax" data-i18n="mod_income_tax">IVA
-                                            Repercutido (%)</label>
+                                        <label class="form-label" id="label-ingreso-tax" data-i18n="mod_income_tax">IVA Repercutido (%)</label>
                                         <select id="ingreso-iva-type" class="form-select">
                                             <option value="21">21%</option>
                                             <option value="10">10%</option>
@@ -1020,46 +1023,34 @@
                                         </select>
                                     </div>
                                     <div class="form-group">
-                                        <label class="form-label" id="label-ingreso-ret" data-i18n="mod_income_ret">Retención
-                                            IRPF (%)</label>
+                                        <label class="form-label" id="label-ingreso-ret" data-i18n="mod_income_ret">Retención IRPF (%)</label>
                                         <select id="ingreso-irpf-type" class="form-select">
                                             <option value="0">0%</option>
                                             <option value="15">15%</option>
                                             <option value="7">7%</option>
                                         </select>
                                     </div>
-                                    <div
-                                        style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
-                                        <span data-i18n="mod_income_calc_base">Base Imponible:</span> <b
-                                            id="ingreso-calc-base">0.00 €</b>
-                                        <span data-i18n="mod_income_calc_vat">Cuota IVA:</span> <b
-                                            id="ingreso-calc-iva">0.00 €</b>
-                                    </div>
-                                    <div
-                                        style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
-                                        <span data-i18n="mod_income_calc_irpf">Retención IRPF:</span> <b
-                                            id="ingreso-calc-irpf" style="color:#ef4444;">0.00 €</b>
-                                    </div>
-                                    <div
-                                        style="margin-top: 10px; text-align: right; font-size: 1.1rem; font-weight: bold; grid-column: span 2;">
-                                        <span data-i18n="mod_income_calc_total">Total:</span> <span
-                                            id="ingreso-calc-total" style="color: #10b981;">0.00 €</span>
-                                    </div>
                                 </div>
+                                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary); margin-top: 8px;">
+                                    <span data-i18n="mod_income_calc_base">Base Imponible:</span> <b id="ingreso-calc-base" style="color: var(--text-primary);">0.00 €</b>
+                                    <span data-i18n="mod_income_calc_vat">Cuota IVA:</span> <b id="ingreso-calc-iva" style="color: var(--cyber-cyan);">0.00 €</b>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;">
+                                    <span data-i18n="mod_income_calc_irpf">Retención IRPF:</span> <b id="ingreso-calc-irpf" style="color: var(--cyber-pink);">0.00 €</b>
+                                </div>
+                                <div style="margin-top: 10px; text-align: right; font-size: 1.1rem; font-weight: bold;">
+                                    <span data-i18n="mod_income_calc_total">Total:</span> <span id="ingreso-calc-total" style="color: var(--cyber-green);">0.00 €</span>
+                                </div>
+                            </div>
 
-                                <div style="margin-top: 20px; text-align: right;">
-                                    <button type="submit" class="btn"
-                                        style="background: #10b981; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 600;"
-                                        data-i18n="mod_income_btn_save">Guardar
-                                        Ingreso</button>
-                                </div>
+                            <div style="margin-top: 20px; text-align: right;">
+                                <button type="submit" class="btn btn-primary" data-i18n="mod_income_btn_save">Guardar Ingreso</button>
+                            </div>
                         </form>
                     </div>
                 </div>
             </div>
-
             <!-- End view-gestor -->
-    </div>
 
     <!-- MODAL PROGRESO SYNC (Barra de carga) -->
     <div class="modal-overlay" id="modal-sync-progress" style="z-index: 9999;">
@@ -1776,7 +1767,48 @@
     <div class="view" id="view-recordatorios">
     </div>
 
+    <div class="view" id="view-ia">
+    </div>
+
+    <div class="view" id="view-multimedia">
+    </div>
+
+    <div class="view" id="view-reclamaciones">
+    </div>
+
     <div class="view" id="view-stats">
+    </div>
+
+    <div class="view" id="view-insights">
+        <div class="content-body" style="padding: var(--spacing-lg); overflow-y: auto; height: 100%;">
+            <h1 class="page-title">Smart Insights</h1>
+            <div id="insights-cards-container" style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;"></div>
+            <div class="glass-panel" style="padding:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                    <h3 class="section-title" style="margin:0;">Pronóstico de Compras</h3>
+                    <button type="button" id="btn-export-forecast-csv" class="btn btn-secondary btn-sm" onclick="window.insightsUI && window.insightsUI.exportForecastCsv()">Exportar CSV</button>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--border-color); text-align:left;">
+                                <th style="padding:8px;">Producto</th>
+                                <th style="padding:8px;">SKU</th>
+                                <th style="padding:8px; text-align:center;">Stock</th>
+                                <th style="padding:8px; text-align:center;">Mín.</th>
+                                <th style="padding:8px; text-align:center;">En Rep.</th>
+                                <th style="padding:8px; text-align:center;">Comprar</th>
+                                <th style="padding:8px; text-align:right;">Coste Ud.</th>
+                                <th style="padding:8px; text-align:right;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="forecast-table-body"></tbody>
+                    </table>
+                </div>
+                <div id="empty-forecast" style="display:none; padding:20px; text-align:center; color:var(--text-muted);">Sin necesidades de compra detectadas.</div>
+                <div id="forecast-total-summary" style="margin-top:12px; text-align:right; font-weight:700; color:var(--electric-cyan);"></div>
+            </div>
+        </div>
     </div>
 
     <div class="view" id="view-presupuestos">
@@ -2133,7 +2165,7 @@
         <header class="content-header">
             <h1 class="page-title" data-i18n="nav_ajustes">Ajustes y Seguridad</h1>
         </header>
-        <div class="content-body" style="width: 100%; max-width: none; margin: 0; padding: 0;">
+        <div class="content-body" style="flex: 1; overflow-y: auto; padding: 20px; box-sizing: border-box; width: 100%;">
 
             <!-- CONFIGURACIÓN -->
             <style>
@@ -2202,13 +2234,15 @@
                 .settings-tab-content {
                     display: none;
                     animation: fadeIn 0.3s ease;
+                    width: 100%;
                 }
 
                 .settings-tab-content.active {
-                    display: grid;
+                    display: grid !important;
                     grid-template-columns: 1fr 1fr;
                     gap: var(--spacing-md);
                     align-items: start;
+                    width: 100%;
                 }
 
                 .settings-grid-full {
@@ -2243,13 +2277,13 @@
 
             <!-- Menú de Pestañas -->
             <div class="settings-tabs" id="settings-tabs-bar">
-                <button class="settings-tab-btn active" data-tab="tab-empresa">
+                <button class="settings-tab-btn active" data-tab="tab-empresa" onclick="window.settingsUI?.switchTab('tab-empresa'); return false;">
                     🏢 <span data-i18n="set_tab_company">Empresa</span>
                 </button>
-                <button class="settings-tab-btn" data-tab="tab-sistema">
+                <button class="settings-tab-btn" data-tab="tab-sistema" onclick="window.settingsUI?.switchTab('tab-sistema'); return false;">
                     ⚙️ <span data-i18n="set_tab_system">Sistema</span>
                 </button>
-                <button class="settings-tab-btn" data-tab="tab-datos">
+                <button class="settings-tab-btn" data-tab="tab-datos" onclick="window.settingsUI?.switchTab('tab-datos'); return false;">
                     💾 <span data-i18n="set_tab_data">Datos</span>
                 </button>
             </div>
@@ -2257,7 +2291,7 @@
             <!-- CONTENIDO PESTAÑAS -->
 
             <!-- TAB 1: EMPRESA -->
-            <div id="tab-empresa" class="settings-tab-content active">
+            <div id="tab-empresa" class="settings-tab-content active" style="display: grid;">
 
                 <div class="settings-column">
 
@@ -2355,6 +2389,14 @@
                                                 data-i18n="set_company_btn_delete">Eliminar</button>
                                         </div>
                                     </div>
+                                    <div style="margin-top: 8px;">
+                                        <label class="form-label" style="font-size: 0.75rem;">Tamaño Logo App</label>
+                                        <select id="app-logo-size" class="form-select" style="padding: 4px 6px; font-size: 0.78rem;" onchange="window.settingsUI?.updateLogoSizes?.()">
+                                            <option value="small">Pequeño (100px)</option>
+                                            <option value="medium" selected>Mediano (150px)</option>
+                                            <option value="large">Grande (200px)</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div style="background: var(--bg-primary); padding: 12px; border-radius: 8px;">
                                     <label style="font-size: 0.85rem; font-weight: 500; display: block; margin-bottom: 8px;" data-i18n="settings_logo_invoice">Logo Factura</label>
@@ -2374,6 +2416,14 @@
                                                 style="display: none; align-items: center; justify-content: center; width: 100%;"
                                                 data-i18n="set_company_btn_delete">Eliminar</button>
                                         </div>
+                                    </div>
+                                    <div style="margin-top: 8px;">
+                                        <label class="form-label" style="font-size: 0.75rem;">Tamaño Logo Factura</label>
+                                        <select id="invoice-logo-size" class="form-select" style="padding: 4px 6px; font-size: 0.78rem;" onchange="window.settingsUI?.updateLogoSizes?.()">
+                                            <option value="small">Pequeño (100px)</option>
+                                            <option value="medium" selected>Mediano (150px)</option>
+                                            <option value="large">Grande (200px)</option>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
@@ -2416,14 +2466,16 @@
                                 <span id="lic-status-icon" style="font-size: 1.5rem;">🔒</span>
                                 <span id="lic-status-text" style="font-weight: 600; color: var(--text-secondary);">Cargando estado de licencia...</span>
                             </div>
-                            <div id="lic-details" style="display: none; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
-                                <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem;"></code></div>
-                                <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem;"></code></div>
-                                <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry"></span></div>
+                            <div id="lic-details" style="display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
+                                <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem; color: var(--cyber-cyan);">--</code></div>
+                                <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem; color: var(--cyber-pink);">--</code></div>
+                                <div><strong>💻 Equipos (Usados / Disponibles):</strong> <span id="lic-devices-count" style="font-weight: bold; color: var(--cyber-green);">1 / 1</span></div>
+                                <div><strong>🏪 Sucursales Registradas:</strong> <span id="lic-sucursales-count" style="font-weight: bold; color: var(--cyber-cyan);">1 sucursal</span></div>
+                                <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry">--</span></div>
                             </div>
                             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                 <button class="btn btn-primary btn-sm" id="btn-verify-license"
-                                    onclick="if(window.licenseManager) window.licenseManager.checkLicense().then(() => window.refreshLicenseCard())">
+                                    onclick="if(window.licenseManager) window.licenseManager.verifyOnline()">
                                     <span data-i18n="settings_license_verify">Verificar</span>
                                 </button>
                                 <button class="btn btn-secondary btn-sm" id="btn-activate-license"
@@ -2572,10 +2624,12 @@
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
                                 <div class="form-group" style="margin-bottom: 0;">
                                     <label class="form-label" style="font-size: 0.85rem;">Modelo Visual</label>
-                                    <select id="company-invoice-model" class="form-select" style="padding: 8px;">
+                                     <select id="company-invoice-model" class="form-select" style="padding: 8px;">
                                         <option value="MODERN">MODERN - Azul Marino con Dorado</option>
                                         <option value="CLASSIC">CLASSIC - Blanco y Negro Clásico</option>
                                         <option value="COMPACT">COMPACT - Compacto y Minimalista</option>
+                                        <option value="ELEGANT">ELEGANT - Verde Esmeralda con Dorado</option>
+                                        <option value="CORPORATE">CORPORATE - Azul Ejecutivo con Gris Slate</option>
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: flex-end;">
@@ -2635,8 +2689,9 @@
                                 <div>
                                     <label class="form-label" style="font-size: 0.85rem;" data-i18n="set_theme_title">Tema Visual</label>
                                     <select id="theme-select" class="form-select" style="margin-top: 4px;" onchange="app.setTheme(this.value)">
-                                        <option value="dark" data-i18n="set_theme_dark">🌙 Oscuro</option>
-                                        <option value="light" data-i18n="set_theme_light">☀️ Claro</option>
+                                        <option value="dark">🌙 Cyberpunk Neón (Oscuro)</option>
+                                        <option value="midnight">🌌 Elegante Midnight (Azul Noche)</option>
+                                        <option value="light">☀️ Claro Profesional</option>
                                     </select>
                                     <label class="form-label" style="font-size: 0.8rem; margin-top: 10px;">Color de Acento</label>
                                     <select id="theme-color-select" class="form-select" style="padding: 6px; margin-top: 4px;" onchange="app.setAccentColor(this.value)">
@@ -2892,6 +2947,69 @@
                         </div>
                     </div>
 
+                <!-- CONFIGURACIÓN IA -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">🤖 Ajustes IA</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">IASISTENTE funciona sin modelo para consultas y comandos. Opcionalmente conecta un LLM local/OpenAI-compatible (Ollama, LM Studio, llama.cpp server, OpenAI…).</div>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;margin-bottom:8px;cursor:pointer;">
+                                <input type="checkbox" id="ai-enabled" style="accent-color:var(--accent-color);"> Activar respuestas con modelo IA
+                            </label>
+                            <div class="form-group">
+                                <label class="form-label">URL base (API OpenAI-compatible)</label>
+                                <input id="ai-base-url" class="form-input" placeholder="http://127.0.0.1:11434/v1">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Modelo</label>
+                                <input id="ai-model" class="form-input" placeholder="Ej: qwen2.5:7b / llama3.2">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">API Key (opcional para local)</label>
+                                <input id="ai-api-key" class="form-input" type="password" placeholder="Opcional">
+                            </div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-primary btn-sm" id="btn-save-ai-config">💾 Guardar IA</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">🔌 Probar conexión</button>
+                            </div>
+                            <div id="ai-config-status" style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);"></div>
+                        </div>
+                    </div>
+
+                <!-- ALERTAS FISCALES / NOTIFICACIONES -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">🔔 Notificaciones y Alertas Fiscales</h3>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label class="form-label">Ámbito de recordatorios</label>
+                                <select id="notification-scope" class="form-input">
+                                    <option value="all">Todas las sucursales</option>
+                                    <option value="active">Solo sucursal activa</option>
+                                </select>
+                            </div>
+                            <hr style="border:none;border-top:1px solid var(--border-color);margin:12px 0;">
+                            <div style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:8px;">Alertas fiscales (aviso 3 días antes del vencimiento)</div>
+                            <div style="display:grid;grid-template-columns:2fr 0.7fr 1fr;gap:6px;margin-bottom:8px;">
+                                <input id="fiscal-alert-label" class="form-input" placeholder="Ej: Modelo 303 / 130">
+                                <input id="fiscal-alert-day" class="form-input" type="number" min="1" max="31" value="20" title="Día del mes">
+                                <select id="fiscal-alert-frequency" class="form-input">
+                                    <option value="QUARTERLY">Trimestral</option>
+                                    <option value="MONTHLY">Mensual</option>
+                                    <option value="YEARLY">Anual</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fiscal-alert" style="margin-bottom:10px;">➕ Añadir alerta fiscal</button>
+                            <div id="fiscal-alerts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+                        </div>
+                    </div>
+
                 </div>
 
             </div>
@@ -3005,6 +3123,7 @@
                                         <option value="invoices-zip" data-desc="ZIP con CSVs de facturas, gastos e ingresos + PDFs de cada factura. Ideal para entregar a gestoría.">📄 Facturas y Tickets</option>
                                         <option value="gestoria-zip" data-desc="ZIP con CSVs organizados por trimestre fiscal (YYYY/QT/). Incluye facturas emitidas, gastos y otros ingresos por periodo.">🧾 Datos Contables</option>
                                         <option value="inventory" data-desc="JSON con solo productos (stock) y proveedores. Ligero, ideal para transferir inventario entre dispositivos.">📦 Inventario</option>
+                                        <option value="verifactu-csv" data-desc="CSV con el libro de eventos fiscales Veri*Factu (secuencia, tipo, motivo, número, fecha, base, IVA, total, hashes, NIF).">🧾 Libro VeriFactu (CSV)</option>
                                     </select>
                                     <div id="export-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
                                         ZIP con backup_data.json (14 entidades sin wrapper) + metadata.json + CSVs + PDFs + fotos JPEG 40%.
@@ -3032,6 +3151,7 @@
                                     <button class="btn btn-warning" id="btn-execute-import" style="width: 100%; justify-content: center;">
                                         Importar
                                     </button>
+                                    <button class="btn btn-secondary" id="btn-undo-restore" style="width:100%; justify-content:center; margin-top:8px; display:none;">↩️ Deshacer última restauración</button>
                                     <button class="btn btn-secondary" id="btn-trigger-import-csv" style="display: none;">CSV</button>
                                 </div>
 
@@ -3047,7 +3167,7 @@
                             </div>
                         </div>
                         <div class="card-body">
-                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_local_folders_desc">Selecciona las carpetas para guardar facturas y tickets</p>
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;" data-i18n="settings_local_folders_desc">Selecciona las carpetas para guardar facturas, tickets, fotos y copias de seguridad locales</p>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
                                 <div>
                                     <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_folder_invoice">Carpeta Facturas</label>
@@ -3066,6 +3186,24 @@
                                         📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
                                     </button>
                                     <span id="ticket-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                                </div>
+                                <div>
+                                    <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Carpeta Fotos Reparaciones</label>
+                                    <button class="btn btn-secondary" id="btn-pick-photos-folder"
+                                        style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.pickPhotosFolder()">
+                                        📸 <span>Seleccionar Carpeta</span>
+                                    </button>
+                                    <span id="photos-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
+                                </div>
+                                <div>
+                                    <label style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Carpeta Backups Locales</label>
+                                    <button class="btn btn-secondary" id="btn-pick-backup-folder"
+                                        style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
+                                        onclick="window.settingsUI.pickBackupFolder()">
+                                        📦 <span>Seleccionar Carpeta</span>
+                                    </button>
+                                    <span id="backup-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                                 </div>
                             </div>
                             <div style="border-top: 1px dashed var(--border-color); padding-top: 12px;">
@@ -3117,6 +3255,20 @@
                                 style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
                             </button>
+                            <div style="margin-top: 12px;">
+                                <button class="btn btn-secondary" id="btn-send-error-report"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                    onclick="window.settingsUI.sendErrorReport()">
+                                    📡 <span>Enviar Reporte Diagnóstico Manual</span>
+                                </button>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <button class="btn btn-primary" id="btn-open-setup-wizard"
+                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: bold;"
+                                    onclick="if (window.setupWizard) { window.setupWizard.show(); } else if (typeof setupWizard !== 'undefined') { setupWizard.show(); } else { alert('El Setup Wizard no se ha cargado.'); }">
+                                    🚀 <span>Iniciar Wizard de Instalación</span>
+                                </button>
+                            </div>
 
                             <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
                                 <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
@@ -4125,6 +4277,8 @@
                     </div>
 
                 </div>
+                <div id="copiloto-tecnico-section" style="margin-top:12px;"></div>
+                <div id="reparacion-rma-section" style="margin-top:12px;"></div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-close-modal="modal-reparacion"
                         data-i18n="mod_cancel">Cancelar</button>
@@ -4754,31 +4908,89 @@
     <div id="setup-wizard-overlay" class="modal-overlay"
         style="z-index: 40000; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); display: none;">
         <div class="modal"
-            style="max-width: 500px; padding: 0; overflow: hidden; border: 1px solid rgba(0, 255, 198, 0.2); background: var(--bg-card);">
+            style="max-width: 520px; padding: 0; overflow: hidden; border: 1px solid rgba(0, 255, 198, 0.3); background: var(--bg-card); position: relative;">
+            <button type="button" onclick="if(window.setupWizard) window.setupWizard.hide()" style="position: absolute; top: 12px; right: 15px; background: transparent; border: none; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; z-index: 10;" title="Cerrar">✕</button>
             <div id="wizard-steps-container">
                 <!-- Step 1: Welcome -->
-                <div class="wizard-step" data-step="1" style="padding: 40px; text-align: center;">
-                    <div style="font-size: 4rem; margin-bottom: 20px;">🚀</div>
-                    <h2 style="font-size: 1.8rem; margin-bottom: 15px; background: linear-gradient(135deg, #00ffcc, #3399ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;"
+                <div class="wizard-step" data-step="1" style="padding: 35px; text-align: center;">
+                    <div style="font-size: 3.5rem; margin-bottom: 15px;">🚀</div>
+                    <h2 style="font-size: 1.7rem; margin-bottom: 12px; background: linear-gradient(135deg, #00ffcc, #3399ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;"
                         data-i18n="wiz_welcome_title">
-                        ¡Bienvenido a ReparApp!</h2>
-                    <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 30px;"
+                        ¡Bienvenido a ReparApp Premium!</h2>
+                    <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 25px; font-size: 0.95rem;"
                         data-i18n="wiz_welcome_subtitle">
-                        Has entrado con el acceso de rescate. Vamos a configurar tu negocio en 2 minutos para
-                        que puedas
-                        empezar a trabajar.
+                        Vamos a configurar tu taller en 5 sencillos pasos para dejar la aplicación lista para reparar, facturar y vender.
                     </p>
-                    <button class="btn btn-primary full-width" onclick="setupWizard.nextStep()"
-                        data-i18n="wiz_start">Empezar
-                        Configuración</button>
+                    <button class="btn btn-primary full-width" onclick="if(window.setupWizard) window.setupWizard.nextStep()"
+                        data-i18n="wiz_start">Empezar Configuración</button>
                 </div>
 
-                <!-- Step 2: Shop Info -->
-                <div class="wizard-step" data-step="2" style="padding: 30px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 25px;">
-                        <span style="font-size: 2rem;">🏢</span>
-                        <h2 style="margin: 0; font-size: 1.4rem;" data-i18n="wiz_shop_title">Datos de tu Negocio
-                        </h2>
+                <!-- Step 2: License Activation -->
+                <div class="wizard-step" data-step="2" style="padding: 25px; display: none;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                        <span style="font-size: 1.8rem;">🔑</span>
+                        <div>
+                            <h2 style="margin: 0; font-size: 1.3rem;">Activación de Licencia</h2>
+                            <small style="color: var(--text-secondary);">Verificación comercial online del equipo</small>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Titular / Empresa</label>
+                        <input type="text" id="wizard-lic-name" class="form-input" placeholder="Ej: Reparaciones David" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Clave de Licencia (Token)</label>
+                        <input type="text" id="wizard-lic-key" class="form-input" placeholder="REDACTED_TENANT_KEY" required>
+                    </div>
+                    <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 20px;">
+                        <span style="font-size: 0.8rem; color: var(--text-secondary); display: block;">ID Hardware del Equipo (HWID):</span>
+                        <code id="wizard-lic-fingerprint" style="font-size: 0.85rem; color: var(--cyber-cyan); font-weight: bold;">Generando...</code>
+                    </div>
+                    <div id="wizard-lic-error" style="display: none; color: var(--status-rejected); font-size: 0.85rem; margin-bottom: 15px;"></div>
+                    <div style="display: flex; gap: 10px;">
+                        <button type="button" class="btn btn-secondary" onclick="if(window.setupWizard) window.setupWizard.prevStep()">Atrás</button>
+                        <button type="button" class="btn btn-primary" id="btn-wizard-activate" style="flex: 1;" onclick="if(window.setupWizard) window.setupWizard.activateLicense()">Activar Licencia</button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Restore Backup Check -->
+                <div class="wizard-step" data-step="3" style="padding: 25px; display: none;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 15px;">
+                        <span style="font-size: 1.8rem;">📦</span>
+                        <div>
+                            <h2 style="margin: 0; font-size: 1.3rem;">Restauración de Datos</h2>
+                            <small style="color: var(--text-secondary);">Copia de seguridad previa de tu taller/sucursales</small>
+                        </div>
+                    </div>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5;">
+                        ¿Tenés una copia de seguridad anterior? Podés restaurar tus sucursales, clientes, reparaciones e inventario ahora mismo.
+                    </p>
+                    <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+                        <button type="button" class="btn btn-secondary" style="justify-content: center; gap: 8px; border: 1px solid var(--cyber-cyan);"
+                            onclick="setupWizard.restoreFromDrive()">
+                            ☁️ <span>Restaurar desde Google Drive</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary" style="justify-content: center; gap: 8px;"
+                            onclick="setupWizard.triggerLocalFileImport()">
+                            📂 <span>Restaurar Archivo Local (.json / .zip)</span>
+                        </button>
+                        <input type="file" id="wizard-backup-file-input" accept=".json,.zip" style="display: none;"
+                            onchange="setupWizard.handleLocalFileSelected(event)">
+                    </div>
+                    <div id="wizard-restore-status" style="display: none; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 15px;"></div>
+                    <div style="display: flex; gap: 10px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
+                        <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()">Atrás</button>
+                        <button type="button" class="btn btn-primary" style="flex: 1;" onclick="setupWizard.nextStep()">
+                            Omitir y Crear Nuevo Negocio ➡️
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 4: Shop Info -->
+                <div class="wizard-step" data-step="4" style="padding: 25px; display: none;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                        <span style="font-size: 1.8rem;">🏢</span>
+                        <h2 style="margin: 0; font-size: 1.3rem;" data-i18n="wiz_shop_title">Datos de tu Negocio</h2>
                     </div>
                     <form id="wizard-form-shop">
                         <div class="form-group">
@@ -4786,10 +4998,16 @@
                             <input type="text" id="wizard-shop-name" class="form-input"
                                 placeholder="Ej: Reparaciones Rápidas" required data-i18n-placeholder="wiz_shop_name">
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" data-i18n="wiz_shop_nif">NIF / CIF</label>
-                            <input type="text" id="wizard-shop-nif" class="form-input" placeholder="B12345678"
-                                data-i18n-placeholder="wiz_shop_nif">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="wiz_shop_nif">NIF / CIF</label>
+                                <input type="text" id="wizard-shop-nif" class="form-input" placeholder="B12345678"
+                                    data-i18n-placeholder="wiz_shop_nif">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Teléfono</label>
+                                <input type="text" id="wizard-shop-phone" class="form-input" placeholder="600000000">
+                            </div>
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="wiz_shop_address">Dirección</label>
@@ -4800,7 +5018,7 @@
                             <label class="form-label">Email</label>
                             <input type="email" id="wizard-shop-email" class="form-input" placeholder="email@ejemplo.com">
                         </div>
-                        <div style="margin-top: 30px; display: flex; gap: 10px;">
+                        <div style="margin-top: 20px; display: flex; gap: 10px;">
                             <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()"
                                 data-i18n="wiz_prev">Atrás</button>
                             <button type="submit" class="btn btn-primary" style="flex: 1;"
@@ -4809,17 +5027,52 @@
                     </form>
                 </div>
 
-                <!-- Step 3: Admin User -->
-                <div class="wizard-step" data-step="3" style="padding: 30px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 25px;">
-                        <span style="font-size: 2rem;">👤</span>
-                        <h2 style="margin: 0; font-size: 1.4rem;" data-i18n="wiz_admin_title">Crea tu
-                            Administrador</h2>
+                <!-- Step 5: Fiscal & Printer Preferences -->
+                <div class="wizard-step" data-step="5" style="padding: 25px; display: none;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                        <span style="font-size: 1.8rem;">⚙️</span>
+                        <h2 style="margin: 0; font-size: 1.3rem;">Moneda e Impresión</h2>
                     </div>
-                    <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 20px;"
+                    <form id="wizard-form-prefs">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div class="form-group">
+                                <label class="form-label">Moneda</label>
+                                <select id="wizard-currency" class="form-select">
+                                    <option value="€">EUR (€)</option>
+                                    <option value="$">USD ($)</option>
+                                    <option value="£">GBP (£)</option>
+                                    <option value="MXN$">MXN ($)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">IVA Predeterminado</label>
+                                <input type="number" id="wizard-tax-rate" class="form-input" value="21" min="0" max="100">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Formato de Ticket / Impresora</label>
+                            <select id="wizard-printer-size" class="form-select">
+                                <option value="80mm">Térmica 80mm (Recomendado)</option>
+                                <option value="58mm">Térmica 58mm (Recibo estrecho)</option>
+                                <option value="a4">Folio Estándar (A4)</option>
+                            </select>
+                        </div>
+                        <div style="margin-top: 25px; display: flex; gap: 10px;">
+                            <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()">Atrás</button>
+                            <button type="submit" class="btn btn-primary" style="flex: 1;">Siguiente</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Step 6: Admin User -->
+                <div class="wizard-step" data-step="6" style="padding: 25px; display: none;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                        <span style="font-size: 1.8rem;">👤</span>
+                        <h2 style="margin: 0; font-size: 1.3rem;" data-i18n="wiz_admin_title">Crea tu Administrador</h2>
+                    </div>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 15px;"
                         data-i18n="wiz_admin_subtitle">
-                        Define un nombre y un PIN de 4 dígitos para tu cuenta personal. El PIN '1234' se
-                        eliminará.
+                        Define un nombre y PIN de 4 dígitos para tu cuenta personal. El usuario temporal '1234' se eliminará.
                     </p>
                     <form id="wizard-form-admin">
                         <div class="form-group">
@@ -4834,13 +5087,12 @@
                                 style="text-align: center; font-size: 1.5rem; letter-spacing: 10px;"
                                 data-i18n-placeholder="****">
                         </div>
-                        <div style="margin-top: 30px; display: flex; gap: 10px;">
+                        <div style="margin-top: 25px; display: flex; gap: 10px;">
                             <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()"
                                 data-i18n="wiz_prev">Atrás</button>
                             <button type="submit" class="btn btn-primary"
                                 style="flex: 1; background: var(--status-success) !important;"
-                                data-i18n="wiz_finish">Finalizar y
-                                Reiniciar</button>
+                                data-i18n="wiz_finish">Finalizar y Reiniciar</button>
                         </div>
                     </form>
                 </div>
@@ -4918,7 +5170,7 @@
 
             <h2 style="margin: 0; font-size: 24px; font-weight: 700; color: white;" data-i18n="lic_title">Activación
                 Requerida</h2>
-            <p style="color: #94a3b8; font-size: 14px; margin: 8px 0 32px;" data-i18n="lic_subtitle">Copia de ReparApp
+            <p style="color: #94a3b8; font-size: 14px; margin: 8px 0 32px;" data-i18n="lic_subtitle">Copia de ReparApp Premium
                 PRO no activada</p>
 
             <div style="text-align: left; margin-bottom: 20px;">
@@ -4940,10 +5192,15 @@
             </div>
 
             <button id="btn-activate" class="btn btn-primary"
+                onclick="if(window.licenseManager) window.licenseManager.activateFromUI()"
                 style="width: 100%; padding: 14px; font-size: 1rem;"
                 data-i18n="lic_activate">
                 ACTIVAR AHORA
             </button>
+
+            <p id="lic-trial-status" style="margin-top:14px;font-size:12.5px;color:#94a3b8;display:none;"></p>
+
+            <button id="btn-start-trial" type="button" class="btn btn-secondary" style="width:100%;padding:12px;font-size:0.9rem;margin-top:10px;display:none;justify-content:center;">🎁 Iniciar prueba gratuita de 15 días</button>
 
             <p id="lic-error"
                 style="color: var(--cyber-pink); background: rgba(255, 0, 85, 0.1); border: 1px solid rgba(255, 0, 85, 0.4); padding: 12px; margin-top: 20px; font-size: 13px; display: none;"
@@ -5078,9 +5335,13 @@
     <script src="js/i18n.js"></script>
     <script src="js/license-manager.js"></script>
     <script src="js/ui/search-select.js"></script>
+    <script src="js/utils/android-sync-mapper.js"></script>
+    <script src="js/utils/rma-manager.js"></script>
+    <script src="js/utils/ai-assistant.js"></script>
     <script src="js/database.js"></script>
     <script src="js/supabase-client.js"></script>
     <script src="js/sync_secure.js"></script>
+    <script src="js/utils/android-sync-engine.js"></script>
     <script src="js/ui/navigation.js"></script>
     <script src="js/ui/clients.js"></script>
     <script src="js/ui/cliente-detalle.js"></script>
@@ -5088,13 +5349,18 @@
     <script src="js/ui/budgets.js"></script>
     <script src="js/utils/sound-manager.js"></script>
     <script src="js/utils/biometric-auth.js"></script>
+    <script src="js/utils/photo-editor.js"></script>
     <script src="js/ui/repairs_v2.js?v=PRO_FINAL_SIGNATURE"></script> <!-- FINAL RELEASE -->
+    <script src="js/utils/verifactu-hasher.js"></script>
+    <script src="js/utils/verifactu-qr-builder.js"></script>
     <script src="js/ui/invoices.js"></script>
     <script src="js/ui/inventory.js"></script>
     <script src="js/ui/appointments.js"></script>
     <script src="js/ui/settings.js"></script>
     <script src="js/utils/status-mapper.js"></script>
     <script src="js/utils/fiscal-engine.js"></script>
+    <script src="js/utils/report-export.js"></script>
+    <script src="js/utils/backup-crypto.js"></script>
     <script src="js/backup-manager.js"></script>
     <script src="js/ui/manager.js?v=1.1.3"></script>
     <script src="js/ui/auth.js"></script>
@@ -5104,12 +5370,19 @@
     <script src="js/ui/pos.js"></script>
     <script src="js/ui/caja-historico.js"></script>
     <script src="js/ui/stats.js"></script>
+    <script src="js/ui/rma.js"></script>
+    <script src="js/ui/multimedia.js"></script>
+    <script src="js/ui/ai.js"></script>
     <script src="js/utils/printer_v2.js"></script>
     <script src="js/security_manager.js"></script>
     <script src="js/ui/universal-import.js"></script>
     <script src="js/ui/debug-console.js"></script>
     <script src="js/ui/providers.js"></script>
     <script src="js/ui/sucursales.js"></script>
+    <script src="js/utils/error-reporter.js"></script>
+    <script src="js/utils/business-insights.js"></script>
+    <script src="js/ui/insights.js"></script>
+    <script src="js/utils/background-workers.js"></script>
     <script src="js/app.js?v=1.1.2"></script>
 <style>
 /* === CYBERPUNK NEON OVERRIDES FINALES === */

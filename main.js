@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
-const { exec, execSync } = require('child_process');
+const { exec, execSync, execFile } = require('child_process');
 const licenseHandler = require('./src/main/license-handler');
 const electronOAuth = require('./src/main/electron-oauth');
 
@@ -122,6 +122,28 @@ function createWindow(serverPort) {
     });
 }
 
+// === userData estable: "ReparApp Premium" ===
+// Electron deriva userData de productName. Al renombrar de "ReparApp PRO" a
+// "ReparApp Premium" migramos una sola vez la carpeta antigua para no perder
+// IndexedDB (GestionAppDB), licencia ni preferencias de instalaciones previas.
+(() => {
+    try {
+        const appData = app.getPath('appData'); // %APPDATA% en Windows
+        const targetDir = path.join(appData, 'ReparApp Premium');
+        const legacyDirs = ['reparapp-gestion', 'ReparApp PRO'].map(n => path.join(appData, n));
+        if (!fs.existsSync(targetDir)) {
+            const legacy = legacyDirs.find(d => fs.existsSync(d));
+            if (legacy) {
+                fs.cpSync(legacy, targetDir, { recursive: true });
+                console.log('[userData] Datos migrados desde:', legacy);
+            }
+        }
+        app.setPath('userData', targetDir);
+    } catch (err) {
+        console.error('[userData] No se pudo fijar/migrar userData:', err);
+    }
+})();
+
 app.whenReady().then(async () => {
     // Initialize License Handler safely
     licenseHandler.init();
@@ -227,7 +249,40 @@ app.on('window-all-closed', function () {
 
 // --- License Handlers ---
 ipcMain.handle('license:check', async () => {
-    return licenseHandler.getLicense();
+    try {
+        const wiped = await licenseHandler.checkRemoteWipe();
+        if (wiped) {
+            return { valid: false, error: 'Device Revoked', remoteWipe: true, trial: licenseHandler.getTrialStatus() };
+        }
+    } catch (e) { /* noop */ }
+    let lic = licenseHandler.getLicense();
+    if (!lic.valid && (lic.error === 'Offline Grace Expired' || lic.error === 'License Expired')) {
+        try { await licenseHandler.revalidateOnline(); } catch (e) { /* noop */ }
+        lic = licenseHandler.getLicense();
+    }
+    lic.trial = licenseHandler.getTrialStatus();
+    return lic;
+});
+
+ipcMain.handle('license:revalidate', async () => {
+    return licenseHandler.revalidateOnline();
+});
+
+ipcMain.handle('license:trial-start', async () => {
+    return licenseHandler.startTrial();
+});
+
+ipcMain.handle('license:trial-status', async () => {
+    return licenseHandler.getTrialStatus();
+});
+
+ipcMain.handle('license:deactivate', async () => {
+    return licenseHandler.deactivate();
+});
+
+ipcMain.handle('license:remote-wipe-check', async () => {
+    const revoked = await licenseHandler.checkRemoteWipe();
+    return { revoked };
 });
 
 ipcMain.handle('license:activate', async (event, name, key) => {
@@ -456,6 +511,159 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText) => {
     } catch (e) {
         return { success: false, error: e.message };
     }
+});
+
+
+// --- AI Assistant (OpenAI-compatible: Ollama / llama.cpp / LM Studio / OpenAI) ---
+ipcMain.handle('ai:speak', async (event, text) => {
+    return new Promise((resolve) => {
+        try {
+            const clean = String(text || '').replace(/[<>]/g, '').slice(0, 800);
+            if (!clean.trim()) return resolve({ success: false, error: 'Texto vacío' });
+            const tmp = path.join(app.getPath('temp'), 'reparapp_tts_' + Date.now() + '.txt');
+            fs.writeFileSync(tmp, clean, 'utf8');
+            const safePath = tmp.replace(/'/g, "''");
+            const ps = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak([System.IO.File]::ReadAllText('" + safePath + "', [System.Text.Encoding]::UTF8));";
+            execFile('powershell', ['-NoProfile', '-Command', ps], { timeout: 60000, windowsHide: true }, (err) => {
+                try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e) {}
+                if (err) resolve({ success: false, error: err.message });
+                else resolve({ success: true });
+            });
+        } catch (e) { resolve({ success: false, error: e.message }); }
+    });
+});
+
+ipcMain.handle('ai:chat', async (event, payload = {}) => {
+    try {
+        let baseInput = String(payload.baseUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '');
+        baseInput = baseInput.replace('://localhost', '://127.0.0.1');
+        const url = /\/chat\/completions$/.test(baseInput) ? baseInput : (baseInput + '/chat/completions');
+        const headers = { 'Content-Type': 'application/json' };
+        if (payload.apiKey) headers['Authorization'] = 'Bearer ' + payload.apiKey;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 180000);
+        const response = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                model: payload.model,
+                messages: payload.messages || [],
+                max_tokens: payload.maxTokens || 280,
+                temperature: payload.temperature !== undefined ? payload.temperature : 0.2,
+                stream: false
+            }),
+            signal: controller.signal
+        });
+        clearTimeout(timer);
+        const raw = await response.text();
+        let data = null;
+        try { data = JSON.parse(raw); } catch (e) { /* noop */ }
+        if (!response.ok) {
+            const msg = (data && (data.error?.message || data.error || data.message)) || raw.slice(0, 200) || response.statusText;
+            return { success: false, error: 'HTTP ' + response.status + ': ' + String(msg) };
+        }
+        const content = data?.choices?.[0]?.message?.content ?? data?.message?.content ?? data?.response ?? data?.choices?.[0]?.text;
+        if (!content) return { success: false, error: 'Respuesta vacía del modelo' };
+        return { success: true, text: String(content).trim() };
+    } catch (e) {
+        return { success: false, error: e.name === 'AbortError' ? 'Tiempo de espera agotado (180s)' : (e.message || String(e)) };
+    }
+});
+
+// --- Multimedia Tools (FFmpeg) ---
+function resolveFfmpegPath() {
+    if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
+    try {
+        const local = process.env.LOCALAPPDATA;
+        if (local) {
+            const links = path.join(local, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+            if (fs.existsSync(links)) return links;
+            const pkgRoot = path.join(local, 'Microsoft', 'WinGet', 'Packages');
+            if (fs.existsSync(pkgRoot)) {
+                for (const alt of fs.readdirSync(pkgRoot)) {
+                    if (!/ffmpeg/i.test(alt)) continue;
+                    const pkgDir = path.join(pkgRoot, alt);
+                    let subs = [];
+                    try { subs = fs.readdirSync(pkgDir); } catch (e) { continue; }
+                    for (const sub of subs) {
+                        const exe = path.join(pkgDir, sub, 'bin', 'ffmpeg.exe');
+                        if (fs.existsSync(exe)) return exe;
+                    }
+                }
+            }
+        }
+    } catch (e) { /* fallback PATH */ }
+    return 'ffmpeg';
+}
+
+
+ipcMain.handle('multimedia:select-file', async (event) => {
+    try {
+        const result = await dialog.showOpenDialog(mainWindow, {
+            title: 'Seleccionar archivo multimedia',
+            properties: ['openFile'],
+            filters: [
+                { name: 'Vídeo', extensions: ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp'] },
+                { name: 'Audio', extensions: ['mp3', 'wav', 'aac', 'm4a', 'ogg', 'flac'] },
+                { name: 'Todos', extensions: ['*'] }
+            ]
+        });
+        if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
+        return { success: true, filePath: result.filePaths[0] };
+    } catch (e) { return { success: false, error: e.message }; }
+});
+
+ipcMain.handle('multimedia:run', async (event, payload) => {
+    const action = String(payload && payload.action || '').toUpperCase();
+    const inputPath = payload && payload.inputPath;
+    if (!inputPath || !fs.existsSync(inputPath)) return { success: false, error: 'El archivo de entrada no existe' };
+    const outDir = path.join(app.getPath('temp'), 'reparapp_multimedia');
+    try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (e) { return { success: false, error: e.message }; }
+    const ts = Date.now();
+    let outputPath = '';
+    let args = [];
+    const ext = String(payload.format || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    if (action === 'EXTRACT_AUDIO') {
+        outputPath = path.join(outDir, `audio_${ts}.mp3`);
+        args = ['-y', '-i', inputPath, '-vn', '-acodec', 'libmp3lame', outputPath];
+    } else if (action === 'COMPRESS_VIDEO') {
+        outputPath = path.join(outDir, `video_comp_${ts}.mp4`);
+        args = ['-y', '-i', inputPath, '-vcodec', 'libx264', '-crf', '23', outputPath];
+    } else if (action === 'CONVERT_FORMAT') {
+        const targetExt = ext || 'mp4';
+        outputPath = path.join(outDir, `convert_${ts}.${targetExt}`);
+        args = ['-y', '-i', inputPath, outputPath];
+    } else if (action === 'TRIM_VIDEO') {
+        const ss = Number(payload.start || 0);
+        const dur = Number(payload.duration || 0);
+        if (!(dur > 0)) return { success: false, error: 'Duración inválida' };
+        outputPath = path.join(outDir, `video_trim_${ts}.mp4`);
+        args = ['-y', '-ss', String(ss), '-i', inputPath, '-t', String(dur), '-c', 'copy', outputPath];
+    } else {
+        return { success: false, error: 'Acción no soportada' };
+    }
+    return new Promise((resolve) => {
+        try {
+            const ffmpegBin = resolveFfmpegPath();
+            execFile(ffmpegBin, args, { timeout: 10 * 60 * 1000, windowsHide: true }, (error, stdout, stderr) => {
+                if (error) {
+                    const missing = error.code === 'ENOENT';
+                    const detail = String(stderr || error.message || '').split('\n').slice(-6).join(' | ');
+                    resolve({ success: false, error: missing ? 'FFmpeg no está instalado o no está en el PATH del sistema' : (detail || error.message) });
+                } else {
+                    resolve({ success: true, outputPath });
+                }
+            });
+        } catch (e) { resolve({ success: false, error: e.message }); }
+    });
+});
+
+ipcMain.handle('multimedia:open-output', async (event, outputPath) => {
+    try {
+        if (!outputPath || !fs.existsSync(outputPath)) return { success: false, error: 'Archivo no encontrado' };
+        const err = await shell.openPath(outputPath);
+        return err ? { success: false, error: err } : { success: true };
+    } catch (e) { return { success: false, error: e.message }; }
 });
 
 // --- Google OAuth Handlers ---

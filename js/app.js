@@ -55,7 +55,7 @@ class App {
 
                 if (!licenseManager.isLicensed) {
                     if (licenseManager.isInTrial) {
-                        this.showToast(`MODO PRUEBA: Tienes ${licenseManager.trialRemainingDays} días para activar ReparApp.`, 'info');
+                        this.showToast(`MODO PRUEBA: Tienes ${licenseManager.trialRemainingDays} días para activar ReparApp Premium.`, 'info');
                     } else {
                         // Trial agotado y sin licencia -> BLOQUEAR
                         const overlay = document.getElementById('license-overlay');
@@ -79,6 +79,7 @@ class App {
 
             // Inicializar sync manager
             await syncManager.init();
+            this._startAutoSyncPolling();
 
             // Inicializar navegación
             await navigation.init();
@@ -96,8 +97,12 @@ class App {
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
             try { if (window.providersUI) await window.providersUI.init(); } catch (e) { console.error('Error init providersUI', e); }
             try { if (window.statsUI) await window.statsUI.init(); } catch (e) { console.error('Error init statsUI', e); }
+            try { if (window.rmaUI) await window.rmaUI.init(); } catch (e) { console.error('Error init rmaUI', e); }
+            try { if (window.multimediaUI) window.multimediaUI.init(); } catch (e) { console.error('Error init multimediaUI', e); }
+            try { if (window.aiUI) window.aiUI.init(); } catch (e) { console.error('Error init aiUI', e); }
             try { if (window.googleCalendar) await window.googleCalendar.init(); } catch (e) { console.error('Error init googleCalendar', e); }
             try { if (window.googleDriveManager) await window.googleDriveManager.init(); } catch (e) { console.error('Error init googleDriveManager', e); }
+            try { if (window.BackgroundWorkers) await window.BackgroundWorkers.init(); } catch (e) { console.error('Error init BackgroundWorkers', e); }
 
             // Actualizar estado de conexión Google en la UI
             try { if (window.settingsUI) window.settingsUI.updateCalendarUI(); } catch (e) { console.error('Error updateCalendarUI', e); }
@@ -122,7 +127,11 @@ class App {
                 const idsToDelete = [
                     '35d2c352-409b-4601-a959-5c9d88f07c05', // MaracaiboRepair
                     '6f66302b-1359-4879-b048-c93e519c9166',  // MaracaiboRepair with space
-                    '2ef260d2-a919-48bb-9787-01bcf76ba51b'   // Sucursal Principal
+                    '2ef260d2-a919-48bb-9787-01bcf76ba51b',  // Sucursal Principal
+                    '24fe7c9c-4735-453e-9bb8-4a6540920a8b',  // Duplicate REPARAL0
+                    '161cfda2-f8d2-45cd-8744-08a88470a2e4',  // Duplicate REPARAL0
+                    '3855d9b8-f048-4fdb-8c0d-f660517fa2b6',  // Duplicate REPARAL0
+                    'ecf77f38-dcb8-456d-8bda-ce89d803625f'   // Duplicate Reparalo
                 ];
                 for (const id of idsToDelete) {
                     try {
@@ -208,15 +217,42 @@ class App {
     }
 
     /**
+     * Sincronización periódica automática Windows ↔ Android (cada 15 s + al recuperar foco).
+     * Evita solapamientos; SyncManager.sync ya ignora llamadas concurrentes.
+     */
+    _startAutoSyncPolling() {
+        if (this._autoSyncTimer) clearInterval(this._autoSyncTimer);
+        const trySync = () => {
+            try {
+                if (!window.syncManager || !window.supabaseClient) return;
+                if (!window.supabaseClient.checkConfiguration()) return;
+                if (!window.supabaseClient.isConfigured) return;
+                if (!localStorage.getItem('supabase_access_token')) return;
+                if (window.syncManager.isSyncing) return;
+                window.syncManager.sync(false).catch(e => console.warn('Auto-sync:', e && e.message ? e.message : e));
+            } catch (e) { console.warn('Auto-sync error:', e); }
+        };
+        this._autoSyncTimer = setInterval(() => {
+            if (document.visibilityState === 'hidden') return;
+            trySync();
+        }, 15000);
+        window.addEventListener('focus', trySync, { passive: true });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') trySync();
+        });
+    }
+
+    /**
      * Aplica el tema guardado (Oscuro o Claro)
      */
     async applyTheme() {
         try {
             const theme = await db.getConfig('app_theme') || 'dark';
+            document.documentElement.classList.remove('light-theme', 'midnight-theme');
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
-            } else {
-                document.documentElement.classList.remove('light-theme');
+            } else if (theme === 'midnight') {
+                document.documentElement.classList.add('midnight-theme');
             }
             this.updateThemeUI(theme);
         } catch (e) {
@@ -228,10 +264,11 @@ class App {
      * Cambia el tema de la aplicación
      */
     async setTheme(theme) {
+        document.documentElement.classList.remove('light-theme', 'midnight-theme');
         if (theme === 'light') {
             document.documentElement.classList.add('light-theme');
-        } else {
-            document.documentElement.classList.remove('light-theme');
+        } else if (theme === 'midnight') {
+            document.documentElement.classList.add('midnight-theme');
         }
 
         await db.saveConfig('app_theme', theme);
@@ -240,10 +277,15 @@ class App {
         // Actualizar meta theme-color para navegadores móviles
         const metaThemeColor = document.querySelector('meta[name="theme-color"]');
         if (metaThemeColor) {
-            metaThemeColor.setAttribute('content', theme === 'light' ? '#f0f2f5' : '#000000');
+            metaThemeColor.setAttribute('content', theme === 'light' ? '#f0f2f5' : (theme === 'midnight' ? '#050814' : '#000000'));
         }
 
-        this.showToast(theme === 'light' ? 'Modo claro activado' : 'Modo oscuro activado', 'info');
+        const themeNames = {
+            'dark': 'Cyberpunk Neón',
+            'midnight': 'Elegante Midnight',
+            'light': 'Claro Profesional'
+        };
+        this.showToast(`Tema ${themeNames[theme] || theme} activado`, 'info');
     }
 
     /**
@@ -255,17 +297,39 @@ class App {
     }
 
     async setAccentColor(color) {
-        document.documentElement.style.setProperty('--theme-border', color);
-        document.documentElement.style.setProperty('--theme-border-glow', '0 0 8px ' + color.replace(')', ',0.15)').replace('rgb', 'rgba'));
-        document.documentElement.style.setProperty('--theme-bg', color.replace(')', ',0.05)').replace('rgb', 'rgba'));
-        document.documentElement.style.setProperty('--theme-hover', color.replace(')', ',0.1)').replace('rgb', 'rgba'));
+        if (!color) return;
+
+        const hexToRgba = (hex, alpha) => {
+            let c = hex.replace('#', '').trim();
+            if (c.length === 3) c = c.split('').map(x => x + x).join('');
+            const num = parseInt(c, 16);
+            if (isNaN(num)) return color;
+            return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+        };
+
+        const rgbaGlow = color.startsWith('#') ? hexToRgba(color, 0.4) : color;
+        const rgbaBg = color.startsWith('#') ? hexToRgba(color, 0.08) : color;
+        const rgbaHover = color.startsWith('#') ? hexToRgba(color, 0.18) : color;
+
+        const root = document.documentElement;
+        root.style.setProperty('--cyber-cyan', color);
+        root.style.setProperty('--electric-blue', color);
+        root.style.setProperty('--accent-color', color);
+        root.style.setProperty('--theme-border', color);
+        root.style.setProperty('--theme-border-glow', `0 0 12px ${rgbaGlow}`);
+        root.style.setProperty('--theme-bg', rgbaBg);
+        root.style.setProperty('--theme-hover', rgbaHover);
+        root.style.setProperty('--border-glow', `0 0 10px ${rgbaGlow}`);
+        root.style.setProperty('--glow-blue', `0 0 12px ${rgbaGlow}, 0 0 24px ${rgbaGlow}`);
+        root.style.setProperty('--gradient-accent', `linear-gradient(135deg, ${color}, ${rgbaGlow})`);
+
         await db.saveConfig('accent_color', color);
-        var sel = document.getElementById('theme-color-select');
+        const sel = document.getElementById('theme-color-select');
         if (sel) sel.value = color;
     }
 
     async loadAccentColor() {
-        var color = await db.getConfig('accent_color');
+        const color = await db.getConfig('accent_color');
         if (color) await this.setAccentColor(color);
     }
 
@@ -375,7 +439,8 @@ class App {
             // Pequeño delay para UX (que parezca que procesa)
             await new Promise(r => setTimeout(r, 800));
 
-            if (await licenseManager.activate(name, key)) {
+            const result = await licenseManager.activate(name, key);
+            if (result && result.success) {
                 overlay.style.display = 'none';
                 this.showInfoModal({
                     type: 'success',
@@ -384,8 +449,11 @@ class App {
                 });
             } else {
                 errorMsg.style.display = 'block';
+                if (result && result.error) {
+                    errorMsg.innerText = result.error;
+                }
                 inputKey.style.borderColor = '#ef4444';
-                inputKey.classList.add('shake'); // Asumiendo que existe o no pasa nada
+                inputKey.classList.add('shake');
                 btn.textContent = i18n.t('wiz_retry');
                 btn.disabled = false;
             }
@@ -719,7 +787,8 @@ class App {
 
             // Reparaciones recientes (últimos 7 días)
             try {
-                const allReps = await db.getAllReparaciones();
+                let allReps = await db.getAllReparaciones();
+                if (window.sucursalesUI) allReps = window.sucursalesUI.filterByBranch(allReps);
                 const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
                 const recentCount = allReps.filter(r => r.fecha_creacion >= sevenDaysAgo).length;
                 const recentEl = document.getElementById('stat-recientes');
@@ -730,7 +799,8 @@ class App {
 
             // Cargar citas próximas
             try {
-                const citas = await db.getAllCitas();
+                let citas = await db.getAllCitas();
+                if (window.sucursalesUI) citas = window.sucursalesUI.filterByBranch(citas);
                 const now = new Date();
                 const todayStr = now.toISOString().split('T')[0];
                 const upcoming = citas
@@ -1334,6 +1404,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const btnInv = document.getElementById('btn-add-factura');
+    if (btnInv) {
+        btnInv.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (window.invoicesUI) window.invoicesUI.openModal();
+        }, { passive: false });
+    }
+
+    const btnSync = document.getElementById('btn-sync-dashboard');
     if (btnSync) {
         btnSync.addEventListener('touchstart', (e) => {
             e.preventDefault();
