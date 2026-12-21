@@ -699,15 +699,50 @@ class POSUI {
                 factura.metodo_pago = this.paymentMethod ? this.paymentMethod.toUpperCase() : 'EFECTIVO';
             }
 
-            const savedInvoice = await db.saveFactura(factura);
+            let savedInvoice = await db.saveFactura(factura);
             const invoiceId = savedInvoice.id;
+
+            // Cadena fiscal Veri*Factu para tickets de TPV
+            try {
+                if (window.VerifactuHasher && ['FAC', 'T', 'FR'].includes(VerifactuHasher._tipoDocumento(savedInvoice)) && !(savedInvoice.excluido_fiscal || savedInvoice.excluidoFiscal)) {
+                    savedInvoice.desglose_iva = VerifactuHasher.serializarDesgloseIva(VerifactuHasher.calcularDesgloseIva(savedInvoice));
+                    savedInvoice.desgloseIva = savedInvoice.desglose_iva;
+                    await db.saveFactura(savedInvoice);
+                    savedInvoice = await db.getFactura(savedInvoice.id) || savedInvoice;
+                    const prevEvento = await db.getLastVerifactuEvento(savedInvoice.sucursal_id || savedInvoice.sucursalId || null);
+                    const eventoFiscal = await VerifactuHasher.generarEventoFiscalDesdeFactura(savedInvoice, 'EMISION', null, prevEvento);
+                    await db.addVerifactuEvento(eventoFiscal);
+                    savedInvoice.hashVerifactu = eventoFiscal.hashEvento;
+                    savedInvoice.verifactuSecuencia = eventoFiscal.secuencia;
+                    savedInvoice.hashEventoId = eventoFiscal.id;
+                    await db.saveFactura(savedInvoice);
+                }
+            } catch (vfErr) { console.warn('POS Veri*Factu error:', vfErr); }
 
             // Update Stock
             for (const item of this.cart) {
                 const product = await db.getProduct(item.product.id);
                 if (product && product.type !== 'service') {
-                    product.stock = (parseInt(product.stock) || 0) - item.qty;
+                    const oldStock = parseInt(product.stock) || 0;
+                    const newStock = oldStock - item.qty;
+                    product.stock = newStock;
                     await db.saveProduct(product);
+                    try {
+                        await db.addStockMovement({
+                            productId: product.id,
+                            productoNombre: product.nombre || product.name || '',
+                            cantidad: item.qty,
+                            tipo: 'SALIDA',
+                            motivo: 'VENTA',
+                            stockAnterior: oldStock,
+                            stockNuevo: newStock,
+                            referenciaId: invoiceId,
+                            sucursalId: await db.getSelectedSucursalId().catch(() => 'default') || 'default',
+                            sucursal_id: await db.getSelectedSucursalId().catch(() => 'default') || 'default',
+                            fecha: Date.now(),
+                            synced: false
+                        });
+                    } catch (mvErr) { console.warn('POS stock movement error:', mvErr); }
                 }
             }
 
