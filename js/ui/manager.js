@@ -46,12 +46,13 @@ class ManagerUI {
     async loadSettings() {
         const accountingMode = await db.getConfig('accounting_mode') || 'spain';
         const annualView = await db.getConfig('gestor_annual_view');
+        this.isAnnualView = annualView === true || annualView === 'true';
         const intlToggle = document.getElementById('gestor-intl-mode');
         const reportToggle = document.getElementById('gestor-report-view');
 
         // Logic sync: if mode is international, force toggle but keep db state
         if (intlToggle) intlToggle.checked = accountingMode === 'international';
-        if (reportToggle) reportToggle.checked = annualView === true || annualView === 'true';
+        if (reportToggle) reportToggle.checked = this.isAnnualView;
 
         this.applyInternationalMode(accountingMode === 'international');
     }
@@ -335,7 +336,7 @@ class ManagerUI {
     }
 
     updateGestorPeriodChips() {
-        const annual = !!document.getElementById('gestor-report-view')?.checked;
+        const annual = !!this.isAnnualView;
         const active = annual ? 'Anual' : String(this.currentQuarter || '1T');
         document.querySelectorAll('#gestor-period-chips .period-chip').forEach(chip => {
             const selected = chip.dataset.period === active;
@@ -348,13 +349,12 @@ class ManagerUI {
 
     async setGestorPeriod(period) {
         try {
-            const cb = document.getElementById('gestor-report-view');
             if (period === 'Anual') {
+                this.isAnnualView = true;
                 await db.saveConfig('gestor_annual_view', true);
-                if (cb) cb.checked = true;
             } else {
+                this.isAnnualView = false;
                 await db.saveConfig('gestor_annual_view', false);
-                if (cb) cb.checked = false;
                 this.currentQuarter = period;
                 const sel = document.getElementById('gestor-quarter');
                 if (sel) sel.value = period;
@@ -862,6 +862,7 @@ class ManagerUI {
     async renderDashboard() {
         const annualView = await db.getConfig('gestor_annual_view');
         const isAnnual = annualView === true || annualView === 'true';
+        this.isAnnualView = isAnnual;
         const accountingMode = await db.getConfig('accounting_mode') || 'spain';
         const isIntl = accountingMode === 'international';
 
