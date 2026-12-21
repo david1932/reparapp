@@ -198,6 +198,7 @@ class ManagerUI {
             reportToggle.addEventListener('change', async (e) => {
                 const isAnnual = e.target.checked;
                 await db.saveConfig('gestor_annual_view', isAnnual);
+                this.updateGestorPeriodChips();
                 this.renderDashboard();
             });
         }
@@ -207,7 +208,18 @@ class ManagerUI {
         document.getElementById('btn-export-quarter')?.addEventListener('click', () => this.exportQuarterData());
         document.getElementById('btn-export-year')?.addEventListener('click', () => this.exportYearData());
         document.getElementById('btn-fiscal-balance')?.addEventListener('click', () => this.openBalanceModal());
-        document.getElementById('btn-fiscal-amortizaciones')?.addEventListener('click', () => this.openFixedAssetsModal());
+        document.getElementById('btn-fiscal-amortizaciones')?.addEventListener('click', () => this.setGestorTab('bienes'));
+
+        // Pestañas Gestor (paridad Android: Trimestres / Ingresos / Gastos / Bienes)
+        document.querySelectorAll('.gestor-tab').forEach(btn => {
+            btn.addEventListener('click', () => this.setGestorTab(btn.dataset.gtab || 'trimestres'));
+        });
+        document.querySelectorAll('#gestor-period-chips .period-chip').forEach(chip => {
+            chip.addEventListener('click', () => this.setGestorPeriod(chip.dataset.period || 'Anual'));
+        });
+        document.getElementById('btn-add-bien-tab')?.addEventListener('click', () => this.openFixedAssetsModal());
+        const savedTab = localStorage.getItem('gestor_active_tab');
+        if (savedTab && ['trimestres','ingresos','gastos','bienes'].includes(savedTab)) this.setGestorTab(savedTab);
 
         // Add Concept Row
         document.getElementById('btn-add-concepto-row')?.addEventListener('click', () => {
@@ -295,12 +307,146 @@ class ManagerUI {
         // Filter Changes
         document.getElementById('gestor-quarter')?.addEventListener('change', (e) => {
             this.currentQuarter = e.target.value;
+            this.updateGestorPeriodChips();
             this.renderDashboard();
         });
         document.getElementById('gestor-year')?.addEventListener('change', (e) => {
             this.currentYear = parseInt(e.target.value);
             this.renderDashboard();
         });
+    }
+
+    setGestorTab(tab) {
+        const target = ['trimestres','ingresos','gastos','bienes'].includes(tab) ? tab : 'trimestres';
+        document.querySelectorAll('.gestor-tab').forEach(btn => {
+            const active = btn.dataset.gtab === target;
+            btn.classList.toggle('active', active);
+            btn.style.borderBottomColor = active ? 'var(--cyber-cyan)' : 'transparent';
+            btn.style.color = active ? 'var(--cyber-cyan)' : 'var(--text-secondary)';
+            btn.style.fontWeight = active ? '800' : '700';
+            btn.style.background = active ? 'rgba(0,240,255,0.06)' : 'transparent';
+        });
+        document.querySelectorAll('.gestor-tab-panel').forEach(panel => {
+            panel.style.display = panel.id === `gestor-tab-${target}` ? 'block' : 'none';
+        });
+        try { localStorage.setItem('gestor_active_tab', target); } catch (_) {}
+        if (target === 'bienes') this.renderBienesTab();
+        if (target === 'trimestres') this.renderGestorQuarterCards();
+    }
+
+    updateGestorPeriodChips() {
+        const annual = !!document.getElementById('gestor-report-view')?.checked;
+        const active = annual ? 'Anual' : String(this.currentQuarter || '1T');
+        document.querySelectorAll('#gestor-period-chips .period-chip').forEach(chip => {
+            const selected = chip.dataset.period === active;
+            chip.style.background = selected ? 'rgba(0,240,255,0.18)' : '#1A1A2E';
+            chip.style.borderColor = selected ? 'var(--cyber-cyan)' : 'rgba(0,240,255,0.25)';
+            chip.style.color = selected ? 'var(--cyber-cyan)' : '#fff';
+            chip.style.boxShadow = selected ? '0 0 10px rgba(0,240,255,0.25)' : 'none';
+        });
+    }
+
+    async setGestorPeriod(period) {
+        try {
+            const cb = document.getElementById('gestor-report-view');
+            if (period === 'Anual') {
+                await db.saveConfig('gestor_annual_view', true);
+                if (cb) cb.checked = true;
+            } else {
+                await db.saveConfig('gestor_annual_view', false);
+                if (cb) cb.checked = false;
+                this.currentQuarter = period;
+                const sel = document.getElementById('gestor-quarter');
+                if (sel) sel.value = period;
+            }
+            this.updateGestorPeriodChips();
+            await this.renderDashboard();
+        } catch (e) { console.warn('setGestorPeriod', e); }
+    }
+
+    async renderGestorQuarterCards() {
+        const host = document.getElementById('gestor-trimestres-cards');
+        if (!host || !window.FiscalEngine) return;
+        try {
+            const isIntl = (await db.getConfig('accounting_mode') || 'spain') === 'international';
+            const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
+            const fiscalMode = isIntl ? 'international' : (taxEntity === 'sociedad' ? 'sociedad' : 'autonomo');
+            const irpfCfg = parseFloat(await db.getConfig('tax_irpf'));
+            const intlYield = parseFloat(await db.getConfig('intl_yield_tax'));
+            const irpfRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (irpfCfg || 20) : 20);
+            const yieldTaxRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (Number.isFinite(intlYield) ? intlYield : 20) : 20);
+            const fe = new FiscalEngine();
+            const year = this.currentYear;
+            const summaries = await fe.calculateYearSummaries(year, fiscalMode, irpfRate, { yieldTaxRate });
+            const annual = await fe.calculateAnnualSummary(year, fiscalMode, irpfRate, { yieldTaxRate });
+            const fmt = (n) => this.formatPrice(FiscalEngine.round2(n));
+            const cardHtml = (s, isAnnual) => {
+                const accent = isAnnual ? 'var(--cyber-pink)' : (s.netProfit >= 0 ? 'var(--cyber-green)' : 'var(--danger)');
+                const title = isAnnual ? `RESUMEN ANUAL ${s.year}` : `TRIMESTRE ${s.quarter}T ${s.year}`;
+                const taxLabel = s.modelo130Exento ? '130 exento' : `${s.mode === 'sociedad' ? 'IS' : fiscalMode === 'international' ? 'Tax2' : 'IRPF 130'} ${fmt(s.model130Result)}`;
+                return `<div class="gestor-fiscal-card" data-period="${isAnnual ? 'Anual' : s.quarter + 'T'}" style="background:#090919;border:1px solid ${accent};border-radius:10px;padding:14px;cursor:pointer;box-shadow:0 0 12px rgba(0,240,255,.08);">
+                    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+                        <div>
+                            <div style="font-size:.85rem;font-weight:800;color:var(--cyber-cyan);letter-spacing:.8px;">${title}</div>
+                            <div style="font-size:.76rem;color:var(--text-secondary);margin-top:5px;">Ingresos ${fmt(s.income)} · Gastos ${fmt(s.expenses)} · Amortización ${fmt(s.amortizacion || 0)}</div>
+                            <div style="font-size:.74rem;color:var(--text-secondary);margin-top:3px;">IVA 303 <b style="color:${s.model303Result >= 0 ? 'var(--cyber-cyan)' : 'var(--cyber-green)'};">${fmt(s.model303Result)}</b> · ${taxLabel}</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-size:1.25rem;font-weight:900;color:${accent};">${fmt(s.netProfit)}</div>
+                            <div style="font-size:.7rem;color:var(--text-muted);">Resultado</div>
+                        </div>
+                    </div>
+                </div>`;
+            };
+            host.innerHTML = cardHtml(annual, true) + summaries.map(s => cardHtml(s, false)).join('');
+            host.querySelectorAll('.gestor-fiscal-card').forEach(card => {
+                card.addEventListener('click', () => {
+                    const p = card.dataset.period || 'Anual';
+                    this.setGestorPeriod(p);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+            });
+        } catch (e) { console.warn('renderGestorQuarterCards', e); }
+    }
+
+    async renderBienesTab() {
+        const host = document.getElementById('bienes-list');
+        if (!host) return;
+        try {
+            const year = this.currentYear;
+            const allAssets = await db.getAllFixedAssets().catch(() => []);
+            const assets = this._filterBranchAssets(allAssets);
+            const totalAnio = FiscalEngine.acumuladaAnual(assets, year);
+            const yl = document.getElementById('bienes-year-label');
+            if (yl) yl.textContent = String(year);
+            const totalEl = document.getElementById('bienes-total');
+            if (totalEl) totalEl.textContent = this.formatPrice(FiscalEngine.round2(totalAnio));
+            if (!assets.length) {
+                host.innerHTML = `<div style="text-align:center;padding:28px;color:var(--text-secondary);"><div style="font-size:2rem;margin-bottom:8px;">🏗️</div>Sin bienes registrados</div>`;
+                return;
+            }
+            host.innerHTML = assets.map(a => {
+                const cuota = FiscalEngine.cuotaAnual(a, year);
+                const adq = new Date(a.fechaAdquisicion).toLocaleDateString('es-ES');
+                return `<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px;border:1px solid rgba(0,240,255,.25);border-radius:10px;background:#090919;flex-wrap:wrap;">
+                    <div style="flex:1;min-width:200px;">
+                        <div style="font-weight:800;color:#fff;font-size:.95rem;">${this.escapeHtml(a.nombre || 'Bien')}</div>
+                        <div style="font-size:.78rem;color:var(--text-secondary);margin-top:4px;">${this.escapeHtml(a.categoria || 'INFORMATICA')} · ${FiscalEngine.num(a.porcentajeAnual, 25)}% anual</div>
+                        <div style="font-size:.78rem;color:var(--text-secondary);">Adquisición: ${this.formatPrice(FiscalEngine.num(a.valorAdquisicion, 0))} · ${adq}</div>
+                        ${FiscalEngine.num(a.ivaSoportado, 0) > 0 ? `<div style="font-size:.78rem;color:var(--text-secondary);">IVA 303: ${this.formatPrice(FiscalEngine.num(a.ivaSoportado, 0))}</div>` : ''}
+                        <div style="font-size:.84rem;font-weight:700;color:var(--cyber-cyan);margin-top:5px;">Cuota ${year}: ${this.formatPrice(FiscalEngine.round2(cuota))}</div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary btn-fa-del-tab" data-id="${this.escapeHtml(a.id)}" style="color:var(--danger);border-color:var(--danger);">🗑️ Eliminar</button>
+                </div>`;
+            }).join('');
+            host.querySelectorAll('.btn-fa-del-tab').forEach(btn => btn.onclick = async () => {
+                if (!confirm('¿Eliminar este bien?')) return;
+                await db.deleteFixedAsset(btn.dataset.id);
+                await this.renderBienesTab();
+                await this.renderDashboard();
+                app.showToast('Bien eliminado', 'success');
+            });
+        } catch (e) { console.warn('renderBienesTab', e); }
     }
 
     // Custom Confirm Dialog
@@ -722,6 +868,9 @@ class ManagerUI {
         // Update labels
         this.applyInternationalMode(isIntl);
         this.checkVerifactuIntegrity();
+        this.updateGestorPeriodChips();
+        this.renderGestorQuarterCards();
+        if (document.getElementById('gestor-tab-bienes')?.style.display === 'block') this.renderBienesTab();
 
         // Update title based on view
         const summaryTitle = document.getElementById('ges-summary-title');
@@ -1561,7 +1710,7 @@ class ManagerUI {
                 ivaSoportado: parseFloat(modal.querySelector('#fa-iva').value) || 0
             });
             close();
-            this.openFixedAssetsModal();
+            await this.renderBienesTab();
             this.renderDashboard();
             app.showToast('Bien añadido', 'success');
         };
@@ -1569,7 +1718,7 @@ class ManagerUI {
             if (!confirm('¿Eliminar este bien?')) return;
             await db.deleteFixedAsset(btn.dataset.id);
             close();
-            this.openFixedAssetsModal();
+            await this.renderBienesTab();
             this.renderDashboard();
         });
     }

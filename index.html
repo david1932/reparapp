@@ -469,303 +469,214 @@
             <!-- VISTA GESTOR (HACIENDA) -->
             <div id="view-gestor" class="view" style="overflow-y: auto; height: 100%;">
                 <!-- Styled Header -->
-                <header class="content-header" style="margin-bottom: 24px;">
+                <header class="content-header" style="margin-bottom: 16px;">
                     <div>
                         <h1 class="page-title" style="display: flex; align-items: center; gap: 12px;">
                             <span style="font-size: 1.5em;">💼</span> <span data-i18n="ges_title">Gestor Fiscal</span>
                         </h1>
                         <p class="text-subtitle" style="color: var(--text-secondary); margin-top: 4px;">
-                            <span data-i18n="ges_subtitle">Control de gastos, ingresos y obligaciones fiscales
-                                (Hacienda)</span>
+                            <span data-i18n="ges_subtitle">Control de gastos, ingresos y obligaciones fiscales (Hacienda)</span>
                         </p>
                     </div>
-
                 </header>
 
-                <div id="gestor-verifactu-warning" style="display:none;margin-bottom:16px;padding:12px 14px;border:1px solid var(--status-error,#ef4444);border-radius:8px;background:rgba(239,68,68,.08);color:var(--status-error,#ef4444);font-size:.85rem;line-height:1.45;"></div>
+                <div id="gestor-verifactu-warning" style="display:none;margin-bottom:12px;padding:12px 14px;border:1px solid var(--status-error,#ef4444);border-radius:8px;background:rgba(239,68,68,.08);color:var(--status-error,#ef4444);font-size:.85rem;line-height:1.45;"></div>
 
-                <!-- Panel: Resumen Fiscal (Cyberpunk Style) -->
-                <div class="gestor-panel"
-                    style="background: #090919; border: 1px solid var(--cyber-cyan); border-left: 4px solid var(--cyber-cyan); border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 0 20px rgba(0, 240, 255, 0.15);">
-                    <div class="panel-header"
-                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 240, 255, 0.2);">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-size: 1.5em; filter: drop-shadow(0 0 8px var(--cyber-cyan));">📊</span>
-                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--cyber-cyan); text-shadow: 0 0 8px rgba(0, 240, 255, 0.4); letter-spacing: 1px; text-transform: uppercase;"
-                                data-i18n="ges_quarterly_summary" id="ges-summary-title">Resumen Trimestral</h2>
-                        </div>
-                        <div style="display: flex; gap: 16px; align-items: center;">
-                            <!-- International Mode Toggle -->
-                            <label
-                                style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer;">
-                                <input type="checkbox" id="gestor-intl-mode">
-                                <span data-i18n="ges_intl_mode">Intl. Mode</span>
-                            </label>
-                            <!-- Report View Toggle -->
-                            <label
-                                style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer;">
-                                <span data-i18n="ges_view_annual">Anual</span>
-                                <input type="checkbox" id="gestor-report-view">
-                                <span data-i18n="ges_view_monthly">Mensual</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="grid-dashboard"
-                        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
-                        <div class="stat-card"
-                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(0, 240, 255, 0.3); text-align: center; box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);">
-                            <div style="font-size: 2rem; margin-bottom: 8px;">🧾</div>
-                            <div class="stat-title label-iva-pay"
-                                style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
-                                data-i18n="ges_tax_iva_pay">IVA a Pagar (Mod. 303)</div>
-                            <div class="stat-value" id="tax-iva-balance"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-cyan); text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);">0.00 €</div>
-                            <div class="stat-change label-breakdown"
-                                style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
-                                data-i18n="ges_iva_breakdown">Devengado - Deducible</div>
-                        </div>
-                        <div class="stat-card"
-                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(255, 0, 85, 0.3); text-align: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.1);">
-                            <div style="font-size: 2rem; margin-bottom: 8px;">💰</div>
-                            <div class="stat-title label-irpf"
-                                style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
-                                data-i18n="ges_tax_irpf">IRPF (Mod. 130)</div>
-                            <div class="stat-value" id="tax-irpf-balance"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 10px rgba(255, 0, 85, 0.5);">0.00 €
+                <!-- Pestañas Gestor (paridad Android: Trimestres / Ingresos / Gastos / Bienes) -->
+                <div id="gestor-tabs" style="display:flex; gap:4px; border-bottom:2px solid rgba(0,240,255,.25); margin-bottom:16px;">
+                    <button type="button" class="gestor-tab active" data-gtab="trimestres" style="flex:1;padding:11px 8px;background:transparent;border:none;border-bottom:3px solid var(--cyber-cyan);color:var(--cyber-cyan);font-weight:800;font-size:.82rem;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;">📊 Trimestres</button>
+                    <button type="button" class="gestor-tab" data-gtab="ingresos" style="flex:1;padding:11px 8px;background:transparent;border:none;border-bottom:3px solid transparent;color:var(--text-secondary);font-weight:700;font-size:.82rem;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;">📈 Ingresos</button>
+                    <button type="button" class="gestor-tab" data-gtab="gastos" style="flex:1;padding:11px 8px;background:transparent;border:none;border-bottom:3px solid transparent;color:var(--text-secondary);font-weight:700;font-size:.82rem;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;">📉 Gastos</button>
+                    <button type="button" class="gestor-tab" data-gtab="bienes" style="flex:1;padding:11px 8px;background:transparent;border:none;border-bottom:3px solid transparent;color:var(--text-secondary);font-weight:700;font-size:.82rem;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;">🏗️ Bienes</button>
+                </div>
+
+                <!-- ================= TAB TRIMESTRES ================= -->
+                <div id="gestor-tab-trimestres" class="gestor-tab-panel">
+                    <div class="gestor-panel"
+                        style="background: #090919; border: 1px solid var(--cyber-cyan); border-left: 4px solid var(--cyber-cyan); border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 0 20px rgba(0, 240, 255, 0.12);">
+                        <div class="panel-header"
+                            style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 240, 255, 0.2); flex-wrap:wrap; gap:10px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="font-size: 1.4em; filter: drop-shadow(0 0 8px var(--cyber-cyan));">📊</span>
+                                <h2 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--cyber-cyan); text-shadow: 0 0 8px rgba(0, 240, 255, 0.4); letter-spacing: 1px; text-transform: uppercase;"
+                                    data-i18n="ges_quarterly_summary" id="ges-summary-title">Resumen Trimestral</h2>
                             </div>
-                            <div class="stat-change"
-                                style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
-                                data-i18n="ges_irpf_breakdown">Pago fracc. est.</div>
+                            <div style="display: flex; gap: 16px; align-items: center; flex-wrap:wrap;">
+                                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer;">
+                                    <input type="checkbox" id="gestor-intl-mode">
+                                    <span data-i18n="ges_intl_mode">Intl. Mode</span>
+                                </label>
+                                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer;">
+                                    <span data-i18n="ges_view_annual">Anual</span>
+                                    <input type="checkbox" id="gestor-report-view">
+                                    <span data-i18n="ges_view_monthly">Mensual</span>
+                                </label>
+                            </div>
                         </div>
-                        <div class="stat-card"
-                            style="background: #050512; border-radius: 8px; padding: 20px; border: 1px solid rgba(57, 255, 20, 0.3); text-align: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.1);">
-                            <div style="font-size: 2rem; margin-bottom: 8px;">📈</div>
-                            <div class="stat-title label-net-result"
-                                style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;"
-                                data-i18n="ges_net_result">Resultado Neto</div>
-                            <div class="stat-value" id="tax-net-result"
-                                style="font-size: 1.75rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 10px rgba(57, 255, 20, 0.5);">0.00 €</div>
-                            <div class="stat-change"
-                                style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;"
-                                data-i18n="ges_net_breakdown">Ingresos - Gastos</div>
+
+                        <!-- Chips de periodo como Android: 1T 2T 3T 4T Anual -->
+                        <div id="gestor-period-chips" style="display:flex; gap:4px; margin-bottom:12px; flex-wrap:wrap;">
+                            <button type="button" class="period-chip" data-period="1T" style="flex:1;min-width:54px;height:38px;border-radius:4px;border:1px solid rgba(0,240,255,.3);background:#1A1A2E;color:#fff;font-weight:700;font-size:.78rem;cursor:pointer;">1T</button>
+                            <button type="button" class="period-chip" data-period="2T" style="flex:1;min-width:54px;height:38px;border-radius:4px;border:1px solid rgba(0,240,255,.3);background:#1A1A2E;color:#fff;font-weight:700;font-size:.78rem;cursor:pointer;">2T</button>
+                            <button type="button" class="period-chip" data-period="3T" style="flex:1;min-width:54px;height:38px;border-radius:4px;border:1px solid rgba(0,240,255,.3);background:#1A1A2E;color:#fff;font-weight:700;font-size:.78rem;cursor:pointer;">3T</button>
+                            <button type="button" class="period-chip" data-period="4T" style="flex:1;min-width:54px;height:38px;border-radius:4px;border:1px solid rgba(0,240,255,.3);background:#1A1A2E;color:#fff;font-weight:700;font-size:.78rem;cursor:pointer;">4T</button>
+                            <button type="button" class="period-chip" data-period="Anual" style="flex:1;min-width:64px;height:38px;border-radius:4px;border:1px solid rgba(0,240,255,.3);background:#1A1A2E;color:#fff;font-weight:700;font-size:.78rem;cursor:pointer;">Anual</button>
                         </div>
-                    </div>
-                    <!-- Carry-forward indicator -->
-                    <div id="tax-carryforward" style="display:none;margin-top:12px;padding:8px 14px;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;border-radius:6px;font-size:0.85rem;font-weight:500;color:var(--text-primary);"></div>
-                    <!-- Export Controls -->
-                    <div
-                        style="margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 240, 255, 0.2); display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-                        <span style="font-size: 0.85rem; color: var(--cyber-cyan); font-weight: 600;"
-                            data-i18n="ges_export_title">Exportar:</span>
-                        <select id="export-month-select" class="form-select" style="width: 120px; background: #050512; border: 1px solid rgba(0, 240, 255, 0.3); color: var(--text-primary);">
-                            <option value="1" data-i18n="month_jan">Enero</option>
-                            <option value="2" data-i18n="month_feb">Febrero</option>
-                            <option value="3" data-i18n="month_mar">Marzo</option>
-                            <option value="4" data-i18n="month_apr">Abril</option>
-                            <option value="5" data-i18n="month_may">Mayo</option>
-                            <option value="6" data-i18n="month_jun">Junio</option>
-                            <option value="7" data-i18n="month_jul">Julio</option>
-                            <option value="8" data-i18n="month_aug">Agosto</option>
-                            <option value="9" data-i18n="month_sep">Septiembre</option>
-                            <option value="10" data-i18n="month_oct">Octubre</option>
-                            <option value="11" data-i18n="month_nov">Noviembre</option>
-                            <option value="12" data-i18n="month_dec">Diciembre</option>
-                        </select>
-                        <button class="btn btn-secondary btn-sm" id="btn-export-month"
-                            data-i18n="ges_export_month" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Mes</button>
-                        <button class="btn btn-secondary btn-sm" id="btn-export-quarter"
-                            data-i18n="ges_export_quarter" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Trimestre</button>
-                        <button class="btn btn-secondary btn-sm" id="btn-export-year"
-                            data-i18n="ges_export_year" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Año</button>
-                        <span style="flex:1;"></span>
-                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-balance"
-                            style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">📊 Balance / Trimestres</button>
-                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-amortizaciones"
-                            style="border: 1px solid var(--cyber-pink); color: var(--cyber-pink);">🏗️ Amortizaciones</button>
-                        <button class="btn btn-secondary btn-sm" id="btn-fiscal-detalle"
-                            style="display:none;border-color:var(--cyber-pink);color:var(--cyber-pink);" data-i18n="ges_fiscal_detail_btn">📋 Ver Detalle</button>
+
+                        <div class="filters-bar" id="gestor-quarter-container" style="display: flex; gap: 12px; align-items: center; margin-bottom: 12px;">
+                            <select id="gestor-quarter" class="form-select" style="min-width: 160px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;"></select>
+                            <select id="gestor-year" class="form-select" style="min-width: 100px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;"></select>
+                        </div>
+
+                        <div class="grid-dashboard" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                            <div class="stat-card" style="background: #050512; border-radius: 8px; padding: 18px; border: 1px solid rgba(0, 240, 255, 0.3); text-align: center; box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);">
+                                <div style="font-size: 1.8rem; margin-bottom: 6px;">🧾</div>
+                                <div class="stat-title label-iva-pay" style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="ges_tax_iva_pay">IVA a Pagar (Mod. 303)</div>
+                                <div class="stat-value" id="tax-iva-balance" style="font-size: 1.65rem; font-weight: 700; color: var(--cyber-cyan); text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);">0.00 €</div>
+                                <div class="stat-change label-breakdown" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;" data-i18n="ges_iva_breakdown">Devengado - Deducible</div>
+                            </div>
+                            <div class="stat-card" style="background: #050512; border-radius: 8px; padding: 18px; border: 1px solid rgba(255, 0, 85, 0.3); text-align: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.1);">
+                                <div style="font-size: 1.8rem; margin-bottom: 6px;">💰</div>
+                                <div class="stat-title label-irpf" style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="ges_tax_irpf">IRPF (Mod. 130)</div>
+                                <div class="stat-value" id="tax-irpf-balance" style="font-size: 1.65rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 10px rgba(255, 0, 85, 0.5);">0.00 €</div>
+                                <div class="stat-change" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;" data-i18n="ges_irpf_breakdown">Pago fracc. est.</div>
+                            </div>
+                            <div class="stat-card" style="background: #050512; border-radius: 8px; padding: 18px; border: 1px solid rgba(57, 255, 20, 0.3); text-align: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.1);">
+                                <div style="font-size: 1.8rem; margin-bottom: 6px;">📈</div>
+                                <div class="stat-title label-net-result" style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="ges_net_result">Resultado Neto</div>
+                                <div class="stat-value" id="tax-net-result" style="font-size: 1.65rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 10px rgba(57, 255, 20, 0.5);">0.00 €</div>
+                                <div class="stat-change" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;" data-i18n="ges_net_breakdown">Ingresos - Gastos</div>
+                            </div>
+                        </div>
+                        <div id="tax-carryforward" style="display:none;margin-top:12px;padding:8px 14px;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;border-radius:6px;font-size:0.85rem;font-weight:500;color:var(--text-primary);"></div>
+
+                        <!-- Tarjetas trimestrales/anuales como Android -->
+                        <div id="gestor-trimestres-cards" style="display:flex; flex-direction:column; gap:10px; margin-top:16px;"></div>
+
+                        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(0, 240, 255, 0.2); display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <span style="font-size: 0.82rem; color: var(--cyber-cyan); font-weight: 600;" data-i18n="ges_export_title">Exportar:</span>
+                            <select id="export-month-select" class="form-select" style="width: 120px; background: #050512; border: 1px solid rgba(0, 240, 255, 0.3); color: var(--text-primary);">
+                                <option value="1" data-i18n="month_jan">Enero</option><option value="2" data-i18n="month_feb">Febrero</option><option value="3" data-i18n="month_mar">Marzo</option><option value="4" data-i18n="month_apr">Abril</option><option value="5" data-i18n="month_may">Mayo</option><option value="6" data-i18n="month_jun">Junio</option><option value="7" data-i18n="month_jul">Julio</option><option value="8" data-i18n="month_aug">Agosto</option><option value="9" data-i18n="month_sep">Septiembre</option><option value="10" data-i18n="month_oct">Octubre</option><option value="11" data-i18n="month_nov">Noviembre</option><option value="12" data-i18n="month_dec">Diciembre</option>
+                            </select>
+                            <button class="btn btn-secondary btn-sm" id="btn-export-month" data-i18n="ges_export_month" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Mes</button>
+                            <button class="btn btn-secondary btn-sm" id="btn-export-quarter" data-i18n="ges_export_quarter" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Trimestre</button>
+                            <button class="btn btn-secondary btn-sm" id="btn-export-year" data-i18n="ges_export_year" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">Año</button>
+                            <span style="flex:1;"></span>
+                            <button class="btn btn-secondary btn-sm" id="btn-fiscal-balance" style="border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan);">📊 Balance y cierres</button>
+                            <button class="btn btn-secondary btn-sm" id="btn-fiscal-amortizaciones" style="border: 1px solid var(--cyber-pink); color: var(--cyber-pink);">🏗️ Amortizaciones</button>
+                            <button class="btn btn-secondary btn-sm" id="btn-fiscal-detalle" style="display:none;border-color:var(--cyber-pink);color:var(--cyber-pink);" data-i18n="ges_fiscal_detail_btn">📋 Ver Detalle</button>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Panel: Filtros y Datos (Cyberpunk Neón) -->
-                <div class="gestor-panel"
-                    style="background: #090919; border: 1px solid rgba(0, 240, 255, 0.3); border-radius: 12px; padding: 24px; box-shadow: 0 0 20px rgba(0,0,0,0.4);">
-                    <div class="panel-header"
-                        style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 240, 255, 0.2);">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-size: 1.5em; filter: drop-shadow(0 0 6px var(--cyber-cyan));">🗓️</span>
-                            <h2 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--cyber-cyan); letter-spacing: 1px;"
-                                data-i18n="ges_period_title">Periodo Fiscal</h2>
+                <!-- ================= TAB INGRESOS ================= -->
+                <div id="gestor-tab-ingresos" class="gestor-tab-panel" style="display:none;">
+                    <div class="gestor-panel" style="background: #050512; border: 1px solid rgba(57, 255, 20, 0.4); border-radius: 12px; padding: 0; overflow: hidden; box-shadow: 0 0 15px rgba(57, 255, 20, 0.1);">
+                        <div style="background: linear-gradient(135deg, rgba(57, 255, 20, 0.2), rgba(0, 240, 255, 0.2)); border-bottom: 2px solid var(--cyber-green); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; min-height: 64px; box-sizing: border-box; flex-wrap:wrap; gap:8px;">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-green));">📈</span>
+                                <div>
+                                    <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 8px rgba(57, 255, 20, 0.5); letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_income_title">Ingresos / Facturas Emitidas</h3>
+                                    <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);" data-i18n="ges_income_subtitle">IVA Repercutido a declarar (Mod. 303)</p>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px; align-items:center;">
+                                <button class="btn" id="btn-bulk-exclude-ingresos" title="Excluir del cálculo fiscal sin borrar" style="background: rgba(57, 255, 20, 0.12); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">🚫 Excluir seleccionados</button>
+                                <button class="btn" id="btn-sync-ingresos" onclick="window.managerUI.syncIngresos();" title="Sincronizar Facturas" style="background: rgba(0, 240, 255, 0.15); border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan); height: 34px; width: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer;">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 21h5v-5"></path></svg>
+                                </button>
+                                <button class="btn" id="btn-add-ingreso" onclick="window.managerUI.addManualIncome();" style="background: rgba(57, 255, 20, 0.2); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.3); cursor: pointer; text-transform: uppercase;"><span>➕</span> <span data-i18n="ges_btn_add_income">Añadir Ingreso</span></button>
+                            </div>
                         </div>
-                        <div class="filters-bar" id="gestor-quarter-container"
-                            style="display: flex; gap: 12px; align-items: center;">
-                            <select id="gestor-quarter" class="form-select"
-                                style="min-width: 180px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;">
-                                <!-- JS will populate -->
-                            </select>
-                            <select id="gestor-year" class="form-select"
-                                style="min-width: 100px; background: #050512; border: 1px solid var(--cyber-cyan); color: var(--text-primary); border-radius: 6px;">
-                                <!-- JS will populate -->
-                            </select>
+                        <div style="padding: 20px; overflow-x:auto;">
+                            <div id="ingresos-list">
+                                <table class="data-table" style="width: 100%; border-collapse: collapse;">
+                                    <thead>
+                                        <tr style="background: rgba(57, 255, 20, 0.12); border-bottom: 1px solid var(--cyber-green);">
+                                            <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-ingresos" title="Seleccionar todos" style="accent-color: var(--cyber-green); cursor:pointer;"></th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_date">Fecha</th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_inv_num">Nº Factura</th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_client">Cliente</th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;">Concepto</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_base">Base</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_tax">IVA</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_table_total">Total</th>
+                                            <th style="padding: 12px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ingresos-tbody"></tbody>
+                                </table>
+                                <div id="ingresos-empty" style="text-align: center; padding: 30px; color: var(--text-secondary); display: none;">
+                                    <span style="font-size: 2rem;">📋</span>
+                                    <p style="margin: 8px 0 0 0;" data-i18n="ges_empty_income">No hay ingresos registrados en este trimestre</p>
+                                </div>
+                            </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- ========== CONTENEDOR LADO A LADO ========== -->
-                    <div class="gestor-split-container"
-                        style="display: flex; gap: 20px; height: calc(100vh - 380px); min-height: 400px;">
-
-                        <!-- ========== PANEL GASTOS ========== -->
-                        <div class="gestor-panel"
-                            style="flex: 1; background: #050512; border: 1px solid rgba(255, 0, 85, 0.4); border-radius: 12px; padding: 0; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 15px rgba(255, 0, 85, 0.1);">
-                            <!-- Header del Panel Gastos -->
-                            <div
-                                style="background: linear-gradient(135deg, rgba(255, 0, 85, 0.25), rgba(139, 92, 246, 0.25)); border-bottom: 2px solid var(--cyber-pink); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
-                                <div style="display: flex; align-items: center; gap: 12px;">
-                                    <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-pink));">📉</span>
-                                    <div>
-                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); letter-spacing: 1px; text-transform: uppercase;"
-                                            data-i18n="ges_expenses_title">Gastos / Facturas Recibidas</h3>
-                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);"
-                                            data-i18n="ges_expenses_subtitle">
-                                            IVA Soportado deducible (Mod. 303)</p>
-                                    </div>
-                                </div>
-                                <div style="display:flex; gap:8px; align-items:center;">
-                                    <button class="btn" id="btn-bulk-exclude-gastos" title="Excluir del cálculo fiscal sin borrar"
-                                        style="background: rgba(255, 0, 85, 0.12); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">
-                                        🚫 Excluir seleccionados
-                                    </button>
-                                    <button class="btn" id="btn-add-gasto" onclick="window.managerUI.openModal();"
-                                        style="background: rgba(255, 0, 85, 0.2); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.3); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); cursor: pointer; text-transform: uppercase;">
-                                        <span>➕</span> <span data-i18n="ges_btn_add_expense">Añadir Gasto</span>
-                                    </button>
+                <!-- ================= TAB GASTOS ================= -->
+                <div id="gestor-tab-gastos" class="gestor-tab-panel" style="display:none;">
+                    <div class="gestor-panel" style="background: #050512; border: 1px solid rgba(255, 0, 85, 0.4); border-radius: 12px; padding: 0; overflow: hidden; box-shadow: 0 0 15px rgba(255, 0, 85, 0.1);">
+                        <div style="background: linear-gradient(135deg, rgba(255, 0, 85, 0.25), rgba(139, 92, 246, 0.25)); border-bottom: 2px solid var(--cyber-pink); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; min-height: 64px; box-sizing: border-box; flex-wrap:wrap; gap:8px;">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-pink));">📉</span>
+                                <div>
+                                    <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-pink); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_expenses_title">Gastos / Facturas Recibidas</h3>
+                                    <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);" data-i18n="ges_expenses_subtitle">IVA Soportado deducible (Mod. 303)</p>
                                 </div>
                             </div>
-                            <!-- Contenido Gastos (scrollable) -->
-                            <div style="padding: 20px; flex: 1; overflow-y: auto;">
-                                <div id="gastos-list">
-                                    <table class="data-table" style="width: 100%; border-collapse: collapse;">
-                                        <thead>
-                                            <tr style="background: rgba(255, 0, 85, 0.12); border-bottom: 1px solid var(--cyber-pink);">
-                                                <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-gastos" title="Seleccionar todos" style="accent-color: var(--cyber-pink); cursor:pointer;"></th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_date">
-                                                    Fecha</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_provider">
-                                                    Proveedor</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_concept">
-                                                    Concepto</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_base">
-                                                    Base</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_tax">
-                                                    IVA</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_total">
-                                                    Total</th>
-                                                <th style="padding: 12px; text-align: center; font-weight: 700; color: var(--cyber-pink); font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_th_deducible_pct">
-                                                    % Ded.</th>
-                                                <th style="padding: 12px;"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="gastos-tbody"></tbody>
-                                    </table>
-                                    <div id="gastos-empty"
-                                        style="text-align: center; padding: 30px; color: var(--text-secondary); display: none;">
-                                        <span style="font-size: 2rem;">📋</span>
-                                        <p style="margin: 8px 0 0 0;" data-i18n="ges_empty_expenses">No hay gastos
-                                            registrados en este trimestre</p>
-                                    </div>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <button class="btn" id="btn-bulk-exclude-gastos" title="Excluir del cálculo fiscal sin borrar" style="background: rgba(255, 0, 85, 0.12); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">🚫 Excluir seleccionados</button>
+                                <button class="btn" id="btn-add-gasto" onclick="window.managerUI.openModal();" style="background: rgba(255, 0, 85, 0.2); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; display: flex; align-items: center; gap:8px; cursor: pointer; text-transform: uppercase;"><span>➕</span> <span data-i18n="ges_btn_add_expense">Añadir Gasto</span></button>
+                            </div>
+                        </div>
+                        <div style="padding: 20px; overflow-x:auto;">
+                            <div id="gastos-list">
+                                <table class="data-table" style="width: 100%; border-collapse: collapse;">
+                                    <thead>
+                                        <tr style="background: rgba(255, 0, 85, 0.12); border-bottom: 1px solid var(--cyber-pink);">
+                                            <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-gastos" title="Seleccionar todos" style="accent-color: var(--cyber-pink); cursor:pointer;"></th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_date">Fecha</th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_provider">Proveedor</th>
+                                            <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_concept">Concepto</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_base">Base</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_tax">IVA</th>
+                                            <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_total">Total</th>
+                                            <th style="padding: 12px; text-align: center; font-weight: 700; color: var(--cyber-pink); font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase;" data-i18n="ges_th_deducible_pct">% Ded.</th>
+                                            <th style="padding: 12px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="gastos-tbody"></tbody>
+                                </table>
+                                <div id="gastos-empty" style="text-align: center; padding: 30px; color: var(--text-secondary); display: none;">
+                                    <span style="font-size: 2rem;">📋</span>
+                                    <p style="margin: 8px 0 0 0;" data-i18n="ges_empty_expenses">No hay gastos registrados en este trimestre</p>
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
 
-                        <!-- ========== PANEL INGRESOS ========== -->
-                        <div class="gestor-panel"
-                            style="flex: 1; background: #050512; border: 1px solid rgba(57, 255, 20, 0.4); border-radius: 12px; padding: 0; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 15px rgba(57, 255, 20, 0.1);">
-                            <!-- Header del Panel Ingresos -->
-                            <div
-                                style="background: linear-gradient(135deg, rgba(57, 255, 20, 0.2), rgba(0, 240, 255, 0.2)); border-bottom: 2px solid var(--cyber-green); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; height: 70px; box-sizing: border-box;">
-                                <div style="display: flex; align-items: center; gap: 12px;">
-                                    <span style="font-size: 1.5rem; filter: drop-shadow(0 0 8px var(--cyber-green));">📈</span>
-                                    <div>
-                                        <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--cyber-green); text-shadow: 0 0 8px rgba(57, 255, 20, 0.5); letter-spacing: 1px; text-transform: uppercase;"
-                                            data-i18n="ges_income_title">
-                                            Ingresos / Facturas Emitidas</h3>
-                                        <p style="margin: 2px 0 0 0; font-size: 0.75rem; color: var(--text-secondary);"
-                                            data-i18n="ges_income_subtitle">
-                                            IVA Repercutido a declarar (Mod. 303)</p>
-                                    </div>
-                                </div>
-                                <!-- Botones Header Ingresos -->
-                                <div style="display: flex; gap: 8px; align-items:center;">
-                                    <button class="btn" id="btn-bulk-exclude-ingresos" title="Excluir del cálculo fiscal sin borrar"
-                                        style="background: rgba(57, 255, 20, 0.12); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">
-                                        🚫 Excluir seleccionados
-                                    </button>
-                                    <button class="btn" id="btn-sync-ingresos"
-                                        onclick="window.managerUI.syncIngresos();" title="Sincronizar Facturas"
-                                        data-i18n-title="ges_btn_sync_income"
-                                        style="background: rgba(0, 240, 255, 0.15); border: 1px solid var(--cyber-cyan); color: var(--cyber-cyan); height: 34px; width: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; box-shadow: 0 0 8px rgba(0, 240, 255, 0.3);">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
-                                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                                            <path d="M3 3v5h5"></path>
-                                            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
-                                            <path d="M16 21h5v-5"></path>
-                                        </svg>
-                                    </button>
-                                    <button class="btn" id="btn-add-ingreso"
-                                        onclick="window.managerUI.addManualIncome();"
-                                        style="background: rgba(57, 255, 20, 0.2); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(57, 255, 20, 0.3); text-shadow: 0 0 8px rgba(57, 255, 20, 0.5); cursor: pointer; text-transform: uppercase;">
-                                        <span>➕</span> <span data-i18n="ges_btn_add_income">Añadir Ingreso</span>
-                                    </button>
+                <!-- ================= TAB BIENES ================= -->
+                <div id="gestor-tab-bienes" class="gestor-tab-panel" style="display:none;">
+                    <div class="gestor-panel" style="background: #050512; border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 12px; padding: 20px; box-shadow: 0 0 15px rgba(0, 240, 255, 0.1);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <span style="font-size:1.5rem; filter: drop-shadow(0 0 8px var(--cyber-cyan));">🏗️</span>
+                                <div>
+                                    <h3 style="margin:0; font-size:1rem; font-weight:800; color:var(--cyber-cyan); text-transform:uppercase; letter-spacing:1px;">Bienes / Amortizaciones</h3>
+                                    <p style="margin:2px 0 0; font-size:.75rem; color:var(--text-secondary);">Inmovilizado y cuota anual deducible en IRPF (Modelo 130)</p>
                                 </div>
                             </div>
-                            <!-- Contenido Ingresos (scrollable) -->
-                            <div style="padding: 20px; flex: 1; overflow-y: auto;">
-                                <div id="ingresos-list">
-                                    <table class="data-table" style="width: 100%; border-collapse: collapse;">
-                                        <thead>
-                                            <tr style="background: rgba(57, 255, 20, 0.12); border-bottom: 1px solid var(--cyber-green);">
-                                                <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-ingresos" title="Seleccionar todos" style="accent-color: var(--cyber-green); cursor:pointer;"></th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_date">
-                                                    Fecha</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_inv_num">
-                                                    Nº Factura</th>
-                                                <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_client">
-                                                    Cliente</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_base">
-                                                    Base</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_tax">
-                                                    IVA</th>
-                                                <th style="padding: 12px; text-align: right; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
-                                                    data-i18n="ges_table_total">
-                                                    Total</th>
-                                                <th style="padding: 12px;"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="ingresos-tbody"></tbody>
-                                    </table>
-                                    <div id="ingresos-empty"
-                                        style="text-align: center; padding: 30px; color: var(--text-secondary); display: none;">
-                                        <span style="font-size: 2rem;">📋</span>
-                                        <p style="margin: 8px 0 0 0;" data-i18n="ges_empty_income">No hay ingresos
-                                            registrados en este trimestre</p>
-                                    </div>
-                                </div>
-                            </div>
+                            <button type="button" id="btn-add-bien-tab" class="btn" style="background: rgba(0,240,255,.18); border:1px solid var(--cyber-cyan); color:var(--cyber-cyan); padding:0 14px; height:36px; font-weight:700; font-size:.82rem; cursor:pointer; text-transform:uppercase;">➕ Añadir bien</button>
                         </div>
-
+                        <div style="background: #090919; border: 1px solid rgba(57,255,20,.35); border-radius: 10px; padding: 16px; margin-bottom: 16px;">
+                            <div style="font-size: .82rem; color: var(--cyber-cyan); font-weight: 700; text-transform: uppercase; letter-spacing: .8px;">AMORTIZACIÓN <span id="bienes-year-label"></span></div>
+                            <div id="bienes-total" style="font-size: 1.8rem; font-weight: 900; color: #39FF14; text-shadow: 0 0 10px rgba(57,255,20,.35); margin: 6px 0;">0,00 €</div>
+                            <div style="font-size: .78rem; color: var(--text-secondary);">Gasto deducible en IRPF (modelo 130). La amortización no genera IVA; el IVA de compra se deduce en el 303.</div>
+                        </div>
+                        <div id="bienes-list" style="display:flex; flex-direction:column; gap:10px;"></div>
                     </div>
                 </div>
             </div> <!-- END view-gestor REAL -->
