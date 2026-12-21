@@ -3922,6 +3922,8 @@ class Database {
     async saveFixedAsset(asset) {
         if (!this.db) await this.init();
         if (!asset.id) asset.id = this.generateUUID();
+        const existing = !asset._skipExistingLoad ? await this.getRawFromStore('fixed_assets', asset.id).catch(() => null) : null;
+        if (existing) asset = { ...existing, ...asset };
         if (!asset.sucursalId) {
             try {
                 asset.sucursalId = await this.getSelectedSucursalId() || await this.getConfig('sucursal_id') || 'default';
@@ -3938,12 +3940,20 @@ class Database {
         asset.ivaSoportado = Number(asset.ivaSoportado) || 0;
         if (asset.activo === undefined) asset.activo = true;
         asset.deleted = 0;
+        if (asset.synced === undefined) asset.synced = false;
+        if (!asset.ultima_modificacion) asset.ultima_modificacion = Date.now();
         await this.addToStore('fixed_assets', asset);
         return asset;
     }
 
     async deleteFixedAsset(id) {
-        return this.deleteFromStore('fixed_assets', id);
+        const rec = await this.getRawFromStore('fixed_assets', id).catch(() => null);
+        if (!rec) return true;
+        rec.deleted = 1;
+        rec.synced = false;
+        rec.ultima_modificacion = Date.now();
+        await this.addToStore('fixed_assets', rec);
+        return true;
     }
 
     async getVerifactuEventosModifiedAfter(timestamp) {

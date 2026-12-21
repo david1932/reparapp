@@ -910,6 +910,36 @@
                 return null;
             }
 
+            case 'fixed_assets': {
+                const id = str(r.id);
+                if (!id) return null;
+                const fechaAdq = num(r.fechaAdquisicion ?? r.fecha_adquisicion, Date.now());
+                const year = new Date(fechaAdq).getFullYear() || new Date().getFullYear();
+                return {
+                    id: `fixed_asset_${id}`,
+                    period: `FA-${id}`,
+                    year,
+                    quarter: '0',
+                    type: 'fixed_asset',
+                    amount: num(r.valorAdquisicion ?? r.valor_adquisicion, 0),
+                    sucursal_id: r.sucursalId || r.sucursal_id || sucursalId,
+                    licencia_key: licenseKey,
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now(),
+                    data: {
+                        id,
+                        sucursalId: r.sucursalId || r.sucursal_id || sucursalId,
+                        nombre: str(r.nombre || r.name || 'Bien'),
+                        categoria: str(r.categoria || r.category || 'INFORMATICA').toUpperCase(),
+                        fechaAdquisicion: fechaAdq,
+                        valorAdquisicion: num(r.valorAdquisicion ?? r.valor_adquisicion, 0),
+                        ivaSoportado: num(r.ivaSoportado ?? r.iva_soportado, 0),
+                        valorResidual: num(r.valorResidual ?? r.valor_residual, 0),
+                        porcentajeAnual: num(r.porcentajeAnual ?? r.porcentaje_anual, 25),
+                        activo: r.activo !== false && r.activo !== 0 && r.activo !== '0'
+                    }
+                };
+            }
+
             default:
                 return null;
         }
@@ -1502,6 +1532,7 @@
             case 'fiscal_periods':
             case 'fiscal_closings': {
                 const rawType = normalizeFiscalType(r.type || (entity === 'fiscal_closings' ? `cierre_${r.tipo}` : ''));
+                if (rawType === 'fixed_asset' || rawType === 'fixed_assets') return null;
                 const year = int(r.year, new Date().getFullYear());
                 const quarterStr = normalizeQuarter(r.quarter ?? r.period);
                 const period = str(r.period || `${year}-${quarterStr}`);
@@ -1571,6 +1602,31 @@
                     };
                 }
                 return null;
+            }
+
+            case 'fixed_assets': {
+                let d = r.data;
+                if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = null; } }
+                if (!d || typeof d !== 'object') d = r;
+                const id = str(d.id || (r.period ? String(r.period).replace(/^FA-/, '') : '') || String(r.id || '').replace(/^fixed_asset_/, ''));
+                if (!id) return null;
+                const fechaAdq = num(d.fechaAdquisicion ?? d.fecha_adquisicion, new Date(num(r.year, new Date().getFullYear()), 0, 1).getTime());
+                return {
+                    id,
+                    sucursalId: d.sucursalId || d.sucursal_id || r.sucursal_id || sucursalId,
+                    sucursal_id: d.sucursalId || d.sucursal_id || r.sucursal_id || sucursalId,
+                    nombre: str(d.nombre || d.name || 'Bien'),
+                    categoria: str(d.categoria || d.category || 'INFORMATICA').toUpperCase(),
+                    fechaAdquisicion: fechaAdq,
+                    valorAdquisicion: num(d.valorAdquisicion ?? d.valor_adquisicion ?? r.amount, 0),
+                    ivaSoportado: num(d.ivaSoportado ?? d.iva_soportado, 0),
+                    valorResidual: num(d.valorResidual ?? d.valor_residual, 0),
+                    porcentajeAnual: num(d.porcentajeAnual ?? d.porcentaje_anual, 25),
+                    activo: d.activo !== false && d.activo !== 0 && d.activo !== '0',
+                    ultima_modificacion: toMillis(r.ultima_modificacion) || now,
+                    synced: true,
+                    deleted: 0
+                };
             }
 
             default:

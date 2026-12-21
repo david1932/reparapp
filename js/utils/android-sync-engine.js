@@ -262,10 +262,14 @@
 
         const mappedFiscalPeriods = [];
         const mappedFiscalClosings = [];
+        const mappedFixedAssets = [];
         for (const row of rawFiscal) {
             try {
                 const t = String(row.type || '').toLowerCase();
-                if (t.startsWith('cierre_')) {
+                if (t === 'fixed_asset' || t === 'fixed_assets' || t.startsWith('fixed_asset_')) {
+                    const a = M.fromCloud('fixed_assets', row, ctx);
+                    if (a) mappedFixedAssets.push(a);
+                } else if (t.startsWith('cierre_')) {
                     const c = M.fromCloud('fiscal_closings', row, ctx);
                     if (c) mappedFiscalClosings.push(c);
                 } else {
@@ -297,6 +301,19 @@
             mappedFiscalClosings,
             mappedEventos
         );
+
+        // Inmovilizado / amortizaciones (fiscal_periods tipo fixed_asset)
+        try {
+            for (const a of mappedFixedAssets) {
+                if (!a || !a.id) continue;
+                const local = await db.getFixedAsset(a.id).catch(() => null);
+                const localTs = Number(local?.ultima_modificacion || 0);
+                const remoteTs = Number(a.ultima_modificacion || 0);
+                if (!local || (local.synced !== false && remoteTs >= localTs)) {
+                    await db.saveFixedAsset({ ...a, synced: true });
+                }
+            }
+        } catch (e) { console.warn('[SyncEngine] fixed_assets pull:', e); }
 
         // Sucursales (no van por importFromServer)
         try {
@@ -466,7 +483,7 @@
             clientes: 0, reparaciones: 0, reparacionItems: 0, facturas: 0, presupuestos: 0,
             cajaSessions: 0, cajaMovimientos: 0, products: 0, gastos: 0, ingresosExtra: 0,
             proveedores: 0, recordatorios: 0, stockMovements: 0, citas: 0, users: 0,
-            fiscalPeriods: 0, fiscalClosings: 0, stockReservations: 0, reclamaciones: 0,
+            fiscalPeriods: 0, fiscalClosings: 0, fixedAssets: 0, stockReservations: 0, reclamaciones: 0,
             eventosFacturacion: 0, sucursales: 0, errors: 0, lastError: null
         };
         const fail = (label, e) => {
@@ -769,6 +786,27 @@
                 } catch (e) { fail('fiscal_period ' + (p.id || ''), e); }
             }
         } catch (e) { fail('fiscal_periods', e); }
+
+        // 17b) Inmovilizado / amortizaciones -> fiscal_periods tipo fixed_asset
+        try {
+            const allAssets = await localStore('fixed_assets').catch(() => []);
+            const rows = changedSince(allAssets, since).filter(a => a && a.id && !a.synced);
+            for (const a of rows) {
+                try {
+                    const payload = M.toCloud('fixed_assets', a, ctx);
+                    if (!payload) continue;
+                    if (isDeleted(a.deleted)) {
+                        await supabaseClient.deleteFiscalPeriod(payload.id);
+                        await db.addToStore('fixed_assets', { ...a, synced: true, ultima_modificacion: Date.now() });
+                        stats.fixedAssets++;
+                        continue;
+                    }
+                    await supabaseClient.upsertFiscalPeriod(payload);
+                    await db.addToStore('fixed_assets', { ...a, synced: true, ultima_modificacion: Number(a.ultima_modificacion) || Date.now() });
+                    stats.fixedAssets++;
+                } catch (e) { fail('fixed_asset ' + (a.id || ''), e); }
+            }
+        } catch (e) { fail('fixed_assets', e); }
 
         // 18) Cierres fiscales (fiscal_closings -> fiscal_periods)
         try {
