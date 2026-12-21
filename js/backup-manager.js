@@ -176,6 +176,26 @@ class BackupManager {
             syncedAt: Number(c.syncedAt || 0)
         }));
         const preferences = await this.getAndroidPreferencesMap().catch(() => ({}));
+        const fpList = Array.isArray(fiscalPeriods) ? fiscalPeriods : [];
+        const fpType = (p) => String(p.type || p.tipo || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+        const modelo130Payments = fpList.filter(p => ['modelo130', 'modelo_130'].includes(fpType(p))).map(p => ({
+            id: p.id || p.period || `${p.year}-${p.quarter}T`,
+            year: Number(p.year),
+            quarter: Number(String(p.quarter || p.trimestre || '').replace(/[^0-9]/g, '')) || 0,
+            amount: Number(p.cuotaDiferencial ?? p.cuota_diferencial ?? p.amount ?? p.cuota ?? 0),
+            sucursalId: p.sucursalId || p.sucursal_id || 'default',
+            synced: !!p.synced,
+            syncedAt: Number(p.syncedAt || 0)
+        }));
+        const ivaCarryForwards = fpList.filter(p => ['iva_carry_forward', 'iva_carryforward', 'modelo303'].includes(fpType(p))).map(p => ({
+            id: p.id || p.period || `${p.year}-${p.quarter}T`,
+            year: Number(p.year),
+            quarter: Number(String(p.quarter || p.trimestre || '').replace(/[^0-9]/g, '')) || 1,
+            amount: Math.abs(Number(p.amount ?? p.iva_pendiente ?? p.ivaPendiente ?? 0)),
+            sucursalId: p.sucursalId || p.sucursal_id || 'default',
+            synced: !!p.synced,
+            syncedAt: Number(p.syncedAt || 0)
+        }));
 
         return {
             sucursales,
@@ -200,6 +220,8 @@ class BackupManager {
             config,
             handles,
             fiscalPeriods,
+            modelo130Payments,
+            ivaCarryForwards,
             preferences,
             reclamaciones,
             fixedAssets,
@@ -1399,6 +1421,46 @@ class BackupManager {
             if (Array.isArray(data.fiscalPeriods)) {
                 for (const fp of data.fiscalPeriods) {
                     try { await db.saveFiscalPeriod(fp); } catch (e) { console.warn('FiscalPeriod skip:', e.message); }
+                }
+            }
+
+            // 19b. Pagos Modelo 130 e IVA compensable de Android (fiscalPeriods130 / fiscalPeriodsIva)
+            if (Array.isArray(data.modelo130Payments)) {
+                for (const p of data.modelo130Payments) {
+                    try {
+                        const q = Number(p.quarter ?? p.trimestre) || 1;
+                        const year = Number(p.year);
+                        const amount = Number(p.amount ?? p.cuotaDiferencial ?? p.cuota_diferencial ?? 0);
+                        const sid = p.sucursalId || p.sucursal_id || 'default';
+                        await db.saveFiscalPeriod({
+                            id: p.id || `${year}-${q}T|modelo130`,
+                            period: p.period || `${year}-${q}T`,
+                            year, quarter: q,
+                            type: 'modelo130',
+                            cuotaDiferencial: amount, cuota_diferencial: amount, amount,
+                            sucursalId: sid, sucursal_id: sid,
+                            ultima_modificacion: Date.now()
+                        });
+                    } catch (e) { console.warn('Modelo130Payment skip:', e.message); }
+                }
+            }
+            if (Array.isArray(data.ivaCarryForwards)) {
+                for (const c of data.ivaCarryForwards) {
+                    try {
+                        const q = Number(c.quarter ?? c.trimestre) || 1;
+                        const year = Number(c.year);
+                        const amount = Math.abs(Number(c.amount ?? c.iva_pendiente ?? c.ivaPendiente ?? 0));
+                        const sid = c.sucursalId || c.sucursal_id || 'default';
+                        await db.saveFiscalPeriod({
+                            id: c.id || `${year}-${q}T|iva_carry_forward`,
+                            period: c.period || `${year}-${q}T`,
+                            year, quarter: q,
+                            type: 'iva_carry_forward',
+                            amount, iva_pendiente: amount, ivaPendiente: amount,
+                            sucursalId: sid, sucursal_id: sid,
+                            ultima_modificacion: Date.now()
+                        });
+                    } catch (e) { console.warn('IvaCarryForward skip:', e.message); }
                 }
             }
 

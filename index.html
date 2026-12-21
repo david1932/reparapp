@@ -482,6 +482,8 @@
 
                 </header>
 
+                <div id="gestor-verifactu-warning" style="display:none;margin-bottom:16px;padding:12px 14px;border:1px solid var(--status-error,#ef4444);border-radius:8px;background:rgba(239,68,68,.08);color:var(--status-error,#ef4444);font-size:.85rem;line-height:1.45;"></div>
+
                 <!-- Panel: Resumen Fiscal (Cyberpunk Style) -->
                 <div class="gestor-panel"
                     style="background: #090919; border: 1px solid var(--cyber-cyan); border-left: 4px solid var(--cyber-cyan); border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 0 20px rgba(0, 240, 255, 0.15);">
@@ -857,15 +859,6 @@
                                         Financieros</option>
                                     <option value="otros" data-i18n="mod_expense_cat_others">📋 Otros Gastos</option>
                                 </select>
-                            </div>
-
-                            <!-- Deducible IRPF -->
-                            <div class="form-group" style="margin-top: 10px;">
-                                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                                    <input type="checkbox" id="gasto-deducible-irpf" checked style="accent-color: var(--cyber-pink);">
-                                    <span class="form-label" style="margin: 0;" id="label-gasto-deducible"
-                                        data-i18n="mod_expense_deducible">Deducible para IRPF (Modelo 130)</span>
-                                </label>
                             </div>
 
                             <!-- Porcentaje Deducible (Android parity) -->

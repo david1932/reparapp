@@ -18,6 +18,23 @@ class ManagerUI {
             .replace(/'/g, '&#039;');
     }
 
+    _filterBranchData(list) {
+        if (!Array.isArray(list)) return [];
+        try {
+            if (window.sucursalesUI && typeof window.sucursalesUI.filterByBranch === 'function') {
+                return window.sucursalesUI.filterByBranch(list) || [];
+            }
+        } catch (e) { /* noop */ }
+        return list;
+    }
+
+    formatDate(ts) {
+        try {
+            const d = new Date(ts);
+            return isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-ES');
+        } catch (e) { return ''; }
+    }
+
     async init() {
         this.renderFilters();
         this.setupListeners();
@@ -89,9 +106,9 @@ class ManagerUI {
         try {
             app.showToast('Generando exportación...', 'info');
 
-            const allGastos = await db.getAllGastos();
-            const allFacturas = await db.getAllFacturas();
-            const allExtra = await db.getAllIngresosExtra();
+            const allGastos = this._filterBranchData(await db.getAllGastos());
+            const allFacturas = this._filterBranchData(await db.getAllFacturas());
+            const allExtra = this._filterBranchData(await db.getAllIngresosExtra());
 
             let filteredGastos = [];
             let filteredIngresos = [];
@@ -574,7 +591,7 @@ class ManagerUI {
             nif: document.getElementById('gasto-nif')?.value?.toUpperCase() || '',
             concepto: finalConcepto,
             categoria: catEl ? catEl.value : 'otros',
-            deducible_irpf: irpfEl ? (irpfEl.checked ? 1 : 0) : 0,
+            deducible_irpf: 1,
             porcentajeDeducible,
             base: base,
             iva_rate: rate,
@@ -613,6 +630,28 @@ class ManagerUI {
         }
     }
 
+    async checkVerifactuIntegrity() {
+        const box = document.getElementById('gestor-verifactu-warning');
+        if (!box) return;
+        try {
+            const flag = await db.getConfig('verifactu_enabled');
+            const enabled = flag === true || flag === 'true' || flag === 1 || flag === '1';
+            if (!enabled) { box.style.display = 'none'; return; }
+            if (!window.VerifactuHasher?.validarCadenaEventos) { box.style.display = 'none'; return; }
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            const eventos = (await db.getVerifactuEventos()).filter(e =>
+                String(e.sucursalId || e.sucursal_id || 'default') === String(sid));
+            if (!eventos.length) { box.style.display = 'none'; return; }
+            const res = await window.VerifactuHasher.validarCadenaEventos(eventos);
+            if (res.valido) { box.style.display = 'none'; return; }
+            box.innerHTML = `⚠️ <strong>Cadena VeriFactu con errores</strong> (${eventos.length} eventos en la sucursal): ${this.escapeHtml(res.error || 'Integridad no válida')}`;
+            box.style.display = 'block';
+        } catch (e) {
+            console.warn('checkVerifactuIntegrity:', e);
+            box.style.display = 'none';
+        }
+    }
+
     async renderDashboard() {
         const annualView = await db.getConfig('gestor_annual_view');
         const isAnnual = annualView === true || annualView === 'true';
@@ -621,6 +660,7 @@ class ManagerUI {
 
         // Update labels
         this.applyInternationalMode(isIntl);
+        this.checkVerifactuIntegrity();
 
         // Update title based on view
         const summaryTitle = document.getElementById('ges-summary-title');
@@ -636,14 +676,25 @@ class ManagerUI {
             quarterFilter.style.display = isAnnual ? 'none' : 'flex';
         }
 
-        // 1. Get Expenses for period
-        const allGastos = await db.getAllGastos();
+        // 1. Get Expenses for period (misma lógica que el motor Android: fecha + trimestre)
+        const allGastos = this._filterBranchData(await db.getAllGastos());
+        const gastoYear = (g) => {
+            const ms = g.fecha ? new Date(g.fecha).getTime() : 0;
+            if (ms && !isNaN(ms)) return new Date(ms).getFullYear();
+            return Number(g.anio) || 0;
+        };
+        const gastoQuarter = (g) => {
+            const t = Number(g.trimestre);
+            if (Number.isInteger(t) && t >= 1 && t <= 4) return t;
+            const d = new Date(g.fecha);
+            return isNaN(d) ? 0 : Math.floor(d.getMonth() / 3) + 1;
+        };
         let qGastos;
 
         if (isAnnual) {
-            qGastos = allGastos.filter(g => g.anio === this.currentYear);
+            qGastos = allGastos.filter(g => gastoYear(g) === this.currentYear);
         } else {
-            qGastos = allGastos.filter(g => g.trimestre === this.currentQuarter && g.anio === this.currentYear);
+            qGastos = allGastos.filter(g => gastoQuarter(g) === Number(this.currentQuarter) && gastoYear(g) === this.currentYear);
         }
 
         // Render Table
@@ -693,7 +744,7 @@ class ManagerUI {
         }
 
         // 2. Get Incomes (Invoices) for period
-        const allFacturas = await db.getAllFacturas();
+        const allFacturas = this._filterBranchData(await db.getAllFacturas());
         let qFacturas;
 
         if (isAnnual) {
@@ -711,13 +762,24 @@ class ManagerUI {
         }
 
         // 3. Manual Incomes
-        const allExtra = await db.getAllIngresosExtra();
+        const allExtra = this._filterBranchData(await db.getAllIngresosExtra());
+        const extraYear = (i) => {
+            const ms = i.fecha ? new Date(i.fecha).getTime() : 0;
+            if (ms && !isNaN(ms)) return new Date(ms).getFullYear();
+            return Number(i.anio) || 0;
+        };
+        const extraQuarter = (i) => {
+            const t = Number(i.trimestre);
+            if (Number.isInteger(t) && t >= 1 && t <= 4) return t;
+            const d = new Date(i.fecha);
+            return isNaN(d) ? 0 : Math.floor(d.getMonth() / 3) + 1;
+        };
         let qExtra;
 
         if (isAnnual) {
-            qExtra = allExtra ? allExtra.filter(i => i.anio === this.currentYear) : [];
+            qExtra = allExtra ? allExtra.filter(i => extraYear(i) === this.currentYear) : [];
         } else {
-            qExtra = allExtra ? allExtra.filter(i => i.trimestre === this.currentQuarter && i.anio === this.currentYear) : [];
+            qExtra = allExtra ? allExtra.filter(i => extraQuarter(i) === Number(this.currentQuarter) && extraYear(i) === this.currentYear) : [];
         }
 
         // COMBINE BOTH FOR DISPLAY
@@ -855,7 +917,7 @@ class ManagerUI {
             const totalIvaSoportado = qGastos.reduce((acc, g) => acc + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0);
             resultIva = totalIvaRepercutido - totalIvaSoportado;
             const totalIngresosBase = displayedIncomes.reduce((acc, i) => acc + (i.base || 0), 0);
-            const totalGastosBase = qGastos.reduce((acc, g) => acc + ((g.deducible_irpf === 0 ? 0 : (g.base || 0))), 0);
+            const totalGastosBase = qGastos.reduce((acc, g) => acc + ((g.base || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100)), 0);
             rendimientoNeto = totalIngresosBase - totalGastosBase;
             pagoImpuesto = Math.max(0, rendimientoNeto * (yieldTaxRate / 100));
         }
@@ -929,6 +991,13 @@ class ManagerUI {
             summaries = await fe.calculateYearSummaries(year, fiscalMode, irpfRate, { yieldTaxRate });
             annual = await fe.calculateAnnualSummary(year, fiscalMode, irpfRate, { yieldTaxRate });
         } catch (e) { console.error('Balance fiscal error:', e); }
+        const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+        const allClosings = await db.getAllFiscalClosings().catch(() => []);
+        const closings = (allClosings || []).filter(c => String(c.sucursalId || c.sucursal_id || 'default') === String(sid));
+        const getClosing = (y, q, tipo) => closings.find(c =>
+            Number(c.year) === Number(y) && Number(c.quarter) === Number(q) &&
+            String(c.tipo || '') === String(tipo) &&
+            (!c.reopenedAt || Number(c.reopenedAt) === 0)) || null;
 
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
@@ -937,7 +1006,36 @@ class ManagerUI {
         const modal = document.createElement('div');
         modal.style.cssText = 'background:var(--bg-primary);border:1px solid var(--cyber-cyan);border-radius:12px;padding:20px;max-width:950px;width:95%;max-height:88vh;overflow-y:auto;';
         const fmt = (n) => this.formatPrice(FiscalEngine.round2(n));
-        const card = (s) => `
+        const card = (s) => {
+            const c303 = s.isAnnual ? null : getClosing(s.year, s.quarter, '303');
+            const c130 = s.isAnnual ? null : getClosing(s.year, s.quarter, '130');
+            const dev303 = c303 ? FiscalEngine.round2((s.model303Result || 0) - FiscalEngine.num(c303.importePresentado ?? c303.importe_presentado, 0)) : 0;
+            const dev130 = c130 ? FiscalEngine.round2((s.model130Result || 0) - FiscalEngine.num(c130.importePresentado ?? c130.importe_presentado, 0)) : 0;
+            const hasDev = Math.abs(dev303) >= 0.01 || Math.abs(dev130) >= 0.01;
+            let closingHtml = '';
+            if (!s.isAnnual) {
+                if (c303 || c130) {
+                    const refer = (c303?.referencia || c130?.referencia || '');
+                    closingHtml = `
+                    <div style="margin-top:8px;padding:8px 10px;border:1px solid var(--status-completed,#10b981);border-radius:6px;background:rgba(16,185,129,.05);font-size:0.78rem;">
+                        <div style="font-weight:700;color:var(--status-completed,#10b981);">✅ Periodo cerrado / presentado</div>
+                        ${c303 ? `<div>303: presentado <b>${fmt(c303.importePresentado)}</b> · ${c303.fechaPresentacion ? new Date(c303.fechaPresentacion).toLocaleDateString() : '-'}</div>` : ''}
+                        ${c130 ? `<div>130/IS: presentado <b>${fmt(c130.importePresentado)}</b> · ${c130.fechaPresentacion ? new Date(c130.fechaPresentacion).toLocaleDateString() : '-'}</div>` : ''}
+                        ${refer ? `<div style="color:var(--text-secondary);">Referencia: ${this.escapeHtml(refer)}</div>` : ''}
+                        ${hasDev ? `<div style="margin-top:5px;color:#f59e0b;">⚠️ Posible complementaria: 303 difiere ${fmt(dev303)} · 130 difiere ${fmt(dev130)}</div>` : ''}
+                        <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+                            ${c303 ? `<button type="button" class="btn btn-sm btn-secondary btn-reopen-closing" data-id="${this.escapeHtml(c303.id)}">🔓 Reabrir 303</button>` : ''}
+                            ${c130 ? `<button type="button" class="btn btn-sm btn-secondary btn-reopen-closing" data-id="${this.escapeHtml(c130.id)}">🔓 Reabrir 130</button>` : ''}
+                        </div>
+                    </div>`;
+                } else {
+                    closingHtml = `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-secondary btn-close-303" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model303Result}">🔒 Cerrar 303 (${fmt(s.model303Result)})</button>
+                        <button type="button" class="btn btn-sm btn-secondary btn-close-130" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model130Result}" ${s.modelo130Exento ? 'disabled' : ''}>🔒 Cerrar 130/IS (${fmt(s.model130Result)})</button>
+                    </div>`;
+                }
+            }
+            return `
             <div style="background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:10px;padding:14px;margin-bottom:10px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                     <div>
@@ -950,16 +1048,19 @@ class ManagerUI {
                     </div>
                 </div>
                 ${(s.ivaBreakdown || []).length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-color);font-size:0.78rem;color:var(--text-secondary);">${s.ivaBreakdown.map(l => `<span style="margin-right:12px;">${l.tipo === 'EX' ? 'EXENTO' : l.tipo + '%'}: base ${fmt(l.base)} / cuota ${fmt(l.cuota)}</span>`).join('')}</div>` : ''}
-                ${!s.isAnnual ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm btn-secondary btn-close-303" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model303Result}">🔒 Cerrar 303 (${fmt(s.model303Result)})</button>
-                    <button type="button" class="btn btn-sm btn-secondary btn-close-130" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model130Result}" ${s.modelo130Exento ? 'disabled' : ''}>🔒 Cerrar 130/IS (${fmt(s.model130Result)})</button>
-                </div>` : ''}
+                ${closingHtml}
             </div>`;
+        };
 
         modal.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:8px;flex-wrap:wrap;">
                 <h2 class="modal-title" style="margin:0;">📊 Balance y Trimestres ${year}</h2>
-                <button type="button" id="btn-fiscal-pdf" class="btn btn-secondary btn-sm">📄 Libro de Facturas PDF</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" id="btn-fiscal-pdf" class="btn btn-secondary btn-sm">📄 Libro PDF</button>
+                    <button type="button" id="btn-fiscal-csv" class="btn btn-secondary btn-sm">📊 Libro CSV</button>
+                    <button type="button" id="btn-fiscal-annual-csv" class="btn btn-secondary btn-sm">📊 Informe 390/190 CSV</button>
+                    <button type="button" id="btn-fiscal-events-csv" class="btn btn-secondary btn-sm">🧾 Eventos VeriFactu CSV</button>
+                </div>
                 <button type="button" id="btn-balance-close" class="modal-close" style="background:none;border:none;font-size:26px;color:var(--text-secondary);cursor:pointer;">&times;</button>
             </div>
             ${annual ? card(annual) : ''}
@@ -980,6 +1081,9 @@ class ManagerUI {
                 app.showToast('Error al generar PDF fiscal: ' + (e.message || e), 'error');
             } finally { fiscalPdfBtn.disabled = false; }
         };
+        modal.querySelector('#btn-fiscal-csv')?.addEventListener('click', () => this.exportFiscalCSV(year, 0));
+        modal.querySelector('#btn-fiscal-annual-csv')?.addEventListener('click', () => this.exportAnnualTaxReportCSV(year));
+        modal.querySelector('#btn-fiscal-events-csv')?.addEventListener('click', () => this.exportEventosVeriFactuCSV(year, 0));
         overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
         modal.querySelectorAll('.btn-close-303').forEach(btn => btn.onclick = async () => {
             const y = parseInt(btn.dataset.year, 10), q = parseInt(btn.dataset.quarter, 10);
@@ -1001,12 +1105,21 @@ class ManagerUI {
             await this._cerrarPeriodoFiscal(y, q, '130', importePres, referencia, summaries.find(s => s.quarter === q));
             close();
         });
+        modal.querySelectorAll('.btn-reopen-closing').forEach(btn => btn.onclick = async () => {
+            const c = closings.find(x => String(x.id) === String(btn.dataset.id));
+            if (!c) return;
+            const motivo = prompt('Motivo de reapertura (queda registrado):', 'Reapertura para corrección');
+            if (motivo === null) return;
+            await this.reabrirPeriodoFiscal(c, motivo);
+            close();
+        });
     }
 
     async _cerrarPeriodoFiscal(year, quarter, tipo, importePresentado, referencia, summary) {
         try {
             const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
             const id = `${sid}|${year}-${quarter}T|${tipo}`;
+            const existing = await db.getFiscalClosing(sid, year, quarter, tipo).catch(() => null);
             await db.saveFiscalClosing({
                 id,
                 sucursalId: sid,
@@ -1020,7 +1133,8 @@ class ManagerUI {
                 importePresentado: FiscalEngine.round2(importePresentado),
                 fechaPresentacion: Date.now(),
                 referencia: referencia || null,
-                createdAt: Date.now(),
+                snapshotJson: summary ? JSON.stringify(summary) : null,
+                createdAt: existing?.createdAt || Date.now(),
                 reopenedAt: 0,
                 reopenReason: null,
                 ultima_modificacion: Date.now()
@@ -1030,6 +1144,181 @@ class ManagerUI {
         } catch (e) {
             console.error('Cerrar periodo error:', e);
             app.showToast('Error guardando cierre fiscal: ' + e.message, 'error');
+        }
+    }
+
+    async reabrirPeriodoFiscal(closing, motivo) {
+        try {
+            const updated = { ...closing, reopenedAt: Date.now(), reopenReason: motivo || null, ultima_modificacion: Date.now() };
+            await db.saveFiscalClosing(updated);
+            app.showToast(`Periodo ${closing.quarter}T ${closing.year} (${closing.tipo}) reabierto`, 'success');
+            this.renderDashboard();
+        } catch (e) {
+            console.error('Reabrir periodo error:', e);
+            app.showToast('Error reabriendo periodo: ' + (e.message || e), 'error');
+        }
+    }
+
+    _downloadTextFile(filename, content, mime = 'text/csv;charset=utf-8') {
+        const blob = new Blob(['\uFEFF' + content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    _fiscalDateRange(year, quarter) {
+        if (!quarter) return [FiscalEngine.startOfYear(year), FiscalEngine.endOfYear(year)];
+        return [FiscalEngine.startOfQuarter(year, quarter), FiscalEngine.endOfQuarter(year, quarter)];
+    }
+
+    async exportFiscalCSV(year, quarter = 0) {
+        try {
+            const [start, end] = this._fiscalDateRange(year, quarter);
+            const allInv = this._filterBranchData(await db.getAllFacturas());
+            const allMan = this._filterBranchData(await db.getAllIngresosExtra());
+            const allExp = this._filterBranchData(await db.getAllGastos());
+            const clientes = await db.getAllClientes();
+            const cliMap = new Map((clientes || []).map(c => [String(c.id), c]));
+            const inRange = (obj) => { const ms = FiscalEngine.toMillis(obj.fecha ?? obj.fecha_creacion ?? obj.created_at); return ms >= start && ms <= end; };
+            const invoices = (allInv || []).filter(f => FiscalEngine.esFacturaComputable(f) && inRange(f));
+            const manual = (allMan || []).filter(i => !FiscalEngine.isFiscalExcluded(i) && inRange(i));
+            const expenses = (allExp || []).filter(g => !FiscalEngine.isFiscalExcluded(g) && inRange(g));
+            const sym = await db.getConfig('currency_symbol') || '€';
+            const money = (v) => `${FiscalEngine.round2(v).toFixed(2)} ${sym}`;
+            const lines = [];
+            lines.push(invoices.length ? '--- FACTURAS EMITIDAS ---' : '--- FACTURAS EMITIDAS --- (sin movimientos)');
+            invoices.forEach(f => {
+                const cli = cliMap.get(String(f.cliente_id || f.clienteId || ''));
+                const base = FiscalEngine.baseFactura(f);
+                const iva = FiscalEngine.ivaFactura(f);
+                const pct = base > 0 ? Math.round((iva * 100) / base) : 0;
+                lines.push('TIPO: EMITIDA (Factura)');
+                lines.push(`Nº Factura: ${f.numero || f.id}`);
+                lines.push(`Fecha: ${this.formatDate(f.fecha)}`);
+                lines.push(`Cliente: ${cli ? `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim() : ''}`);
+                lines.push(`DNI/CIF: ${cli?.dni || ''}`);
+                lines.push(`Base Imponible: ${money(base)}`);
+                lines.push(`IVA (${pct}%): ${money(iva)}`);
+                if (FiscalEngine.num(f.irpf, 0) > 0) lines.push(`IRPF: ${money(FiscalEngine.num(f.irpf, 0))}`);
+                lines.push(`Total: ${money(FiscalEngine.num(f.total, 0))}`);
+                lines.push('---');
+            });
+            if (manual.length) {
+                lines.push(''); lines.push('--- OTROS INGRESOS ---');
+                manual.forEach(i => {
+                    lines.push('TIPO: EMITIDA (Ingreso Manual)');
+                    lines.push(`Fecha: ${this.formatDate(i.fecha)}`);
+                    lines.push(`Origen: ${i.cliente || i.origen || ''}`);
+                    lines.push(`Base Imponible: ${money(FiscalEngine.baseIngreso(i))}`);
+                    lines.push(`IVA: ${money(FiscalEngine.ivaIngreso(i))}`);
+                    if (FiscalEngine.num(i.irpf_cuota ?? i.irpf, 0) > 0) lines.push(`IRPF: ${money(FiscalEngine.num(i.irpf_cuota ?? i.irpf, 0))}`);
+                    lines.push(`Total: ${money(FiscalEngine.num(i.total, 0))}`);
+                    lines.push('---');
+                });
+            }
+            if (expenses.length) {
+                lines.push(''); lines.push('--- GASTOS RECIBIDOS ---');
+                expenses.forEach(g => {
+                    lines.push('TIPO: RECIBIDA (Gasto)');
+                    lines.push(`Nº Factura: ${g.nfactura || g.numeroFactura || ''}`);
+                    lines.push(`Fecha: ${this.formatDate(g.fecha)}`);
+                    lines.push(`Proveedor: ${g.proveedor || ''}`);
+                    lines.push(`Base Imponible: ${money(FiscalEngine.baseGasto(g))}`);
+                    lines.push(`IVA: ${money(FiscalEngine.ivaGasto(g))}`);
+                    lines.push(`Total: ${money(FiscalEngine.num(g.total, 0))}`);
+                    lines.push('---');
+                });
+            }
+            const label = quarter ? `${year}_${quarter}T` : `${year}_ANUAL`;
+            this._downloadTextFile(`Libro_Facturas_${label}.csv`, lines.join('\r\n'));
+            app.showToast('Libro de Facturas CSV exportado', 'success');
+        } catch (e) {
+            console.error(e); app.showToast('Error exportando CSV: ' + (e.message || e), 'error');
+        }
+    }
+
+    async exportAnnualTaxReportCSV(year) {
+        try {
+            const [start, end] = this._fiscalDateRange(year, 0);
+            const inRange = (obj) => { const ms = FiscalEngine.toMillis(obj.fecha ?? obj.fecha_creacion ?? obj.created_at); return ms >= start && ms <= end; };
+            const invoices = this._filterBranchData(await db.getAllFacturas()).filter(f => FiscalEngine.esFacturaComputable(f) && inRange(f));
+            const manual = this._filterBranchData(await db.getAllIngresosExtra()).filter(i => !FiscalEngine.isFiscalExcluded(i) && inRange(i));
+            const expenses = this._filterBranchData(await db.getAllGastos()).filter(g => !FiscalEngine.isFiscalExcluded(g) && inRange(g));
+            const clients = await db.getAllClientes().catch(() => []);
+            const cliMap = new Map((clients || []).map(c => [String(c.id), c]));
+            const lines = [];
+            const money = (v) => FiscalEngine.round2(v).toFixed(2);
+            lines.push(`INFORME ANUAL ${year}`);
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            lines.push(`Sucursal;${sid}`); lines.push('');
+            const linesIva = FiscalEngine.calcularIvaBreakdown(invoices, manual);
+            let devengado = 0;
+            lines.push('RESUMEN IVA ANUAL (390) - IVA DEVENGADO');
+            lines.push('Tipo;Base;Cuota');
+            linesIva.forEach(l => {
+                lines.push(`${l.tipo === 'EX' ? 'EXENTO' : l.tipo + '%'};${money(l.base)};${money(l.cuota)}`);
+                devengado += l.cuota;
+            });
+            lines.push(`TOTAL DEVENGADO;;${money(devengado)}`); lines.push('');
+            let sopBase = 0, sopCuota = 0;
+            expenses.forEach(g => {
+                const pct = FiscalEngine.porcentajeDeducibleGasto(g) / 100;
+                sopBase += FiscalEngine.baseGasto(g) * pct;
+                sopCuota += FiscalEngine.ivaGasto(g) * pct;
+            });
+            const assets = this._filterBranchAssets(await db.getAllFixedAssets());
+            const assetIva = (assets || []).reduce((acc, a) => {
+                const ms = FiscalEngine.toMillis(a.fechaAdquisicion ?? a.fecha_adquisicion);
+                return (ms >= start && ms <= end) ? acc + FiscalEngine.num(a.ivaSoportado ?? a.iva_soportado, 0) : acc;
+            }, 0);
+            lines.push('IVA DEDUCIBLE (GASTOS)'); lines.push('Base;Cuota');
+            lines.push(`${money(sopBase)};${money(sopCuota)}`);
+            lines.push(`IVA DEDUCIBLE BIENES DE INVERSION;;${money(assetIva)}`);
+            lines.push(`RESULTADO ANUAL IVA;;${money(devengado - sopCuota - assetIva)}`); lines.push('');
+            lines.push('RESUMEN RETENCIONES ANUAL (190)'); lines.push('NIF;Cliente;Base;Retencion');
+            let retTotal = 0;
+            const groups = new Map();
+            invoices.filter(f => FiscalEngine.num(f.porcentaje_irpf ?? f.porcentajeIRPF ?? f.retencion, 0) > 0 && FiscalEngine.num(f.irpf, 0) !== 0).forEach(f => {
+                const cid = String(f.cliente_id || f.clienteId || '');
+                const cur = groups.get(cid) || { base: 0, ret: 0 };
+                cur.base += FiscalEngine.baseFactura(f); cur.ret += FiscalEngine.num(f.irpf, 0);
+                groups.set(cid, cur);
+            });
+            groups.forEach((v, cid) => {
+                const cli = cliMap.get(cid);
+                retTotal += v.ret;
+                lines.push(`${cli?.dni || ''};${cli?.nombre || cid};${money(v.base)};${money(v.ret)}`);
+            });
+            lines.push(`TOTAL RETENCIONES;;;${money(retTotal)}`);
+            this._downloadTextFile(`Informe_Fiscal_Anual_${year}.csv`, lines.join('\r\n'));
+            app.showToast('Informe anual 390/190 CSV exportado', 'success');
+        } catch (e) {
+            console.error(e); app.showToast('Error exportando informe anual: ' + (e.message || e), 'error');
+        }
+    }
+
+    async exportEventosVeriFactuCSV(year, quarter = 0) {
+        try {
+            const [start, end] = this._fiscalDateRange(year, quarter);
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            const companyCif = await db.getConfig('company_dni') || '';
+            const eventos = (await db.getVerifactuEventos()).filter(e => {
+                const ms = FiscalEngine.toMillis(e.fechaEvento ?? e.fecha_evento ?? e.ultima_modificacion);
+                const eSid = String(e.sucursalId || e.sucursal_id || 'default');
+                return ms >= start && ms <= end && eSid === String(sid);
+            }).sort((a, b) => Number(a.secuencia || 0) - Number(b.secuencia || 0));
+            const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const lines = ['secuencia,tipo,motivo,numeroFactura,fechaEvento,base,iva,total,hashEvento,hashRegistroAnterior,nifEmisor'];
+            eventos.forEach(e => {
+                lines.push([e.secuencia, q(e.tipo), q(e.motivo), q(e.facturaNumero || e.numeroFactura || ''), q(e.fechaEvento || ''), e.base ?? '', e.iva ?? '', e.total ?? '', q(e.hashEvento), q(e.hashRegistroAnterior || ''), q(e.nifEmisor || companyCif)].join(','));
+            });
+            const label = quarter ? `${year}_${quarter}T` : `${year}`;
+            this._downloadTextFile(`verifactu_eventos_${label}.csv`, lines.join('\r\n'));
+            app.showToast('Eventos VeriFactu CSV exportados', 'success');
+        } catch (e) {
+            console.error(e); app.showToast('Error exportando eventos: ' + (e.message || e), 'error');
         }
     }
 

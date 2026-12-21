@@ -299,17 +299,17 @@ class FiscalEngine {
     }
 
     _expenseYear(g) {
-        const y = Number(g.anio ?? g.year);
-        if (Number.isFinite(y) && y > 0) return y;
         const ms = FiscalEngine.toMillis(g.fecha ?? g.fecha_creacion ?? g.created_at);
-        return ms ? FiscalEngine.yearOfMs(ms) : 0;
+        if (ms) return FiscalEngine.yearOfMs(ms);
+        const y = Number(g.anio ?? g.year);
+        return (Number.isFinite(y) && y > 0) ? y : 0;
     }
 
     _incomeYear(i) {
-        const y = Number(i.anio ?? i.year);
-        if (Number.isFinite(y) && y > 0) return y;
         const ms = FiscalEngine.toMillis(i.fecha ?? i.fecha_creacion ?? i.created_at);
-        return ms ? FiscalEngine.yearOfMs(ms) : 0;
+        if (ms) return FiscalEngine.yearOfMs(ms);
+        const y = Number(i.anio ?? i.year);
+        return (Number.isFinite(y) && y > 0) ? y : 0;
     }
 
     _dateMsInvoice(f) {
@@ -325,19 +325,72 @@ class FiscalEngine {
     }
 
     async _loadAll() {
-        const [allFacturas, allGastos, allIngresos, assetsRaw, closingsRaw] = await Promise.all([
+        const [allFacturas, allGastos, allIngresos, assetsRaw, closingsRaw, periodsRaw] = await Promise.all([
             db.getAllFacturas().catch(() => []),
             db.getAllGastos().catch(() => []),
             db.getAllIngresosExtra().catch(() => []),
             (db.getAllFixedAssets ? db.getAllFixedAssets().catch(() => []) : []),
-            (db.getAllFiscalClosings ? db.getAllFiscalClosings().catch(() => []) : [])
+            (db.getAllFiscalClosings ? db.getAllFiscalClosings().catch(() => []) : []),
+            (db.getAllFromStore ? db.getAllFromStore('fiscal_periods').catch(() => []) : [])
         ]);
         const facturas = this._filterBranch(allFacturas).filter(FiscalEngine.esFacturaComputable);
         const gastos = this._filterBranch(allGastos).filter(g => !FiscalEngine.isFiscalExcluded(g));
         const ingresos = this._filterBranch(allIngresos).filter(i => !FiscalEngine.isFiscalExcluded(i));
         const assets = this._filterBranch(assetsRaw).filter(FiscalEngine.esAssetActivo);
         const closings = this._filterBranch(closingsRaw || []);
-        return { facturas, gastos, ingresos, assets, closings };
+        const fiscalPeriods = this._filterBranch(periodsRaw || []);
+        return { facturas, gastos, ingresos, assets, closings, fiscalPeriods };
+    }
+
+    _normalizeFiscalType(v) {
+        return String(v || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    }
+
+    _rowQuarter(row) {
+        const raw = row.quarter ?? row.trimestre;
+        if (typeof raw === 'number' && raw >= 1 && raw <= 4) return raw;
+        if (typeof raw === 'string') {
+            const m = raw.trim().match(/^([1-4])T?$/i);
+            if (m) return parseInt(m[1], 10);
+        }
+        const period = String(row.period || row.id || '');
+        const pm = period.match(/(?:^|[-|])([1-4])T(?:$|[|])/i);
+        if (pm) return parseInt(pm[1], 10);
+        return 0;
+    }
+
+    /** Saldo declarado de IVA a compensar a 1 de enero (Android: iva_carry_forward / fiscal_periods tipo iva_carry_forward). */
+    _getDeclaredIvaOpening(data, year) {
+        const rows = data.fiscalPeriods || [];
+        for (const p of rows) {
+            const type = this._normalizeFiscalType(p.type || p.tipo);
+            if (type !== 'iva_carry_forward' && type !== 'iva_carryforward') continue;
+            const py = Number(p.year ?? p.anio);
+            if (py !== Number(year)) continue;
+            const pq = this._rowQuarter(p);
+            if (pq && pq !== 1) continue;
+            const amount = Math.abs(FiscalEngine.num(p.amount ?? p.iva_pendiente ?? p.ivaPendiente ?? p.pending_amount, 0));
+            if (amount > 0) return FiscalEngine.round2(amount);
+        }
+        return null;
+    }
+
+    /** Pago del modelo 130 registrado/sincronizado desde Android (fiscal_periods / modelo_130_payments). */
+    _findModelo130Payment(data, year, quarter) {
+        const rows = data.fiscalPeriods || [];
+        const targetYear = Number(year);
+        const targetQuarter = Number(quarter);
+        for (const p of rows) {
+            const type = this._normalizeFiscalType(p.type || p.tipo);
+            const is130 = type === 'modelo130' || type === 'modelo_130';
+            if (!is130) continue;
+            const py = Number(p.year ?? p.anio);
+            const pq = this._rowQuarter(p);
+            if (py !== targetYear || pq !== targetQuarter) continue;
+            const amount = FiscalEngine.num(p.cuota_diferencial ?? p.cuotaDiferencial ?? p.amount ?? p.cuota, 0);
+            if (Number.isFinite(amount)) return amount;
+        }
+        return null;
     }
 
     _getClosing(closings, year, quarter, tipo) {
@@ -519,12 +572,10 @@ class FiscalEngine {
             return this._expenseQuarter(g) === quarter;
         });
         qGastos.forEach(g => {
-            if (!FiscalEngine.esGastoDeducibleIrpf(g)) return;
             const pct = FiscalEngine.porcentajeDeducibleGasto(g) / 100;
             qGastoBase += FiscalEngine.baseGasto(g) * pct;
         });
         accGastos.forEach(g => {
-            if (!FiscalEngine.esGastoDeducibleIrpf(g)) return;
             const pct = FiscalEngine.porcentajeDeducibleGasto(g) / 100;
             accGastoBase += FiscalEngine.baseGasto(g) * pct;
         });
@@ -581,7 +632,8 @@ class FiscalEngine {
     async calculateYearSummaries(year, mode = 'autonomo', irpfRate = 20, opts = {}) {
         const data = await this._loadAll();
         const yieldTaxRate = FiscalEngine.num(opts.yieldTaxRate, irpfRate);
-        let carryForward = this._deriveIvaCarryForwardBefore(data, year);
+        const declaredOpening = this._getDeclaredIvaOpening(data, year);
+        let carryForward = declaredOpening !== null ? declaredOpening : this._deriveIvaCarryForwardBefore(data, year);
         let previous130 = 0;
         const summaries = [];
         const effectiveMode = String(mode || 'autonomo');
@@ -663,10 +715,9 @@ class FiscalEngine {
             return ms >= start && ms <= end;
         });
         const yExpenses = data.gastos.filter(g => {
-            const y = this._expenseYear(g);
-            if (y && y !== year) return false;
             const ms = this._dateMsExpense(g);
-            return ms >= start && ms <= end || (!ms && y === year);
+            const y = ms ? FiscalEngine.yearOfMs(ms) : this._expenseYear(g);
+            return y === Number(year);
         });
         let incomeBase = 0, vatCollected = 0, irpfRetained = 0, retencionBase = 0;
         yInvoices.forEach(f => {
@@ -687,7 +738,6 @@ class FiscalEngine {
         });
         let expenseBase = 0, vatPaid = 0;
         yExpenses.forEach(g => {
-            if (!FiscalEngine.esGastoDeducibleIrpf(g)) return;
             const pct = FiscalEngine.porcentajeDeducibleGasto(g) / 100;
             expenseBase += FiscalEngine.baseGasto(g) * pct;
             vatPaid += FiscalEngine.ivaGasto(g) * pct;
@@ -719,14 +769,19 @@ class FiscalEngine {
             if (closed130) {
                 previous130Paid = FiscalEngine.round2(previous130Paid + FiscalEngine.num(closed130.importePresentado ?? closed130.importe_presentado, 0));
             } else {
-                // pagos registrados en periodo fiscal (modelo130) si existieran
-                try {
-                    const period = `${year}-${q}T`;
-                    const fp = await db.getFiscalPeriod(period, 'modelo130');
-                    if (fp && fp.type === 'modelo130') {
-                        previous130Paid = FiscalEngine.round2(previous130Paid + FiscalEngine.num(fp.cuotaDiferencial, 0));
-                    }
-                } catch (e) { /* noop */ }
+                // Registro/sincronización Android de pagos del modelo 130
+                const synced130 = this._findModelo130Payment(data, year, q);
+                if (synced130 !== null) {
+                    previous130Paid = FiscalEngine.round2(previous130Paid + synced130);
+                } else {
+                    try {
+                        const period = `${year}-${q}T`;
+                        const fp = await db.getFiscalPeriod(period, 'modelo130');
+                        if (fp && fp.type === 'modelo130') {
+                            previous130Paid = FiscalEngine.round2(previous130Paid + FiscalEngine.num(fp.cuotaDiferencial ?? fp.cuota_diferencial ?? fp.amount, 0));
+                        }
+                    } catch (e) { /* noop */ }
+                }
             }
         }
         return {
@@ -779,7 +834,8 @@ class FiscalEngine {
     async calculateModelo303(year, quarter) {
         const qNum = typeof quarter === 'string' ? parseInt(quarter, 10) : Number(quarter);
         const data = await this._loadAll();
-        const carry = this._deriveIvaCarryForwardBefore(data, year);
+        const declaredOpening = this._getDeclaredIvaOpening(data, year);
+        const carry = declaredOpening !== null ? declaredOpening : this._deriveIvaCarryForwardBefore(data, year);
         // Para el trimestre pedido arrastramos también los trimestres anteriores del año.
         let currentCarry = carry;
         for (let q = 1; q < qNum; q++) {
@@ -821,10 +877,15 @@ class FiscalEngine {
             if (closed) {
                 prev130 += FiscalEngine.num(closed.importePresentado ?? closed.importe_presentado, 0);
             } else {
-                try {
-                    const fp = await db.getFiscalPeriod(`${year}-${q}T`, 'modelo130');
-                    if (fp && fp.type === 'modelo130') prev130 += FiscalEngine.num(fp.cuotaDiferencial, 0);
-                } catch (e) { /* noop */ }
+                const synced130 = this._findModelo130Payment(data, year, q);
+                if (synced130 !== null) {
+                    prev130 += synced130;
+                } else {
+                    try {
+                        const fp = await db.getFiscalPeriod(`${year}-${q}T`, 'modelo130');
+                        if (fp && (fp.type === 'modelo130' || !fp.type)) prev130 += FiscalEngine.num(fp.cuotaDiferencial ?? fp.cuota_diferencial ?? fp.amount, 0);
+                    } catch (e) { /* noop */ }
+                }
             }
         }
         const r = this._calcQuarterModel130(data, year, qNum, mode, yieldTaxRate, yieldTaxRate, prev130);
