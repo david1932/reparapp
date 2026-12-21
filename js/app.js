@@ -110,6 +110,8 @@ class App {
             try { if (window.appointmentsUI) window.appointmentsUI.init(); } catch (e) { console.error('Error init appointmentsUI', e); }
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
             try { if (window.ventasHistorialUI) window.ventasHistorialUI.init(); } catch (e) { console.error('Error init ventasHistorialUI', e); }
+            try { if (window.reparacionesListasUI) window.reparacionesListasUI.init(); } catch (e) { console.error('Error init reparacionesListasUI', e); }
+            try { if (window.cajaVivaUI) window.cajaVivaUI.render(); } catch (e) { console.error('Error init cajaVivaUI', e); }
             try { if (window.providersUI) await window.providersUI.init(); } catch (e) { console.error('Error init providersUI', e); }
             try { if (window.statsUI) await window.statsUI.init(); } catch (e) { console.error('Error init statsUI', e); }
             try { if (window.rmaUI) await window.rmaUI.init(); } catch (e) { console.error('Error init rmaUI', e); }

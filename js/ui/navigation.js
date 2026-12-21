@@ -6,7 +6,7 @@
 class Navigation {
     constructor() {
         this.currentView = 'dashboard';
-        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos', 'proveedores', 'caja-historico', 'ventas-historial', 'stats', 'cliente-detalle', 'recordatorios', 'presupuestos', 'reclamaciones', 'ia', 'insights', 'sync-center'];
+        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos', 'caja', 'reparaciones-listas', 'proveedores', 'caja-historico', 'ventas-historial', 'stats', 'cliente-detalle', 'recordatorios', 'presupuestos', 'reclamaciones', 'ia', 'insights', 'sync-center'];
         this.userRole = 'employee'; // Por defecto restringido
     }
 
@@ -278,6 +278,12 @@ class Navigation {
                 if (typeof managerUI !== 'undefined') {
                     managerUI.init();
                 }
+                break;
+            case 'reparaciones-listas':
+                if (window.reparacionesListasUI) window.reparacionesListasUI.render();
+                break;
+            case 'caja':
+                if (window.cajaVivaUI) window.cajaVivaUI.render();
                 break;
             case 'sync-center':
                 if (window.syncCenterUI) window.syncCenterUI.render();

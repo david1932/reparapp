@@ -143,6 +143,10 @@
                     <span class="nav-icon">💡</span>
                     <span>Insights</span>
                 </a>
+                <a href="#" class="nav-item" data-view="caja">
+                    <span class="nav-icon">💰</span>
+                    <span>Caja</span>
+                </a>
                 <a href="#" class="nav-item" data-view="pos">
                     <span class="nav-icon">🛒</span>
                     <span data-i18n="nav_pos">Caja / TPV</span>
@@ -242,7 +246,7 @@
                             </div>
                         </div>
                         <div class="stat-divider"></div>
-                        <div class="stat-card stat-clickable" onclick="document.getElementById('filter-estado').value='listo'; document.getElementById('filter-estado').dispatchEvent(new Event('change')); navigation.navigateTo('reparaciones');" title="Ver Reparaciones Listas">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('reparaciones-listas')" title="Ver Reparaciones Listas">
                             <div class="stat-icon-wrapper cyan">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -1738,6 +1742,24 @@
         </div>
     </div>
 
+    <div class="view" id="view-reparaciones-listas">
+        <header class="content-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button class="btn btn-secondary btn-sm" onclick="navigation.navigateTo('dashboard')">← Volver</button>
+                <h1 class="page-title" style="margin:0;">✅ Reparaciones Listas</h1>
+            </div>
+            <input type="text" id="rl-search" class="form-input" placeholder="Buscar cliente, dispositivo, DNI..." style="max-width:280px;padding:8px;">
+        </header>
+        <div class="content-body" id="rl-list" style="overflow-y:auto;padding:var(--spacing-lg);"></div>
+    </div>
+    <div class="view" id="view-caja">
+        <header class="content-header" style="display:flex;align-items:center;gap:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="navigation.navigateTo('dashboard')">← Volver</button>
+            <h1 class="page-title" style="margin:0;">💰 Caja</h1>
+        </header>
+        <div class="content-body" id="caja-viva-body" style="overflow-y:auto;padding:var(--spacing-lg);"></div>
+    </div>
+
     <!-- VIEW HISTORIAL VENTAS -->
     <div class="view" id="view-ventas-historial">
         <header class="content-header" style="display:block;">
@@ -2216,6 +2238,7 @@
                         <th style="padding:8px;text-align:center;">Local</th>
                         <th style="padding:8px;text-align:center;">Diferencia</th>
                         <th style="padding:8px;text-align:center;">Pendientes</th>
+                        <th style="padding:8px;text-align:center;">Acción</th>
                     </tr></thead>
                     <tbody id="sc-table-body"></tbody>
                 </table>
@@ -5536,6 +5559,8 @@
     <script src="js/ui/pos.js"></script>
     <script src="js/ui/caja-historico.js"></script>
     <script src="js/ui/ventas-historial.js"></script>
+    <script src="js/ui/reparaciones-listas.js"></script>
+    <script src="js/ui/caja-viva.js"></script>
     <script src="js/ui/stats.js"></script>
     <script src="js/ui/rma.js"></script>
     <script src="js/ui/ai.js"></script>

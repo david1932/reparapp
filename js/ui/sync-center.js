@@ -4,6 +4,7 @@
 class SyncCenterUI {
     constructor() {
         this.bound = false;
+        this.supportedImport = new Set(['clientes','reparaciones','facturas','proveedores','stock_items','citas','recordatorios','gastos','ingresos']);
         this.tables = [
             { key: 'clientes', label: 'Clientes', cloud: 'clientes', local: () => db.getAllClientes() },
             { key: 'reparaciones', label: 'Reparaciones', cloud: 'reparaciones', local: () => db.getAllReparaciones() },
@@ -31,6 +32,10 @@ class SyncCenterUI {
             document.getElementById('sc-btn-sync')?.addEventListener('click', () => this.fullSync());
             document.getElementById('sc-btn-cloud')?.addEventListener('click', () => this.cloudStatus());
             document.getElementById('sc-btn-reset')?.addEventListener('click', () => this.resetCloud());
+            document.getElementById('sc-table-body')?.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-sc-import]');
+                if (btn) this.importTable(btn.dataset.scImport);
+            });
         }
         await this.render();
     }
@@ -111,8 +116,47 @@ class SyncCenterUI {
                 <td style="padding:8px;text-align:center;color:var(--electric-cyan);font-weight:700;">${r.local}</td>
                 <td style="padding:8px;text-align:center;color:${color};font-weight:700;">${diff}</td>
                 <td style="padding:8px;text-align:center;color:var(--status-warning);">${r.pending}</td>
+                <td style="padding:8px;text-align:center;">${this.supportedImport.has(r.t.key) ? `<button class="btn btn-secondary btn-sm" data-sc-import="${r.t.key}" style="padding:3px 8px;font-size:0.75rem;">⬇️ Importar</button>` : '—'}</td>
             </tr>`;
         }).join('');
+    }
+
+    async importTable(key) {
+        const t = this.tables.find(x => x.key === key);
+        if (!t || !this.supportedImport.has(key)) return;
+        if (!confirm(`¿Importar "${t.label}" desde la nube a este equipo? Se fusionarán los registros remotos.`)) return;
+        const ctx = await this.getContext();
+        const mapCtx = { licenseKey: ctx.licenseKey, sucursalId: ctx.branch || 'default' };
+        try {
+            if (typeof app.progress !== 'undefined') app.progress.show(`Importando ${t.label}...`);
+            const params = ['select=*', `licencia_key=eq.${encodeURIComponent(ctx.licenseKey)}`, 'limit=5000'];
+            if (key !== 'users' && ctx.branch && ctx.branch !== 'all' && ctx.branch !== 'default') params.push(`sucursal_id=eq.${encodeURIComponent(ctx.branch)}`);
+            const rows = await window.supabaseClient.request(`${t.cloud}?${params.join('&')}`);
+            let ok = 0, skipped = 0;
+            for (const row of (rows || [])) {
+                try {
+                    const mapped = window.AndroidSyncMapper?.fromCloud?.(key, row, mapCtx);
+                    if (!mapped) { skipped++; continue; }
+                    if (key === 'clientes') await db.saveCliente(mapped);
+                    else if (key === 'reparaciones') await db.saveReparacion(mapped);
+                    else if (key === 'facturas') await db.saveFactura(mapped);
+                    else if (key === 'proveedores') await db.saveProveedor(mapped);
+                    else if (key === 'stock_items') await db.saveProduct(mapped);
+                    else if (key === 'citas') await db.saveCita(mapped);
+                    else if (key === 'recordatorios') await db.saveRecordatorio(mapped);
+                    else if (key === 'gastos') await db.addGasto(mapped);
+                    else if (key === 'ingresos') await db.addIngresoExtra(mapped);
+                    else { skipped++; continue; }
+                    ok++;
+                } catch (err) { skipped++; console.warn('Import table row skip:', key, err.message); }
+            }
+            if (typeof app.progress !== 'undefined') app.progress.hide();
+            app.showToast(`${t.label}: ${ok} importados${skipped ? ' · ' + skipped + ' omitidos' : ''}`, ok ? 'success' : 'warning');
+            await this.compare();
+        } catch (e) {
+            if (typeof app.progress !== 'undefined') app.progress.hide();
+            app.showToast('Error importando ' + t.label + ': ' + (e.message || e), 'error');
+        }
     }
 
     async cloudStatus() {
