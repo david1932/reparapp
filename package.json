@@ -61,7 +61,16 @@
       "!GUIA_VENDEDOR.md",
       "!GUIA_NUBE.md",
       "!ENLACE_WEB.txt",
-      "!implementation_plan.md"
+      "!implementation_plan.md",
+      "!.atl/**",
+      "!.codegraph/**",
+      "!.pi/**",
+      "!openspec/**",
+      "!check_*.js",
+      "!inspect_table_triggers.js",
+      "!print_table_counts.js",
+      "!apply_licencias_data.js",
+      "!fix_database*.sql"
     ],
     "win": {
       "target": "nsis"
