@@ -23,7 +23,8 @@ contextBridge.exposeInMainWorld('api', {
         openDrawer: (printerName, pinMode = 2) => ipcRenderer.invoke('printer:open-drawer', printerName, pinMode),
         printRaw: (printerName, rawText) => ipcRenderer.invoke('printer:print-raw', printerName, rawText),
         printWifi: (ip, port, rawText) => ipcRenderer.invoke('printer:print-wifi', ip, port, rawText),
-        printCom: (comPort, rawText) => ipcRenderer.invoke('printer:print-com', comPort, rawText)
+        printCom: (comPort, rawText, baudRate = 9600) => ipcRenderer.invoke('printer:print-com', comPort, rawText, baudRate),
+        listComPorts: () => ipcRenderer.invoke('printer:list-com-ports')
     },
     security: {
         checkOSSecurity: () => ipcRenderer.invoke('security:check-os')

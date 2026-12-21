@@ -2967,8 +2967,18 @@
                             </div>
                             <div id="printer-field-bluetooth" class="printer-conn-field" style="display: none;">
                                 <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
-                                <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; width: 100%;">
-                                <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Ver puerto asignado en Configuración de Bluetooth de Windows</small>
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; flex:1;">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.detectComPorts()">🔍 DETECTAR</button>
+                                </div>
+                                <label for="pos-printer-baud" style="font-size: 0.85rem; display: block; margin: 8px 0 4px;">Velocidad (Baudios)</label>
+                                <select id="pos-printer-baud" class="form-select" style="padding: 8px; width: 100%;">
+                                    <option value="9600">9600 (estándar Bluetooth)</option>
+                                    <option value="19200">19200</option>
+                                    <option value="38400">38400</option>
+                                    <option value="115200">115200</option>
+                                </select>
+                                <small id="pos-printer-com-hint" style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Empareja la impresora en Bluetooth de Windows y pulsa DETECTAR para elegir el puerto de salida (COM...).</small>
                             </div>
                             <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
                                 <label for="label-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre Impresora de Etiquetas (Stickers)</label>

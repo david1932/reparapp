@@ -72,14 +72,15 @@ class Printer {
         container.innerHTML = html;
 
         try {
-            const formatType = await db.getConfig('pos_printer_type') || '58mm';
+            const rawFormat = String(await db.getConfig('pos_printer_type') || '58mm').trim();
+            const formatType = this.normalizePaperType(rawFormat);
             
             if (formatType === 'a4') {
                 setTimeout(() => window.print(), 500);
                 return;
             }
 
-            const connectionType = await db.getConfig('pos_connection_type') || 'system';
+            const connectionType = this.normalizeConnectionType(await db.getConfig('pos_connection_type') || 'system');
             const width = formatType === '80mm' ? 42 : (formatType === '57mm' ? 30 : 32);
             const rawText = this.convertToRawESC(html, width);
 
@@ -98,17 +99,32 @@ class Printer {
                     }
                 }
             } else if (connectionType === 'bluetooth') {
-                const comPort = await db.getConfig('pos_printer_com');
+                let comPort = this.normalizeComPort(await db.getConfig('pos_printer_com'));
+                if (!comPort && window.api && window.api.printer && window.api.printer.listComPorts) {
+                    try {
+                        const detected = await window.api.printer.listComPorts();
+                        if (detected && detected.success && Array.isArray(detected.ports)) {
+                            const bt = detected.ports.find(p => p.bluetooth && p.outgoing) || detected.ports.find(p => p.bluetooth) || detected.ports[0];
+                            if (bt && bt.port) {
+                                comPort = this.normalizeComPort(bt.port);
+                                await db.saveConfig('pos_printer_com', comPort);
+                            }
+                        }
+                    } catch (detErr) { console.warn('Auto-detect COM failed:', detErr); }
+                }
                 if (comPort && window.api && window.api.printer && window.api.printer.printCom) {
-                    console.log(`Printer: Direct Bluetooth COM print to ${comPort}`);
-                    const result = await window.api.printer.printCom(comPort, rawText);
+                    const baud = parseInt(await db.getConfig('pos_printer_baud') || '9600', 10) || 9600;
+                    console.log(`Printer: Direct Bluetooth COM print to ${comPort} @${baud}`);
+                    const result = await window.api.printer.printCom(comPort, rawText, baud);
                     if (result.success) {
-                        app.showToast('Ticket enviado a impresora Bluetooth', 'success');
+                        app.showToast('Ticket enviado a impresora Bluetooth (' + comPort + ')', 'success');
                         return;
                     } else {
                         console.error('Bluetooth COM print failed:', result.error);
-                        app.showToast('Error de puerto COM: ' + result.error, 'error');
+                        app.showToast('Error de puerto COM ' + comPort + ': ' + result.error, 'error');
                     }
+                } else {
+                    app.showToast('Configura el puerto COM de la impresora Bluetooth en Ajustes', 'error');
                 }
             } else {
                 const printerName = await db.getConfig('pos_printer_name');
@@ -205,6 +221,28 @@ class Printer {
             console.error('Error in printLabel:', e);
             app.showToast('Error al imprimir etiqueta: ' + e.message, 'error');
         }
+    }
+
+    normalizeConnectionType(v) {
+        const s = String(v || '').trim().toLowerCase();
+        if (s.includes('bluetooth') || s === 'bt' || s === 'com' || s === 'serial') return 'bluetooth';
+        if (s.includes('wifi') || s.includes('network') || s === 'red' || s.includes('tcp')) return 'wifi';
+        return 'system';
+    }
+
+    normalizePaperType(v) {
+        const s = String(v || '').trim().toLowerCase();
+        if (s === 'a4') return 'a4';
+        if (s === 'label' || s.includes('etiqueta')) return 'label';
+        if (s.includes('80')) return '80mm';
+        if (s.includes('57')) return '57mm';
+        if (s.includes('58') || s.includes('thermal') || s.includes('termic')) return '58mm';
+        return '58mm';
+    }
+
+    normalizeComPort(v) {
+        const m = String(v || '').trim().toUpperCase().match(/COM\s*\d+/);
+        return m ? m[0].replace(/\s+/g, '') : '';
     }
 
     convertToRawESC(html, width = 32) {

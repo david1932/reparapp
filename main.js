@@ -529,21 +529,94 @@ ipcMain.handle('printer:print-wifi', async (event, ip, port, rawText) => {
     });
 });
 
-ipcMain.handle('printer:print-com', async (event, comPort, rawText) => {
-    const tempFile = path.join(app.getPath('temp'), `print_com_${Date.now()}.txt`);
+ipcMain.handle('printer:list-com-ports', async () => {
+    if (process.platform !== 'win32') return { success: false, ports: [], error: 'Solo Windows' };
+    const tempScript = path.join(app.getPath('temp'), `list_com_${Date.now()}.ps1`);
+    const ps = [
+        "$ErrorActionPreference='SilentlyContinue'",
+        "$out = @()",
+        "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\\((COM\\d+)\\)' -and $_.Status -eq 'OK' } | ForEach-Object {",
+        "  $m = [regex]::Match($_.Name, '\\((COM\\d+)\\)')",
+        "  $port = $m.Groups[1].Value",
+        "  $mac = ''",
+        "  $id = $_.PNPDeviceID",
+        "  $bt = $id -like 'BTHENUM*'",
+        "  if ($bt) { $mm = [regex]::Match($id, '&0&([0-9A-Fa-f]{12})_'); if ($mm.Success) { $mac = $mm.Groups[1].Value } }",
+        "  $label = $_.Name",
+        "  $outgoing = $false",
+        "  if ($bt) {",
+        "    if ($mac -and $mac -ne '000000000000') {",
+        "      $dev = Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -like ('*DEV_' + $mac + '*') } | Select-Object -First 1",
+        "      if ($dev) { $label = $dev.Name + ' (' + $port + ')' }",
+        "      $outgoing = $true",
+        "    } else { $label = 'Bluetooth entrada (' + $port + ')'; $outgoing = $false }",
+        "  }",
+        "  $out += [PSCustomObject]@{ port=$port; name=$label; bluetooth=$bt; outgoing=$outgoing }",
+        "}",
+        "ConvertTo-Json -InputObject @($out) -Compress"
+    ].join('\n');
     try {
-        fs.writeFileSync(tempFile, rawText, 'utf8');
-        return new Promise((resolve) => {
-            exec(`cmd.exe /c "copy /b \\"${tempFile}\\" \\"${comPort}\\""`, (error) => {
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 8000, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                if (error) return resolve({ success: false, ports: [], error: error.message });
+                let ports = [];
+                try {
+                    const parsed = JSON.parse(String(stdout || '[]').trim() || '[]');
+                    ports = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+                } catch (e) { ports = []; }
+                resolve({ success: true, ports });
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, ports: [], error: e.message };
+    }
+});
+
+ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9600) => {
+    const cleanPort = String(comPort || '').trim().toUpperCase();
+    if (!/^COM\d+$/.test(cleanPort)) return { success: false, error: 'Puerto COM no válido: ' + comPort };
+    const baud = parseInt(baudRate, 10) || 9600;
+    const tempFile = path.join(app.getPath('temp'), `print_com_${Date.now()}.bin`);
+    const tempScript = path.join(app.getPath('temp'), `print_com_${Date.now()}.ps1`);
+    try {
+        // Binary-safe write (ESC/POS commands and Latin-1 characters)
+        fs.writeFileSync(tempFile, Buffer.from(String(rawText || ''), 'latin1'));
+        const safeFile = tempFile.replace(/'/g, "''");
+        const ps = [
+            "$ErrorActionPreference='Stop'",
+            `$portName='${cleanPort}'`,
+            `$baud=${baud}`,
+            `$file='${safeFile}'`,
+            "$sp = New-Object System.IO.Ports.SerialPort $portName, $baud, ([System.IO.Ports.Parity]::None), 8, ([System.IO.Ports.StopBits]::One)",
+            "$sp.Handshake = [System.IO.Ports.Handshake]::None",
+            "$sp.ReadTimeout = 1000",
+            "$sp.WriteTimeout = 5000",
+            "$sp.Open()",
+            "Start-Sleep -Milliseconds 150",
+            "$bytes = [System.IO.File]::ReadAllBytes($file)",
+            "$sp.Write($bytes, 0, $bytes.Length)",
+            "$sp.BaseStream.Flush()",
+            "Start-Sleep -Milliseconds 350",
+            "$sp.Close()"
+        ].join('\n');
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 15000, windowsHide: true }, (error, stdout, stderr) => {
                 try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (e) {}
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
                 if (error) {
-                    resolve({ success: false, error: error.message });
+                    resolve({ success: false, error: (stderr && String(stderr).trim()) || error.message });
                 } else {
                     resolve({ success: true });
                 }
             });
         });
     } catch (e) {
+        try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
         return { success: false, error: e.message };
     }
 });

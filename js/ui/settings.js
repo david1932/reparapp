@@ -249,6 +249,47 @@ class SettingsUI {
         }
     }
 
+    normalizePrinterConnectionType(v) {
+        const s = String(v || '').trim().toLowerCase();
+        if (s.includes('bluetooth') || s === 'bt' || s === 'com' || s === 'serial') return 'bluetooth';
+        if (s.includes('wifi') || s.includes('network') || s === 'red' || s.includes('tcp')) return 'wifi';
+        return 'system';
+    }
+
+    normalizePrinterPaperType(v) {
+        const s = String(v || '').trim().toLowerCase();
+        if (s === 'a4') return 'a4';
+        if (s === 'label' || s.includes('etiqueta')) return 'label';
+        if (s.includes('80')) return '80mm';
+        if (s.includes('57')) return '57mm';
+        return '58mm';
+    }
+
+    normalizePrinterCom(v) {
+        const m = String(v || '').trim().toUpperCase().match(/COM\s*\d+/);
+        return m ? m[0].replace(/\s+/g, '') : '';
+    }
+
+    async detectComPorts() {
+        try {
+            if (!window.api?.printer?.listComPorts) throw new Error('API de puertos no disponible');
+            const res = await window.api.printer.listComPorts();
+            const ports = (res && Array.isArray(res.ports)) ? res.ports : [];
+            if (!ports.length) {
+                app.showToast('No se detectaron puertos COM. Empareja la impresora en Bluetooth de Windows.', 'warning');
+                return;
+            }
+            const bt = ports.find(p => p.bluetooth && p.outgoing) || ports.find(p => p.bluetooth) || ports[0];
+            const el = document.getElementById('pos-printer-com');
+            if (el && bt?.port) el.value = this.normalizePrinterCom(bt.port);
+            const hint = document.getElementById('pos-printer-com-hint');
+            if (hint) hint.textContent = ports.map(p => `${p.port}: ${p.name}${p.outgoing ? ' (salida)' : ''}`).join(' | ');
+            app.showToast('Puerto detectado: ' + bt.port + ' (' + (bt.name || 'Bluetooth') + ')', 'success');
+        } catch (e) {
+            app.showToast('Error detectando puertos COM: ' + (e.message || e), 'error');
+        }
+    }
+
     /**
      * Guarda datos de empresa y configuración fiscal
      */
@@ -260,12 +301,13 @@ class SettingsUI {
         const companyPhone = document.getElementById('company-phone')?.value || '';
         const trackingUrl = document.getElementById('company-tracking-url')?.value || '';
         const posPrinterName = document.getElementById('pos-printer-name')?.value || '';
-        const posPrinterType = document.getElementById('pos-printer-type')?.value || '58mm';
+        const posPrinterType = this.normalizePrinterPaperType(document.getElementById('pos-printer-type')?.value || '58mm');
         const labelPrinterName = document.getElementById('label-printer-name')?.value || '';
-        const posConnectionType = document.getElementById('pos-connection-type')?.value || 'system';
+        const posConnectionType = this.normalizePrinterConnectionType(document.getElementById('pos-connection-type')?.value || 'system');
         const posPrinterIp = document.getElementById('pos-printer-ip')?.value || '';
         const posPrinterPort = parseInt(document.getElementById('pos-printer-port')?.value || '9100');
-        const posPrinterCom = document.getElementById('pos-printer-com')?.value || '';
+        const posPrinterCom = this.normalizePrinterCom(document.getElementById('pos-printer-com')?.value || '');
+        const posPrinterBaud = parseInt(document.getElementById('pos-printer-baud')?.value || '9600', 10) || 9600;
         const cashDrawerPin = parseInt(document.getElementById('pos-drawer-pin')?.value || '2', 10) || 2;
         const priceIncludesVat = document.getElementById('company-price-includes-vat')?.checked !== false;
         const verifactuEnabled = !!document.getElementById('company-verifactu-enabled')?.checked;
@@ -298,6 +340,7 @@ class SettingsUI {
             await db.saveConfig('pos_printer_ip', posPrinterIp);
             await db.saveConfig('pos_printer_port', posPrinterPort);
             await db.saveConfig('pos_printer_com', posPrinterCom);
+            await db.saveConfig('pos_printer_baud', posPrinterBaud);
             await db.saveConfig('cash_drawer_pin', cashDrawerPin);
             await db.saveConfig('price_includes_vat', priceIncludesVat);
             await db.saveConfig('verifactu_enabled', verifactuEnabled);
@@ -782,7 +825,9 @@ class SettingsUI {
         const elPosPrinter = document.getElementById('pos-printer-name');
         if (elPosPrinter) elPosPrinter.value = posPrinterName || '';
 
-        const posPrinterType = await db.getConfig('pos_printer_type') || '58mm';
+        const rawPosPrinterType = await db.getConfig('pos_printer_type') || '58mm';
+        const posPrinterType = this.normalizePrinterPaperType(rawPosPrinterType);
+        if (posPrinterType !== rawPosPrinterType) await db.saveConfig('pos_printer_type', posPrinterType);
         const elPosPrinterType = document.getElementById('pos-printer-type');
         if (elPosPrinterType) elPosPrinterType.value = posPrinterType;
 
@@ -790,7 +835,9 @@ class SettingsUI {
         const elLabelPrinterName = document.getElementById('label-printer-name');
         if (elLabelPrinterName) elLabelPrinterName.value = labelPrinterName || '';
 
-        const posConnectionType = await db.getConfig('pos_connection_type') || 'system';
+        const rawPosConnectionType = await db.getConfig('pos_connection_type') || 'system';
+        const posConnectionType = this.normalizePrinterConnectionType(rawPosConnectionType);
+        if (posConnectionType !== rawPosConnectionType) await db.saveConfig('pos_connection_type', posConnectionType);
         const elPosConnectionType = document.getElementById('pos-connection-type');
         if (elPosConnectionType) elPosConnectionType.value = posConnectionType;
 
@@ -802,9 +849,13 @@ class SettingsUI {
         const elPosPrinterPort = document.getElementById('pos-printer-port');
         if (elPosPrinterPort) elPosPrinterPort.value = posPrinterPort;
 
-        const posPrinterCom = await db.getConfig('pos_printer_com') || '';
+        const rawPosPrinterCom = await db.getConfig('pos_printer_com') || '';
+        const posPrinterCom = this.normalizePrinterCom(rawPosPrinterCom);
+        if (posPrinterCom !== rawPosPrinterCom) await db.saveConfig('pos_printer_com', posPrinterCom);
         const elPosPrinterCom = document.getElementById('pos-printer-com');
         if (elPosPrinterCom) elPosPrinterCom.value = posPrinterCom;
+        const elPosPrinterBaud = document.getElementById('pos-printer-baud');
+        if (elPosPrinterBaud) elPosPrinterBaud.value = String(await db.getConfig('pos_printer_baud') || 9600);
         const elDrawerPin = document.getElementById('pos-drawer-pin');
         if (elDrawerPin) elDrawerPin.value = String(await db.getConfig('cash_drawer_pin') || 2);
 
