@@ -136,7 +136,10 @@ class SucursalesUI {
                 if (sucursal.iae) await db.saveConfig('company_iae_codes', sucursal.iae);
                 if (sucursal.tax_iva) await db.saveConfig('tax_iva', sucursal.tax_iva);
                 if (sucursal.tax_irpf) await db.saveConfig('tax_irpf', sucursal.tax_irpf);
-                if (sucursal.verifactu_enabled !== undefined) await db.saveConfig('tax_alerts_enabled', sucursal.verifactu_enabled);
+                if (sucursal.verifactu_enabled !== undefined) await db.saveConfig('verifactu_enabled', sucursal.verifactu_enabled);
+                if (sucursal.verifactuEnabled !== undefined) await db.saveConfig('verifactu_enabled', sucursal.verifactuEnabled);
+                if (sucursal.appLogoUri) await db.saveConfig('app_logo', sucursal.appLogoUri);
+                if (sucursal.invoiceLogoUri) await db.saveConfig('invoice_logo', sucursal.invoiceLogoUri);
 
                 // Recargar el formulario de Ajustes
                 if (window.settingsUI) {
@@ -299,31 +302,67 @@ class SucursalesUI {
 
             let sucursal = null;
             if (id) sucursal = await db.getSucursal(id);
+            const s = sucursal || {};
+            this._pendingBranchLogos = { app: s.appLogoUri || s.app_logo_uri || '', invoice: s.invoiceLogoUri || s.invoice_logo_uri || '' };
+            const tiposVia = ['', 'Calle', 'Avenida', 'Plaza', 'Paseo', 'Carretera', 'Camino', 'Travesía', 'Ronda', 'Otro'];
+            const tipoActual = String(s.tipoVia || s.tipo_via || '').toUpperCase();
+            const tipoMatch = tiposVia.find(t => t && t.toUpperCase() === tipoActual) || '';
 
             formContainer.innerHTML = `
                 <h4 style="margin: 0 0 10px 0; color: var(--cyber-cyan); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
                     ${sucursal ? '✏️ Editar Sucursal' : '➕ Nueva Sucursal'}
                 </h4>
                 <input type="hidden" id="sucursal-edit-id" value="${sucursal ? sucursal.id : ''}">
-                <div style="display: flex; flex-direction: column; gap: 8px;">
-                    <div>
-                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Nombre de la Sucursal *</label>
-                        <input type="text" id="sucursal-input-nombre" class="form-input" placeholder="Ej: Sucursal Centro" value="${sucursal ? sucursal.nombre : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;" required>
+                <div style="display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; padding-right: 4px;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div><label class="form-label" style="font-size:0.75rem;">Nombre de la Sucursal *</label>
+                        <input type="text" id="sucursal-input-nombre" class="form-input" placeholder="Ej: REPARALO" value="${this.escapeHtml(s.nombre || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;" required></div>
+                        <div><label class="form-label" style="font-size:0.75rem;">Email</label>
+                        <input type="email" id="sucursal-input-email" class="form-input" placeholder="taller@ejemplo.com" value="${this.escapeHtml(s.email || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
-                    <div>
-                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Dirección</label>
-                        <input type="text" id="sucursal-input-direccion" class="form-input" placeholder="Ej: Calle Principal 123" value="${sucursal ? (sucursal.direccion || '') : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;">
+                    <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;">
+                        <div><label class="form-label" style="font-size:0.75rem;">Tipo de vía</label>
+                        <select id="sucursal-input-tipo-via" class="form-input" style="padding:6px 10px;font-size:0.85rem;width:100%;">
+                            ${tiposVia.map(t => `<option value="${t}" ${t===tipoMatch?'selected':''}>${t || 'Sin especificar'}</option>`).join('')}
+                        </select></div>
+                        <div><label class="form-label" style="font-size:0.75rem;">Dirección</label>
+                        <input type="text" id="sucursal-input-direccion" class="form-input" placeholder="Ej: Calle Mayor 1" value="${this.escapeHtml(s.direccion || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
-                    <div>
-                        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 2px;">Teléfono</label>
-                        <input type="tel" id="sucursal-input-telefono" class="form-input" placeholder="Ej: +34 600 000 000" value="${sucursal ? (sucursal.telefono || '') : ''}" style="padding: 6px 10px; font-size: 0.85rem; width: 100%;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                        <div><label class="form-label" style="font-size:0.75rem;">C.P.</label>
+                        <input type="text" id="sucursal-input-cp" class="form-input" placeholder="28001" value="${this.escapeHtml(s.cp || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
+                        <div><label class="form-label" style="font-size:0.75rem;">Teléfono</label>
+                        <input type="tel" id="sucursal-input-telefono" class="form-input" placeholder="+34 600 000 000" value="${this.escapeHtml(s.telefono || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
+                        <div><label class="form-label" style="font-size:0.75rem;">CIF / NIF</label>
+                        <input type="text" id="sucursal-input-cif" class="form-input" placeholder="B12345678" value="${this.escapeHtml(s.cif || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
-                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('sucursal-form-container').style.display='none'" style="padding: 4px 10px; font-size: 0.8rem;">Cancelar</button>
-                        <button type="button" class="btn btn-primary btn-sm" onclick="window.sucursalesUI.saveInlineSucursal()" style="padding: 4px 12px; font-size: 0.8rem; background: var(--cyber-pink); border: none; color: #fff; font-weight: bold;">Guardar</button>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div><label class="form-label" style="font-size:0.75rem;">Titular / Razón social</label>
+                        <input type="text" id="sucursal-input-titular" class="form-input" placeholder="Nombre o razón social" value="${this.escapeHtml(s.titular || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
+                        <div><label class="form-label" style="font-size:0.75rem;">Código(s) IAE</label>
+                        <input type="text" id="sucursal-input-iae" class="form-input" placeholder="Ej: 691.1, 845" value="${this.escapeHtml(s.iae || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
-                </div>
-            `;
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div><label class="form-label" style="font-size:0.75rem;">Logo App</label>
+                            <input type="file" accept="image/*" id="sucursal-logo-app-file" style="display:none;" onchange="window.sucursalesUI.onBranchLogoSelected('app', event)">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-app-file').click()">📤 Seleccionar</button>
+                            <span id="sucursal-logo-app-status" style="font-size:0.72rem;color:var(--text-secondary);margin-left:6px;">${this._pendingBranchLogos.app ? 'Con logo' : 'Sin logo'}</span>
+                        </div>
+                        <div><label class="form-label" style="font-size:0.75rem;">Logo Factura</label>
+                            <input type="file" accept="image/*" id="sucursal-logo-invoice-file" style="display:none;" onchange="window.sucursalesUI.onBranchLogoSelected('invoice', event)">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-invoice-file').click()">📤 Seleccionar</button>
+                            <span id="sucursal-logo-invoice-status" style="font-size:0.72rem;color:var(--text-secondary);margin-left:6px;">${this._pendingBranchLogos.invoice ? 'Con logo' : 'Sin logo'}</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+                        <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;cursor:pointer;"><input type="checkbox" id="sucursal-input-central" ${s.esCentral ? 'checked' : ''} style="accent-color:var(--cyber-cyan);"> Sucursal Central</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;cursor:pointer;"><input type="checkbox" id="sucursal-input-verifactu" ${(s.verifactuEnabled || s.verifactu_enabled) ? 'checked' : ''} style="accent-color:var(--cyber-cyan);"> VeriFactu activado</label>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('sucursal-form-container').style.display='none'" style="padding:4px 10px;font-size:0.8rem;">Cancelar</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="window.sucursalesUI.saveInlineSucursal()" style="padding:4px 12px;font-size:0.8rem;background:var(--cyber-pink);border:none;color:#fff;font-weight:bold;">Guardar</button>
+                    </div>
+                </div>`;
             formContainer.style.display = 'block';
             document.getElementById('sucursal-input-nombre')?.focus();
         } catch (err) {
@@ -331,12 +370,37 @@ class SucursalesUI {
         }
     }
 
+    onBranchLogoSelected(type, event) {
+        const file = event?.target?.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (!this._pendingBranchLogos) this._pendingBranchLogos = { app: '', invoice: '' };
+            this._pendingBranchLogos[type] = reader.result || '';
+            const st = document.getElementById('sucursal-logo-' + type + '-status');
+            if (st) st.textContent = file.name;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    escapeHtml(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
     async saveInlineSucursal() {
         try {
             const id = document.getElementById('sucursal-edit-id')?.value || null;
             const nombre = document.getElementById('sucursal-input-nombre')?.value?.trim();
             const direccion = document.getElementById('sucursal-input-direccion')?.value?.trim() || '';
             const telefono = document.getElementById('sucursal-input-telefono')?.value?.trim() || '';
+            const email = document.getElementById('sucursal-input-email')?.value?.trim() || '';
+            const tipoVia = document.getElementById('sucursal-input-tipo-via')?.value || '';
+            const cp = document.getElementById('sucursal-input-cp')?.value?.trim() || '';
+            const cif = (document.getElementById('sucursal-input-cif')?.value || '').trim().toUpperCase();
+            const titular = document.getElementById('sucursal-input-titular')?.value?.trim() || '';
+            const iae = document.getElementById('sucursal-input-iae')?.value?.trim() || '';
+            const esCentral = !!document.getElementById('sucursal-input-central')?.checked;
+            const verifactuEnabled = !!document.getElementById('sucursal-input-verifactu')?.checked;
+            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { app.showToast('Email inválido', 'error'); return; }
+            if (cif && !/^[A-Za-z0-9-]{8,10}$/.test(cif)) { app.showToast('CIF/NIF inválido', 'error'); return; }
 
             if (!nombre) {
                 app.showToast('Por favor ingrese el nombre de la sucursal', 'error');
@@ -358,16 +422,31 @@ class SucursalesUI {
             let sucursal = null;
             if (id) sucursal = await db.getSucursal(id);
 
+            const logos = this._pendingBranchLogos || { app: sucursal?.appLogoUri || '', invoice: sucursal?.invoiceLogoUri || '' };
             const data = {
+                ...(sucursal || {}),
                 id: id || null,
-                nombre,
-                direccion,
-                telefono,
-                esCentral: sucursal?.esCentral || false,
+                nombre, direccion, telefono, email, tipoVia, cp, cif, titular, iae,
+                tipo_via: tipoVia,
+                esCentral,
+                verifactuEnabled,
+                verifactu_enabled: verifactuEnabled,
+                appLogoUri: logos.app || '',
+                invoiceLogoUri: logos.invoice || '',
+                app_logo_uri: logos.app || '',
+                invoice_logo_uri: logos.invoice || '',
                 synced: sucursal?.synced || false
             };
 
-            await db.saveSucursal(data);
+            await db.saveSucursal(data, !!id);
+            if (esCentral) {
+                try {
+                    const all = await db.getAllSucursales();
+                    for (const other of all) {
+                        if (other.id !== data.id && other.esCentral) await db.saveSucursal({ ...other, esCentral: false }, true);
+                    }
+                } catch (_) {}
+            }
             app.showToast(sucursal ? 'Sucursal actualizada' : 'Sucursal creada', 'success');
 
             // Auto-select if first branch

@@ -6,7 +6,7 @@
 class Navigation {
     constructor() {
         this.currentView = 'dashboard';
-        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos', 'proveedores', 'caja-historico', 'stats', 'cliente-detalle', 'recordatorios', 'presupuestos'];
+        this.views = ['dashboard', 'clientes', 'reparaciones', 'facturas', 'inventory', 'settings', 'gestor', 'citas', 'pos', 'proveedores', 'caja-historico', 'ventas-historial', 'stats', 'cliente-detalle', 'recordatorios', 'presupuestos', 'reclamaciones', 'ia', 'insights', 'sync-center'];
         this.userRole = 'employee'; // Por defecto restringido
     }
 
@@ -132,19 +132,20 @@ class Navigation {
      */
     hasPermission(viewName) {
         // Soporte para Administradores Reales y Usuario de Rescate
-        const role = String(this.userRole).toLowerCase();
-        if (role === 'admin') return true;
+        const savedRole = localStorage.getItem('user_role');
+        const role = String(this.userRole || savedRole || 'admin').toLowerCase();
+        if (role === 'admin' || role === 'jefe' || role === 'owner' || role === 'administrador') return true;
 
-        // Bypass especial para el usuario de rescate inicial
+        // Bypass especial para el usuario de rescate inicial o sesión activa
         const employeeSession = localStorage.getItem('employee_session');
         if (employeeSession) {
             try {
                 const user = JSON.parse(employeeSession);
-                if (user.nombre === 'Jefe (Rescate)') return true;
+                if (user.nombre === 'Jefe (Rescate)' || user.role === 'admin' || user.role === 'jefe') return true;
             } catch (e) { }
         }
 
-        // Vistas restringidas para empleados estándar
+        // Vistas restringidas para empleados estándar sin permisos elevados
         const restricted = ['settings', 'gestor'];
         return !restricted.includes(viewName);
     }
@@ -210,11 +211,15 @@ class Navigation {
         this.currentView = viewName;
 
         // Refrescar datos de la vista
-        this.refreshView(viewName, params);
+        try {
+            this.refreshView(viewName, params);
+        } catch (err) {
+            console.error(`Error refreshing view '${viewName}':`, err);
+        }
 
         // Resetear settings tabs al entrar
-        if (viewName === 'settings' && typeof settingsUI !== 'undefined') {
-            settingsUI.switchTab('tab-empresa');
+        if (viewName === 'settings' && window.settingsUI) {
+            window.settingsUI.switchTab('tab-empresa');
         }
     }
 
@@ -255,8 +260,8 @@ class Navigation {
                 break;
             case 'settings':
                 // No necesita render explícito, pero podríamos recargar configs
-                if (typeof settingsUI !== 'undefined') {
-                    settingsUI.loadSettings();
+                if (window.settingsUI) {
+                    window.settingsUI.loadSettings();
                 }
                 break;
             case 'proveedores':
@@ -274,9 +279,30 @@ class Navigation {
                     managerUI.init();
                 }
                 break;
+            case 'sync-center':
+                if (window.syncCenterUI) window.syncCenterUI.render();
+                break;
             case 'caja-historico':
                 if (typeof cajaHistoricoUI !== 'undefined') {
                     cajaHistoricoUI.render();
+                }
+                break;
+            case 'ventas-historial':
+                if (window.ventasHistorialUI) window.ventasHistorialUI.render();
+                break;
+            case 'reclamaciones':
+                if (window.rmaUI) {
+                    window.rmaUI.render();
+                } else if (typeof reclamacionesUI !== 'undefined') {
+                    reclamacionesUI.render();
+                }
+                break;
+            case 'ia':
+                if (window.aiUI && typeof window.aiUI.render === 'function') window.aiUI.render();
+                break;
+            case 'insights':
+                if (typeof insightsUI !== 'undefined') {
+                    insightsUI.render();
                 }
                 break;
             case 'presupuestos':

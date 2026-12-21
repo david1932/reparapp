@@ -1096,7 +1096,8 @@ class StatsUI {
             .replace(/{DISPOSITIVO}/g, dispositivo);
 
         const cleanPhone = telefono.replace(/\s+/g, '').replace(/[^\d+]/g, '');
-        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+        const _waUrl = window.buildWhatsAppUrl ? window.buildWhatsAppUrl(cleanPhone, message) : `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+        window.open(_waUrl, '_blank');
         app.showToast('Abriendo WhatsApp...', 'success');
     }
 }

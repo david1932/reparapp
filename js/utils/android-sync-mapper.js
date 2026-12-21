@@ -272,8 +272,15 @@
 
     function normalizeUserRoleLocal(v) {
         const s = str(v, 'employee').trim().toLowerCase();
-        if (s === 'admin' || s === 'jefe' || s === 'owner' || s === 'administrador') return 'admin';
+        if (['admin', 'jefe', 'owner', 'administrador'].includes(s)) return 'admin';
+        if (['global_technician', 'global-technician', 'global', 'tecnico_global', 'técnico global'].includes(s)) return 'global_technician';
         return 'employee';
+    }
+    function localRoleToCloudRol(v) {
+        const local = normalizeUserRoleLocal(v);
+        if (local === 'admin') return 'ADMIN';
+        if (local === 'global_technician') return 'GLOBAL_TECHNICIAN';
+        return 'TECHNICIAN';
     }
 
     function checklistToCloud(local) {
@@ -812,11 +819,13 @@
             }
 
             case 'users': {
+                const localRole = normalizeUserRoleLocal(r.role || r.rol);
                 return {
                     id: userIdToCloud(r.cloud_id ?? r.id),
                     nombre: str(r.nombre || 'Usuario'),
                     pin: str(r.pin || ''),
-                    rol: normalizeUserRoleCloud(r.role || r.rol),
+                    role: localRole,
+                    rol: localRoleToCloudRol(localRole),
                     activo: bool(r.activo ?? true),
                     licencia_key: licenseKey,
                     ultima_modificacion: toMillis(r.ultima_modificacion) || Date.now()
@@ -1482,7 +1491,7 @@
                     cloud_id: r.id,
                     nombre: str(r.nombre || ''),
                     pin: str(r.pin || ''),
-                    role: normalizeUserRoleLocal(r.rol || r.role),
+                    role: normalizeUserRoleLocal(r.role || r.rol),
                     rol: normalizeUserRoleLocal(r.rol || r.role),
                     activo: r.activo === undefined ? true : bool(r.activo),
                     licencia_key: r.licencia_key || c.licenseKey || '',

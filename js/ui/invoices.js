@@ -161,24 +161,39 @@ class InvoicesUI {
 
     applyFilters(invoices) {
         if (this.filterClienteId) {
-            invoices = invoices.filter(f => f.cliente_id === this.filterClienteId);
+            invoices = invoices.filter(f => String(f.cliente_id || f.clienteId || '') === String(this.filterClienteId));
         }
         if (this.filterTipo) {
-            invoices = invoices.filter(f => (f.tipo || '').toLowerCase() === this.filterTipo.toLowerCase());
+            const targetTipo = this.filterTipo.toLowerCase();
+            invoices = invoices.filter(f => {
+                const tipo = (f.tipo || 'factura').toLowerCase();
+                if (targetTipo === 'factura') return tipo === 'factura' || tipo === 'ticket' || tipo === 'venta';
+                return tipo === targetTipo;
+            });
         }
         if (this.filterMetodo) {
-            invoices = invoices.filter(f => (f.metodo_pago || '').toUpperCase() === this.filterMetodo.toUpperCase());
+            const targetMetodo = this.filterMetodo.toUpperCase();
+            invoices = invoices.filter(f => {
+                const metodo = (f.metodo_pago || f.metodoPago || f.metodo || '').toUpperCase();
+                return metodo.includes(targetMetodo);
+            });
         }
         if (this.filterDesde) {
-            const desde = new Date(this.filterDesde).getTime();
+            const desde = new Date(this.filterDesde + 'T00:00:00').getTime();
             if (!isNaN(desde)) {
-                invoices = invoices.filter(f => (f.fecha || 0) >= desde);
+                invoices = invoices.filter(f => {
+                    const fecha = Number(f.fecha || f.fecha_creacion || f.ultima_modificacion || 0);
+                    return fecha > 0 && fecha >= desde;
+                });
             }
         }
         if (this.filterHasta) {
-            const hasta = new Date(this.filterHasta).getTime() + 86400000;
+            const hasta = new Date(this.filterHasta + 'T23:59:59').getTime();
             if (!isNaN(hasta)) {
-                invoices = invoices.filter(f => (f.fecha || 0) <= hasta);
+                invoices = invoices.filter(f => {
+                    const fecha = Number(f.fecha || f.fecha_creacion || f.ultima_modificacion || 0);
+                    return fecha > 0 && fecha <= hasta;
+                });
             }
         }
         return invoices;
@@ -197,7 +212,9 @@ class InvoicesUI {
 
         const cliente = await db.getCliente(clienteId);
         if (cliente) {
-            document.getElementById('factura-info-nombre').textContent = cliente.nombre || '-';
+            const apellido = cliente.apellido || cliente.apellidos || '';
+            const fullName = `${cliente.nombre || ''} ${apellido}`.trim();
+            document.getElementById('factura-info-nombre').textContent = fullName || '-';
             document.getElementById('factura-info-dni').textContent = cliente.dni || '-';
             document.getElementById('factura-info-telefono').textContent = cliente.telefono || '-';
             document.getElementById('factura-info-email').textContent = cliente.email || '-';
@@ -302,7 +319,7 @@ class InvoicesUI {
         let costeSum = 0;
         try {
             if (!this._allInventario || this._allInventario.length === 0) {
-                this._allInventario = await db.getAllProductos().catch(() => []);
+                this._allInventario = await db.getAllProducts().catch(() => []);
             }
             lineas.forEach(linea => {
                 const concepto = (linea.querySelector('.linea-concepto').value || '').trim();
@@ -409,7 +426,7 @@ class InvoicesUI {
         if (!modal) return;
         // Cargar inventario
         try {
-            this._allInventario = await db.getAllProductos();
+            this._allInventario = await db.getAllProducts();
         } catch(e) { this._allInventario = []; }
         this.filterInventorySearch('');
         document.getElementById('inv-search-factura-input').value = '';
@@ -533,11 +550,37 @@ class InvoicesUI {
     async render(params = null) {
         try {
             this.currentParams = params;
-            this.filterClienteId = (params && params.clienteId) ? params.clienteId : null;
             this.clientes = await db.getAllClientes();
             this.facturas = await db.getAllFacturas();
 
+            // Sincronizar filtros con elementos DOM y parametros
+            const filterSelect = document.getElementById('filter-fac-cliente');
+            if (params && params.clienteId) {
+                this.filterClienteId = params.clienteId;
+            } else if (filterSelect && filterSelect.value) {
+                this.filterClienteId = filterSelect.value;
+            } else {
+                this.filterClienteId = null;
+            }
+
+            this.populateClienteFilter();
+            if (filterSelect) {
+                filterSelect.value = this.filterClienteId || '';
+            }
+
+            const filterTipoEl = document.getElementById('filter-fac-tipo');
+            if (filterTipoEl) this.filterTipo = filterTipoEl.value || '';
+            const filterMetodoEl = document.getElementById('filter-fac-metodo');
+            if (filterMetodoEl) this.filterMetodo = filterMetodoEl.value || '';
+            const filterDesdeEl = document.getElementById('filter-fac-desde');
+            if (filterDesdeEl) this.filterDesde = filterDesdeEl.value || '';
+            const filterHastaEl = document.getElementById('filter-fac-hasta');
+            if (filterHastaEl) this.filterHasta = filterHastaEl.value || '';
+            const searchInput = document.getElementById('search-facturas');
+            if (searchInput) this.searchQuery = searchInput.value || '';
+
             // Auto-repair invoices with total === 0 but containing line items
+            // Also migrate legacy invoices without tipo field
             let repairedAny = false;
             for (const f of this.facturas) {
                 if ((!f.total || f.total === 0) && f.lineas && f.lineas.length > 0) {
@@ -554,21 +597,15 @@ class InvoicesUI {
                         repairedAny = true;
                     }
                 }
+                if (!f.tipo) {
+                    f.tipo = 'factura';
+                    f.ultima_modificacion = Date.now();
+                    await db.saveFactura(f);
+                    repairedAny = true;
+                }
             }
             if (repairedAny) {
                 this.facturas = await db.getAllFacturas();
-            }
-
-            // Filtrar por cliente si se especificó
-            if (this.filterClienteId) {
-                this.facturas = this.facturas.filter(f => f.cliente_id === this.filterClienteId);
-            }
-
-            // Poblar filtro cliente y reflejar selección
-            this.populateClienteFilter();
-            const filterSelect = document.getElementById('filter-fac-cliente');
-            if (filterSelect && this.filterClienteId) {
-                filterSelect.value = this.filterClienteId;
             }
 
             // Filtrar por búsqueda
@@ -576,15 +613,18 @@ class InvoicesUI {
                 const query = this.searchQuery.toLowerCase();
                 this.facturas = this.facturas.filter(f =>
                     f.numero?.toLowerCase().includes(query) ||
-                    this.getClienteName(f.cliente_id).toLowerCase().includes(query)
+                    this.getClienteName(f.cliente_id || f.clienteId).toLowerCase().includes(query)
                 );
             }
 
             // Aplicar filtros adicionales
+            if (window.sucursalesUI) {
+                this.facturas = window.sucursalesUI.filterByBranch(this.facturas);
+            }
             this.facturas = this.applyFilters(this.facturas);
 
             // Ordenar por fecha (más recientes primero)
-            this.facturas.sort((a, b) => b.fecha_creacion - a.fecha_creacion);
+            this.facturas.sort((a, b) => (Number(b.fecha_creacion || b.fecha || b.ultima_modificacion) || 0) - (Number(a.fecha_creacion || a.fecha || a.ultima_modificacion) || 0));
 
             const grid = document.getElementById('facturas-grid');
             const empty = document.getElementById('empty-facturas');
@@ -609,8 +649,10 @@ class InvoicesUI {
      * Obtiene el nombre del cliente por ID
      */
     getClienteName(clienteId) {
-        const cliente = this.clientes.find(c => c.id === clienteId);
-        return cliente ? cliente.nombre : i18n.t('cliente_desconocido');
+        const cliente = this.clientes.find(c => String(c.id) === String(clienteId));
+        if (!cliente) return i18n.t('cliente_desconocido');
+        const apellido = cliente.apellido || cliente.apellidos || '';
+        return `${cliente.nombre || ''} ${apellido}`.trim();
     }
 
     /**
@@ -636,7 +678,8 @@ class InvoicesUI {
      * Renderiza una tarjeta de factura
      */
     renderCard(factura) {
-        const clienteName = this.getClienteName(factura.cliente_id);
+        const clienteName = this.getClienteName(factura.cliente_id || factura.clienteId);
+        const fecha = factura.fecha || factura.fecha_creacion || factura.ultima_modificacion;
 
         return `
             <div class="card" data-id="${factura.id}">
@@ -657,7 +700,7 @@ class InvoicesUI {
                             <span>${this.escapeHtml(clienteName)}</span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted);">
-                            <span>Fecha: ${this.formatDate(factura.fecha)}</span>
+                            <span>Fecha: ${this.formatDate(fecha)}</span>
                         </div>
                     </div>
                 </div>
@@ -783,12 +826,21 @@ class InvoicesUI {
                 if (!factura) return;
 
                 const motivo = await new Promise(resolve => {
-                    const input = document.createElement('input');
-                    input.type = 'text';
-                    input.placeholder = 'Motivo de la rectificación...';
+                    const select = document.createElement('select');
+                    select.className = 'form-input';
+                    select.style.width = '100%';
+                    select.style.padding = '10px';
+                    select.innerHTML = `
+                        <option value="S1">S1 - Error material, de cálculo o de hecho</option>
+                        <option value="S2">S2 - Cambio de criterio de interpretación normativa</option>
+                        <option value="I1">I1 - Devolución de bienes o envases</option>
+                        <option value="I2">I2 - Descuentos o bonificaciones posteriores</option>
+                        <option value="I3">I3 - Operaciones nulas o no sujetas</option>
+                        <option value="I4">I4 - Otro motivo no contemplado en los anteriores</option>
+                    `;
                     app.showPromptModal
-                        ? app.showPromptModal(i18n.t('inv_rectify_title') || 'Rectificar factura', 'Indica el motivo de la rectificación:', input, resolve)
-                        : resolve(prompt('Motivo de la rectificación:', ''));
+                        ? app.showPromptModal(i18n.t('inv_rectify_title') || 'Rectificar Factura (Veri*Factu)', 'Seleccione el motivo normativo de la rectificación:', select, () => resolve(select.value))
+                        : resolve(prompt('Motivo de la rectificación (S1/S2/I1-I4):', 'S1'));
                 });
                 if (!motivo) return;
 
@@ -800,20 +852,54 @@ class InvoicesUI {
                     fecha_creacion: Date.now(),
                     total: -(parseFloat(factura.total) || 0),
                     subtotal: -(parseFloat(factura.subtotal) || 0),
+                    base_imponible: -(parseFloat(factura.subtotal) || 0),
                     iva: -(parseFloat(factura.iva) || 0),
                     irpf: -(parseFloat(factura.irpf) || 0),
                     impuestos: factura.impuestos || 21,
+                    porcentaje_iva: factura.impuestos || factura.porcentaje_iva || 21,
                     retencion: factura.retencion || 0,
-                    tipo: factura.tipo || 'FR',
+                    porcentaje_irpf: factura.retencion || factura.porcentaje_irpf || 0,
+                    tipo: 'FR',
+                    tipo_documento: 'FR',
+                    tipoDocumento: 'FR',
+                    motivoRectificacion: motivo,
                     metodo_pago: factura.metodo_pago || '',
                     estado: 'emitida',
                     notas: `Rectificativa de ${factura.numero || id}. Motivo: ${motivo}`,
                     factura_original_id: factura.id,
+                    facturaOriginalId: factura.id,
                     lineas: (factura.lineas || []).map(l => ({ ...l, cantidad: -(l.cantidad || 0) })),
+                    excluido_fiscal: factura.excluido_fiscal || factura.excluidoFiscal || false,
+                    monedaSimbolo: factura.monedaSimbolo || '€',
+                    monedaCodigo: factura.monedaCodigo || 'EUR',
+                    sucursal_id: factura.sucursal_id || null,
                     ultima_modificacion: Date.now()
                 };
+                if (window.VerifactuHasher) {
+                    rectificativa.desglose_iva = VerifactuHasher.serializarDesgloseIva(VerifactuHasher.calcularDesgloseIva(rectificativa));
+                    rectificativa.desgloseIva = rectificativa.desglose_iva;
+                }
+
                 await db.saveFactura(rectificativa);
-                app.showToast(i18n.t('toast_rectify_ok') || 'Nota de crédito creada', 'success');
+                let savedRectificativa = await db.getFactura(rectificativa.id) || rectificativa;
+
+                // Registrar evento Veri*Factu de rectificación con la misma cadena que Android
+                if (window.VerifactuHasher && !(factura.excluido_fiscal || factura.excluidoFiscal)) {
+                    try {
+                        const prevEvento = await db.getLastVerifactuEvento(savedRectificativa.sucursal_id || savedRectificativa.sucursalId || null);
+                        const eventoFiscal = await VerifactuHasher.generarEventoFiscalDesdeFactura(savedRectificativa, 'RECTIFICACION', motivo, prevEvento);
+
+                        await db.addVerifactuEvento(eventoFiscal);
+                        savedRectificativa.hashVerifactu = eventoFiscal.hashEvento;
+                        savedRectificativa.verifactuSecuencia = eventoFiscal.secuencia;
+                        savedRectificativa.hashEventoId = eventoFiscal.id;
+                        await db.saveFactura(savedRectificativa);
+                    } catch (vfErr) {
+                        console.warn('Error al registrar evento Veri*Factu de rectificación:', vfErr);
+                    }
+                }
+
+                app.showToast(i18n.t('toast_rectify_ok') || 'Factura rectificativa emitida con éxito', 'success');
                 this.render(this.currentParams);
             });
         });
@@ -904,7 +990,8 @@ class InvoicesUI {
         }
 
         const cliente = await db.getCliente(factura.cliente_id);
-        const clienteNombre = cliente ? cliente.nombre : 'Cliente desconocido';
+        const apellido = cliente ? (cliente.apellido || cliente.apellidos || '') : '';
+        const clienteNombre = cliente ? `${cliente.nombre || ''} ${apellido}`.trim() : 'Cliente desconocido';
         const clienteDni = cliente ? cliente.dni || '' : '';
         const clienteDireccion = cliente ? cliente.direccion || '' : '';
         const clienteEmail = cliente ? cliente.email || '' : '';
@@ -968,6 +1055,20 @@ class InvoicesUI {
             cardPadding = '8px';
             cardRadius = '4px';
             tableHeaderBg = '#2d3436';
+            tableHeaderColor = '#ffffff';
+        } else if (visualModel === 'ELEGANT') {
+            primaryColor = '#064e3b';
+            accentColor = '#d4af37';
+            issuerBg = '#f0fdf4';
+            clientBg = '#ecfdf5';
+            tableHeaderBg = '#064e3b';
+            tableHeaderColor = '#ffffff';
+        } else if (visualModel === 'CORPORATE') {
+            primaryColor = '#1e293b';
+            accentColor = '#2563eb';
+            issuerBg = '#f8fafc';
+            clientBg = '#f1f5f9';
+            tableHeaderBg = '#1e293b';
             tableHeaderColor = '#ffffff';
         }
 
@@ -1123,10 +1224,21 @@ class InvoicesUI {
                 <div class="footer" style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 40px;">
                     <div style="flex: 0 0 100px; text-align: left;">
                         ${(() => {
-                            const qrData = encodeURIComponent(factura.numero || factura.id || 'INVALID');
-                            return `<img src="https://chart.googleapis.com/chart?chs=90x90&cht=qr&chl=${qrData}&choe=UTF-8" alt="QR" style="width:90px; height:90px;" onerror="this.style.display='none'">`;
+                            let qrUrl = '';
+                            if (window.VerifactuQrBuilder && companyDni) {
+                                qrUrl = window.VerifactuQrBuilder.buildSedeUrl({
+                                    nif: companyDni,
+                                    numeroFactura: factura.numero,
+                                    fecha: new Date(factura.fecha),
+                                    importe: factura.total
+                                });
+                            } else {
+                                qrUrl = factura.numero || factura.id || 'INVALID';
+                            }
+                            const qrEnc = encodeURIComponent(qrUrl);
+                            return `<img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${qrEnc}" alt="Veri*Factu QR" style="width:90px; height:90px;" onerror="this.style.display='none'">`;
                         })()}
-                        <p style="margin: 4px 0 0 0; font-size: 8px; color: #999; font-style: italic;">Documento validado digitalmente</p>
+                        <p style="margin: 4px 0 0 0; font-size: 8px; color: #999; font-style: italic;">Cotejo Sede AEAT Veri*Factu</p>
                     </div>
                     <div style="flex: 1; text-align: center;">
                         <p style="margin: 0; font-size: 12px; color: #999;">Gracias por su confianza</p>
@@ -1205,7 +1317,7 @@ class InvoicesUI {
             // Load Data
             try {
                 // Pre-load inventory for cost calculation
-                this._allInventario = await db.getAllProductos().catch(() => []);
+                this._allInventario = await db.getAllProducts().catch(() => []);
 
                 // Cargar clientes
                 const clientes = await db.getAllClientes();
@@ -1441,7 +1553,38 @@ class InvoicesUI {
                 return;
             }
 
+            const isNew = !id;
             await db.saveFactura(factura);
+            let savedFactura = await db.getFactura(factura.id || id) || factura;
+
+            // Generar y encadenar evento fiscal Veri*Factu (Ley Antifraude) con la cadena de Android
+            const esFiscal = window.VerifactuHasher
+                ? ['FAC', 'T', 'FR'].includes(VerifactuHasher._tipoDocumento(savedFactura))
+                : false;
+            if (window.VerifactuHasher && esFiscal && !(savedFactura.excluido_fiscal || savedFactura.excluidoFiscal)) {
+                try {
+                    savedFactura.desglose_iva = VerifactuHasher.serializarDesgloseIva(VerifactuHasher.calcularDesgloseIva(savedFactura));
+                    savedFactura.desgloseIva = savedFactura.desglose_iva;
+                    await db.saveFactura(savedFactura);
+                    savedFactura = await db.getFactura(savedFactura.id) || savedFactura;
+                    const prevEvento = await db.getLastVerifactuEvento(savedFactura.sucursal_id || savedFactura.sucursalId || null);
+                    const eventoFiscal = await VerifactuHasher.generarEventoFiscalDesdeFactura(
+                        savedFactura,
+                        isNew ? 'EMISION' : 'RECTIFICACION',
+                        isNew ? null : (savedFactura.motivoRectificacion || null),
+                        prevEvento
+                    );
+
+                    await db.addVerifactuEvento(eventoFiscal);
+                    savedFactura.hashVerifactu = eventoFiscal.hashEvento;
+                    savedFactura.verifactuSecuencia = eventoFiscal.secuencia;
+                    savedFactura.hashEventoId = eventoFiscal.id;
+                    await db.saveFactura(savedFactura);
+                } catch (vfErr) {
+                    console.warn('Error al registrar evento fiscal Veri*Factu:', vfErr);
+                }
+            }
+
             this.closeModal();
             await this.render();
 

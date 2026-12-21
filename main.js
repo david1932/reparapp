@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -86,6 +86,28 @@ function startStaticServer() {
     });
 }
 
+function createTray() {
+    if (tray) return;
+    try {
+        const iconPath = path.join(__dirname, 'assets', 'icon.png');
+        const icon = nativeImage.createFromPath(iconPath);
+        tray = new Tray(icon && !icon.isEmpty() ? icon : nativeImage.createEmpty());
+        const showWindow = () => {
+            if (!mainWindow) createWindow(STATIC_SERVER_PORT);
+            if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+        };
+        const contextMenu = Menu.buildFromTemplate([
+            { label: 'Abrir ReparApp Premium', click: showWindow },
+            { type: 'separator' },
+            { label: 'Salir', click: () => { isQuitting = true; app.quit(); } }
+        ]);
+        tray.setToolTip('ReparApp Premium');
+        tray.setContextMenu(contextMenu);
+        tray.on('click', showWindow);
+        tray.on('double-click', showWindow);
+    } catch (e) { console.warn('No se pudo crear la bandeja del sistema:', e.message); }
+}
+
 function createWindow(serverPort) {
     mainWindow = new BrowserWindow({
         width: 1280,
@@ -96,6 +118,7 @@ function createWindow(serverPort) {
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
+            backgroundThrottling: false,
             sandbox: false, // preload.js uses require('electron') which needs sandbox off
             preload: path.join(__dirname, 'preload.js'),
             // webSecurity: true // Default
@@ -235,6 +258,8 @@ function startSignatureServer() {
     return signatureServerPort;
 }
 
+app.on('before-quit', function () { isQuitting = true; });
+
 app.on('window-all-closed', function () {
     if (staticServer) {
         staticServer.close();
@@ -295,6 +320,15 @@ ipcMain.handle('license:get-hwid', async () => {
 });
 
 ipcMain.handle('app:get-version', () => app.getVersion());
+ipcMain.handle('app:get-auto-launch', () => {
+    try { return !!app.getLoginItemSettings().openAtLogin; } catch (_) { return false; }
+});
+ipcMain.handle('app:set-auto-launch', (event, enabled) => {
+    try {
+        app.setLoginItemSettings({ openAtLogin: !!enabled, path: process.execPath, args: [] });
+        return { success: true };
+    } catch (e) { return { success: false, error: e.message }; }
+});
 
 ipcMain.handle('app:get-local-ip', async () => {
     const interfaces = os.networkInterfaces();
@@ -362,7 +396,7 @@ ipcMain.handle('signature:stop-server', async () => {
 });
 
 // --- Printer / Cash Drawer Handlers ---
-ipcMain.handle('printer:open-drawer', async (event, printerName) => {
+ipcMain.handle('printer:open-drawer', async (event, printerName, pinMode = 2) => {
     if (!printerName) return { success: false, error: 'No printer name provided' };
 
     // Sanitize printer name to prevent command injection
@@ -377,7 +411,8 @@ ipcMain.handle('printer:open-drawer', async (event, printerName) => {
         // Comando ESC/POS para abrir cajón: ASCII ESC p m t1 t2
         // Decimal: 27 112 0 25 250
         const scriptContent = `
-$escPos = [char]27 + [char]112 + [char]0 + [char]25 + [char]250
+$m = ${Number(pinMode) === 5 ? 1 : 0}
+$escPos = [char]27 + [char]112 + [char]$m + [char]25 + [char]250
 $escPos | Out-Printer -Name "${safeName}"
 `;
         fs.writeFileSync(tempScript, scriptContent, 'utf8');
@@ -515,6 +550,30 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText) => {
 
 
 // --- AI Assistant (OpenAI-compatible: Ollama / llama.cpp / LM Studio / OpenAI) ---
+ipcMain.handle('ai:transcribe', async (event, payload = {}) => {
+    try {
+        let base = String(payload.baseUrl || '').trim().replace(/\/+$/, '').replace('://localhost', '://127.0.0.1');
+        if (!base) return { success: false, error: 'Configura el servidor Whisper local en Ajustes → IA' };
+        const url = /\/audio\/transcriptions$/.test(base) ? base : (base + '/audio/transcriptions');
+        const buf = Buffer.from(String(payload.audioBase64 || ''), 'base64');
+        if (!buf.length) return { success: false, error: 'Audio vacío' };
+        const form = new FormData();
+        form.append('file', new Blob([buf], { type: payload.mimeType || 'audio/webm' }), 'audio.webm');
+        form.append('model', String(payload.model || 'whisper-1'));
+        form.append('language', String(payload.language || 'es'));
+        const headers = {};
+        if (payload.apiKey) headers['Authorization'] = 'Bearer ' + payload.apiKey;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 90000);
+        const res = await fetch(url, { method: 'POST', headers, body: form, signal: controller.signal });
+        clearTimeout(timer);
+        const text = await res.text();
+        if (!res.ok) return { success: false, error: 'HTTP ' + res.status + ': ' + text.slice(0, 200) };
+        let data = null; try { data = JSON.parse(text); } catch (_) { data = { text }; }
+        const out = data.text || data.transcription || '';
+        return { success: true, text: String(out || '').trim() };
+    } catch (e) { return { success: false, error: e.name === 'AbortError' ? 'Tiempo agotado' : (e.message || String(e)) }; }
+});
 ipcMain.handle('ai:speak', async (event, text) => {
     return new Promise((resolve) => {
         try {
@@ -568,102 +627,6 @@ ipcMain.handle('ai:chat', async (event, payload = {}) => {
     } catch (e) {
         return { success: false, error: e.name === 'AbortError' ? 'Tiempo de espera agotado (180s)' : (e.message || String(e)) };
     }
-});
-
-// --- Multimedia Tools (FFmpeg) ---
-function resolveFfmpegPath() {
-    if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
-    try {
-        const local = process.env.LOCALAPPDATA;
-        if (local) {
-            const links = path.join(local, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
-            if (fs.existsSync(links)) return links;
-            const pkgRoot = path.join(local, 'Microsoft', 'WinGet', 'Packages');
-            if (fs.existsSync(pkgRoot)) {
-                for (const alt of fs.readdirSync(pkgRoot)) {
-                    if (!/ffmpeg/i.test(alt)) continue;
-                    const pkgDir = path.join(pkgRoot, alt);
-                    let subs = [];
-                    try { subs = fs.readdirSync(pkgDir); } catch (e) { continue; }
-                    for (const sub of subs) {
-                        const exe = path.join(pkgDir, sub, 'bin', 'ffmpeg.exe');
-                        if (fs.existsSync(exe)) return exe;
-                    }
-                }
-            }
-        }
-    } catch (e) { /* fallback PATH */ }
-    return 'ffmpeg';
-}
-
-
-ipcMain.handle('multimedia:select-file', async (event) => {
-    try {
-        const result = await dialog.showOpenDialog(mainWindow, {
-            title: 'Seleccionar archivo multimedia',
-            properties: ['openFile'],
-            filters: [
-                { name: 'Vídeo', extensions: ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp'] },
-                { name: 'Audio', extensions: ['mp3', 'wav', 'aac', 'm4a', 'ogg', 'flac'] },
-                { name: 'Todos', extensions: ['*'] }
-            ]
-        });
-        if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
-        return { success: true, filePath: result.filePaths[0] };
-    } catch (e) { return { success: false, error: e.message }; }
-});
-
-ipcMain.handle('multimedia:run', async (event, payload) => {
-    const action = String(payload && payload.action || '').toUpperCase();
-    const inputPath = payload && payload.inputPath;
-    if (!inputPath || !fs.existsSync(inputPath)) return { success: false, error: 'El archivo de entrada no existe' };
-    const outDir = path.join(app.getPath('temp'), 'reparapp_multimedia');
-    try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (e) { return { success: false, error: e.message }; }
-    const ts = Date.now();
-    let outputPath = '';
-    let args = [];
-    const ext = String(payload.format || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
-    if (action === 'EXTRACT_AUDIO') {
-        outputPath = path.join(outDir, `audio_${ts}.mp3`);
-        args = ['-y', '-i', inputPath, '-vn', '-acodec', 'libmp3lame', outputPath];
-    } else if (action === 'COMPRESS_VIDEO') {
-        outputPath = path.join(outDir, `video_comp_${ts}.mp4`);
-        args = ['-y', '-i', inputPath, '-vcodec', 'libx264', '-crf', '23', outputPath];
-    } else if (action === 'CONVERT_FORMAT') {
-        const targetExt = ext || 'mp4';
-        outputPath = path.join(outDir, `convert_${ts}.${targetExt}`);
-        args = ['-y', '-i', inputPath, outputPath];
-    } else if (action === 'TRIM_VIDEO') {
-        const ss = Number(payload.start || 0);
-        const dur = Number(payload.duration || 0);
-        if (!(dur > 0)) return { success: false, error: 'Duración inválida' };
-        outputPath = path.join(outDir, `video_trim_${ts}.mp4`);
-        args = ['-y', '-ss', String(ss), '-i', inputPath, '-t', String(dur), '-c', 'copy', outputPath];
-    } else {
-        return { success: false, error: 'Acción no soportada' };
-    }
-    return new Promise((resolve) => {
-        try {
-            const ffmpegBin = resolveFfmpegPath();
-            execFile(ffmpegBin, args, { timeout: 10 * 60 * 1000, windowsHide: true }, (error, stdout, stderr) => {
-                if (error) {
-                    const missing = error.code === 'ENOENT';
-                    const detail = String(stderr || error.message || '').split('\n').slice(-6).join(' | ');
-                    resolve({ success: false, error: missing ? 'FFmpeg no está instalado o no está en el PATH del sistema' : (detail || error.message) });
-                } else {
-                    resolve({ success: true, outputPath });
-                }
-            });
-        } catch (e) { resolve({ success: false, error: e.message }); }
-    });
-});
-
-ipcMain.handle('multimedia:open-output', async (event, outputPath) => {
-    try {
-        if (!outputPath || !fs.existsSync(outputPath)) return { success: false, error: 'Archivo no encontrado' };
-        const err = await shell.openPath(outputPath);
-        return err ? { success: false, error: err } : { success: true };
-    } catch (e) { return { success: false, error: e.message }; }
 });
 
 // --- Google OAuth Handlers ---

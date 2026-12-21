@@ -4,16 +4,23 @@ contextBridge.exposeInMainWorld('api', {
     license: {
         check: () => ipcRenderer.invoke('license:check'),
         activate: (name, key) => ipcRenderer.invoke('license:activate', name, key),
-        getHwid: () => ipcRenderer.invoke('license:get-hwid')
+        getHwid: () => ipcRenderer.invoke('license:get-hwid'),
+        trialStart: () => ipcRenderer.invoke('license:trial-start'),
+        trialStatus: () => ipcRenderer.invoke('license:trial-status'),
+        deactivate: () => ipcRenderer.invoke('license:deactivate'),
+        remoteWipeCheck: () => ipcRenderer.invoke('license:remote-wipe-check'),
+        revalidate: () => ipcRenderer.invoke('license:revalidate')
     },
     app: {
         getVersion: () => ipcRenderer.invoke('app:get-version'),
         reload: () => ipcRenderer.send('app:reload'),
         toggleFullScreen: () => ipcRenderer.send('app:toggle-fullscreen'),
-        quit: () => ipcRenderer.send('app:quit')
+        quit: () => ipcRenderer.send('app:quit'),
+        getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
+        setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', enabled)
     },
     printer: {
-        openDrawer: (printerName) => ipcRenderer.invoke('printer:open-drawer', printerName),
+        openDrawer: (printerName, pinMode = 2) => ipcRenderer.invoke('printer:open-drawer', printerName, pinMode),
         printRaw: (printerName, rawText) => ipcRenderer.invoke('printer:print-raw', printerName, rawText),
         printWifi: (ip, port, rawText) => ipcRenderer.invoke('printer:print-wifi', ip, port, rawText),
         printCom: (comPort, rawText) => ipcRenderer.invoke('printer:print-com', comPort, rawText)
@@ -31,6 +38,11 @@ contextBridge.exposeInMainWorld('api', {
     sound: {
         selectFile: () => ipcRenderer.invoke('sound:select-file'),
         readFile: (filePath) => ipcRenderer.invoke('sound:read-file', filePath)
+    },
+    ai: {
+        chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
+        transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
+        speak: (text) => ipcRenderer.invoke('ai:speak', text)
     }
 });
 

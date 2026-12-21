@@ -78,11 +78,21 @@ class ClientsUI {
                 this.clientes = await db.getAllClientes();
             }
 
-            // Filter out system clients (Cliente General) from the visible list
+            if (window.sucursalesUI) {
+                this.clientes = window.sucursalesUI.filterByBranch(this.clientes);
+            }
+
+            // Filter out system clients (Cliente General, Cliente TPV) from the visible list to prevent accidental deletion
             this.clientes = this.clientes.filter(c => {
-                const isSystemId = c.id === 'CLIENTE_GENERAL';
-                const isSystemName = c.nombre === 'Cliente' && c.apellido === 'General';
-                return !isSystemId && !isSystemName;
+                const id = String(c.id || '').toUpperCase();
+                const name = `${c.nombre || ''} ${c.apellidos || c.apellido || ''}`.trim().toLowerCase();
+                const dni = String(c.dni || '').toUpperCase();
+                
+                const isSystemId = id === 'CLIENTE_GENERAL' || id === 'CLIENTE_TPV';
+                const isSystemName = name.includes('cliente general') || name.includes('cliente tpv');
+                const isSystemDni = dni === 'TPV' || dni === '00000000T';
+                
+                return !isSystemId && !isSystemName && !isSystemDni;
             });
 
             // Ordenar por nombre
@@ -117,7 +127,7 @@ class ClientsUI {
                 <!-- Left: Client data -->
                 <div style="flex: 1; min-width: 0; text-align: left;">
                     <h3 class="card-title" style="margin: 0 0 4px 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                        ${this.escapeHtml(cliente.nombre)} ${this.escapeHtml(cliente.apellido || '')}
+                        ${this.escapeHtml(cliente.nombre)} ${this.escapeHtml(cliente.apellido || cliente.apellidos || '')}
                     </h3>
                     <div style="display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; color: var(--text-secondary);">
                         ${cliente.dni ? `
@@ -147,6 +157,10 @@ class ClientsUI {
                 </div>
                 <!-- Right: Action buttons -->
                 <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center;">
+                    ${(cliente.telefono || '').trim() ? `<button class="btn btn-icon btn-sm" data-action="cli-wa" data-id="${cliente.id}" title="WhatsApp" style="color:#25D366;font-size:1rem;">💬</button>
+                    <button class="btn btn-icon btn-sm" data-action="cli-call" data-id="${cliente.id}" title="Llamar" style="font-size:1rem;">📞</button>` : ''}
+                    ${(cliente.email || '').trim() ? `<button class="btn btn-icon btn-sm" data-action="cli-email" data-id="${cliente.id}" title="Enviar email" style="font-size:1rem;">📧</button>` : ''}
+                    ${(cliente.direccion || '').trim() ? `<button class="btn btn-icon btn-sm" data-action="cli-map" data-id="${cliente.id}" title="Ver en el mapa" style="font-size:1rem;">🗺️</button>` : ''}
                     <button class="btn btn-icon btn-sm btn-edit" data-action="edit" data-id="${cliente.id}" title="${i18n.t('btn_edit')}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -174,6 +188,14 @@ class ClientsUI {
      * Adjunta listeners a las tarjetas
      */
     attachCardListeners() {
+        // Acciones rápidas de contacto
+        document.querySelectorAll('[data-action="cli-wa"],[data-action="cli-call"],[data-action="cli-email"],[data-action="cli-map"]').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await this.contactClient(btn.dataset.id, btn.dataset.action.replace('cli-', ''));
+            });
+        });
+
         // Editar
         document.querySelectorAll('[data-action="edit"]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -240,6 +262,34 @@ class ClientsUI {
             // Añadir cursor pointer
             card.style.cursor = 'pointer';
         });
+    }
+
+    async contactClient(id, type) {
+        const cliente = await db.getCliente(id).catch(() => null);
+        if (!cliente) return;
+        const phone = String(cliente.telefono || '').replace(/[^0-9+]/g, '').replace(/^\+/, '');
+        if (type === 'call') { if (phone) window.location.href = 'tel:' + phone; return; }
+        if (type === 'map') {
+            const addr = [cliente.direccion, cliente.cp, cliente.sucursalId && cliente.sucursalId !== 'default' ? '' : ''].filter(Boolean).join(' ');
+            if (addr) window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr), '_blank');
+            return;
+        }
+        if (type === 'wa') {
+            const empresa = await db.getConfig('company_name').catch(() => '') || 'el taller';
+            const msg = `Hola ${cliente.nombre || ''}, le contactamos desde ${empresa}.`;
+            const url = window.buildWhatsAppUrl ? window.buildWhatsAppUrl(phone, msg) : `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+            window.open(url, '_blank');
+            return;
+        }
+        if (type === 'email' && cliente.email) {
+            const empresa = await db.getConfig('company_name').catch(() => '') || 'ReparApp';
+            const tplSub = await db.getConfig('tpl_email_subject').catch(() => '') || 'Consulta de {CLIENTE} - {EMPRESA}';
+            const tplBody = await db.getConfig('tpl_email_body').catch(() => '') || 'Hola {CLIENTE},\n\nLe contactamos desde {EMPRESA}.\n\nSaludos.';
+            const nombre = `${cliente.nombre || ''} ${cliente.apellido || cliente.apellidos || ''}`.trim() || 'cliente';
+            const subject = String(tplSub).replaceAll('{CLIENTE}', nombre).replaceAll('{EMPRESA}', empresa);
+            const body = String(tplBody).replaceAll('{CLIENTE}', nombre).replaceAll('{EMPRESA}', empresa);
+            window.location.href = `mailto:${cliente.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        }
     }
 
     /**

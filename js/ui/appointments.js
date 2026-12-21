@@ -694,7 +694,11 @@ class AppointmentsUI {
             try {
                 const clients = await db.getAllClientes();
                 selectCliente.innerHTML = `<option value="">Seleccionar Cliente...</option>` +
-                    clients.map(c => `<option value="${c.id}">${this.escapeHtml(c.nombre)}</option>`).join('');
+                    clients.map(c => {
+                        const apellido = c.apellido || c.apellidos || '';
+                        const name = `${c.nombre || ''} ${apellido}`.trim();
+                        return `<option value="${c.id}">${this.escapeHtml(name)}</option>`;
+                    }).join('');
                 if (typeof SearchSelect !== 'undefined') {
                     if (!this.clientSearchWidget) {
                         this.clientSearchWidget = new SearchSelect('cita-cliente-select');
@@ -849,20 +853,24 @@ class AppointmentsUI {
         const time = cita.hora || (cita.fechaInicio ? new Date(cita.fechaInicio).toTimeString().substring(0, 5) : '');
         const date = cita.fecha || new Date(cita.fechaInicio).toLocaleDateString('es-ES');
         const companyName = (await db.getConfig('company_name')) || 'ReparApp';
-        const msg = [
-            `🔧 Recordatorio: Tienes una cita en ${companyName} el ${date} a las ${time}.`,
-            ``,
-            `👤 Cliente: ${cita.cliente_nombre}`,
-            cita.telefono ? `📞 Teléfono: ${cita.telefono}` : '',
-            `📋 Motivo: ${cita.motivo || cita.servicio || 'Sin especificar'}`,
-            cita.notas ? `📝 Notas: ${cita.notas}` : ''
-        ].filter(Boolean).join('\n');
+        const address = (await db.getConfig('company_address')) || (await db.getConfig('company_direccion')) || '';
+        const phone = (await db.getConfig('company_phone')) || '';
+        const template = (await db.getConfig('tpl_cita_reminder')) || '🔧 Recordatorio: Tienes una cita en {EMPRESA} el {FECHA} a las {HORA}.\n📍 Dirección: {DIRECCION}\n\n👤 Cliente: {CLIENTE}\n📞 Teléfono: {TELEFONO}\n📋 Motivo: {MOTIVO}\n📝 Notas: {NOTAS}';
+        const msg = String(template)
+            .replaceAll('{EMPRESA}', companyName)
+            .replaceAll('{FECHA}', date)
+            .replaceAll('{HORA}', time)
+            .replaceAll('{DIRECCION}', address)
+            .replaceAll('{CLIENTE}', cita.cliente_nombre || 'cliente')
+            .replaceAll('{TELEFONO}', cita.telefono || phone || '')
+            .replaceAll('{MOTIVO}', cita.motivo || cita.servicio || 'Sin especificar')
+            .replaceAll('{NOTAS}', cita.notas || '');
         if (typeof window.sendToWhatsApp === 'function') {
             window.sendToWhatsApp(msg);
         } else if (navigator.share) {
             navigator.share({ title: 'Recordatorio Cita', text: msg });
         } else {
-            const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+            const url = window.buildWhatsAppUrl ? window.buildWhatsAppUrl('', msg) : `https://wa.me/?text=${encodeURIComponent(msg)}`;
             window.open(url, '_blank');
         }
     }

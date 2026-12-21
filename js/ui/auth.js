@@ -156,6 +156,7 @@ class AuthUI {
             await navigation.setRole('admin');
             this.updateCurrentUserDisplay('Admin', 'admin');
             this.hideAuthScreen();
+            this.loadAndSyncCompanyProfile(session.user);
             return true;
         }
 
@@ -169,6 +170,103 @@ class AuthUI {
             }
         }, 500);
         return false;
+    }
+
+    /**
+     * Sincroniza y rellena los datos de empresa desde la cuenta de Supabase,
+     * sucursal central y licencia.
+     */
+    async loadAndSyncCompanyProfile(authUser = null) {
+        try {
+            if (!authUser && window.supabaseClient) {
+                authUser = await window.supabaseClient.getUser().catch(() => null);
+            }
+
+            const meta = authUser?.user_metadata || {};
+            const loginEmail = authUser?.email || document.getElementById('auth-email-jefe')?.value || '';
+
+            let companyName = await db.getConfig('company_name');
+            let companyLegalName = await db.getConfig('company_legal_name');
+            let companyTaxId = await db.getConfig('company_dni');
+            let companyAddress = await db.getConfig('company_address');
+            let companyPhone = await db.getConfig('company_phone');
+            let companyEmail = await db.getConfig('company_email');
+            let companyIae = await db.getConfig('company_iae_codes');
+
+            // Consultar sucursales desde Supabase para obtener información de la tienda/central
+            let centralBranch = null;
+            try {
+                let licenseKey = '';
+                if (window.licenseManager && window.licenseManager.licenseData) {
+                    licenseKey = window.licenseManager.licenseData.licenseKey || '';
+                }
+                if (!licenseKey || licenseKey === 'REDACTED_OWNER_TOKEN') {
+                    licenseKey = 'REDACTED_TENANT_KEY';
+                }
+                if (window.supabaseClient && window.supabaseClient.checkConfiguration()) {
+                    const serverSucursales = await window.supabaseClient.getSucursales(licenseKey).catch(() => []);
+                    if (Array.isArray(serverSucursales) && serverSucursales.length > 0) {
+                        const validSucursales = serverSucursales.filter(s => s.id !== 'default' && (s.titular || s.cif || s.direccion || s.telefono || (s.nombre && s.nombre !== 'Sucursal Central')));
+                        centralBranch = validSucursales.find(s => s.esCentral) 
+                                     || validSucursales.find(s => s.id === 'df0e8586-0ee4-4f93-8f06-d3dd3fd1a29e' || s.nombre === 'REPARAL0') 
+                                     || validSucursales[0] 
+                                     || serverSucursales.find(s => s.esCentral) 
+                                     || serverSucursales[0];
+                    }
+                }
+            } catch (e) {
+                console.warn('Could not fetch sucursales for profile:', e);
+            }
+
+            // 1. Email de Empresa
+            const targetEmail = centralBranch?.email || meta.company_email || meta.email || loginEmail;
+            if (targetEmail && (!companyEmail || companyEmail.includes('@ejemplo.com') || companyEmail === '')) {
+                await db.setConfig('company_email', targetEmail);
+            }
+
+            // 2. Nombre comercial / tienda
+            const targetName = centralBranch?.nombre || meta.company_name || meta.nombre_empresa || meta.store_name || window.licenseManager?.licenseData?.clientName;
+            if (targetName && (!companyName || companyName === 'Mi Tienda' || companyName === 'Sucursal Central' || companyName === '')) {
+                await db.setConfig('company_name', targetName);
+            }
+
+            // 3. Razón social / Nombre legal (titular)
+            const targetLegalName = centralBranch?.titular || centralBranch?.razon_social || meta.company_legal_name || meta.razon_social || meta.full_name || meta.nombre;
+            if (targetLegalName && (!companyLegalName || companyLegalName === '')) {
+                await db.setConfig('company_legal_name', targetLegalName);
+            }
+
+            // 4. NIF / CIF / DNI
+            const targetTaxId = centralBranch?.cif || centralBranch?.nif || meta.company_dni || meta.cif || meta.nif || meta.dni;
+            if (targetTaxId && (!companyTaxId || companyTaxId === '')) {
+                await db.setConfig('company_dni', targetTaxId);
+            }
+
+            // 5. Dirección
+            const targetAddress = centralBranch?.direccion || meta.company_address || meta.direccion;
+            if (targetAddress && (!companyAddress || companyAddress === '')) {
+                await db.setConfig('company_address', targetAddress);
+            }
+
+            // 6. Teléfono
+            const targetPhone = centralBranch?.telefono || meta.company_phone || meta.telefono;
+            if (targetPhone && (!companyPhone || companyPhone === '')) {
+                await db.setConfig('company_phone', targetPhone);
+            }
+
+            // 7. Códigos IAE
+            const targetIae = centralBranch?.iae || meta.company_iae_codes || meta.iae;
+            if (targetIae && (!companyIae || companyIae === '')) {
+                await db.setConfig('company_iae_codes', targetIae);
+            }
+
+            // Recargar ajustes si la UI de settings está disponible
+            if (window.settingsUI) {
+                await window.settingsUI.loadSettings();
+            }
+        } catch (err) {
+            console.error('Error auto-populating company profile:', err);
+        }
     }
 
     async handleBiometricLogin() {
@@ -264,13 +362,24 @@ class AuthUI {
 
         try {
             if (this.isLoginMode) {
-                await supabaseClient.signIn(email, password);
+                const authData = await supabaseClient.signIn(email, password);
                 await navigation.setRole('admin');
-                app.showToast(i18n.t('auth_welcome_admin'), 'success');
                 this.updateCurrentUserDisplay('Admin', 'admin');
+                
+                // Rellenar datos de empresa automáticamente desde la sesión, metadata y sucursal
+                await this.loadAndSyncCompanyProfile(authData?.user || authData);
+
+                app.showToast(i18n.t('auth_welcome_admin'), 'success');
                 this.hideAuthScreen();
-                // Opcional: recargar para asegurar sincronización
-                // window.location.reload();
+
+                // Ejecutar sincronización en segundo plano y recargar la UI de ajustes
+                if (window.syncManager && window.syncManager.isAvailable()) {
+                    window.syncManager.sync().then(async () => {
+                        await this.loadAndSyncCompanyProfile(authData?.user || authData);
+                        if (window.settingsUI) await window.settingsUI.loadSettings();
+                        if (window.sucursalesUI) await window.sucursalesUI.init();
+                    }).catch(err => console.error('Post-login sync error:', err));
+                }
             } else {
                 await supabaseClient.signUp(email, password);
                 app.showToast(i18n.t('auth_account_created'), 'success');

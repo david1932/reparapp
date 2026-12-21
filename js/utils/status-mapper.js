@@ -32,5 +32,11 @@ window.statusMapper = {
             case 'cancelado': return 'CANCELADO';
             default: return s.toUpperCase().replace(/[-\s]/g, '_');
         }
+    },
+
+    isClosedStatus(status) {
+        if (!status) return false;
+        const s = String(status).toLowerCase().trim();
+        return ['entregado', 'entregada', 'cancelado', 'cancelada'].includes(s);
     }
 };

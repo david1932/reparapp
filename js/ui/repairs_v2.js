@@ -100,6 +100,9 @@ class RepairsUI {
             btn.addEventListener('click', () => this.closeModal());
         });
 
+        // Firma del técnico (canvas)
+        this._setupTechSignature();
+
         // View Mode Toggle
         document.querySelectorAll('#view-reparaciones .view-mode-toggle button').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -605,7 +608,7 @@ class RepairsUI {
             // Basic check for Spain (34) if missing
             const finalPhone = cleanPhone.startsWith('34') || cleanPhone.length > 9 ? cleanPhone : `34${cleanPhone}`;
 
-            whatsappLink = `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
+            whatsappLink = window.buildWhatsAppUrl ? window.buildWhatsAppUrl(finalPhone, message) : `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
         }
 
         return `
@@ -1202,6 +1205,21 @@ class RepairsUI {
                         document.getElementById('reparacion-fecha-estimada').value = reparacion.fecha_estimada ? new Date(reparacion.fecha_estimada).toISOString().split('T')[0] : '';
                         document.getElementById('reparacion-pin').value = reparacion.pin || '';
                         document.getElementById('reparacion-notas').value = reparacion.notas || '';
+                        const colorEl = document.getElementById('reparacion-color');
+                        if (colorEl) colorEl.value = reparacion.color || '';
+                        const presMaxEl = document.getElementById('reparacion-presupuesto-max');
+                        if (presMaxEl) presMaxEl.value = reparacion.presupuesto_maximo_autorizado ?? reparacion.presupuestoMaximoAutorizado ?? '';
+                        const accEl = document.getElementById('reparacion-accesorios');
+                        if (accEl) {
+                            const rawAcc = reparacion.accesorios_entregados ?? reparacion.accesoriosEntregados ?? '';
+                            let accText = rawAcc || '';
+                            try {
+                                const parsed = JSON.parse(rawAcc);
+                                if (Array.isArray(parsed)) accText = parsed.join(', ');
+                                else if (parsed && typeof parsed === 'object') accText = Object.values(parsed).filter(Boolean).join(', ');
+                            } catch (_) { /* texto plano */ }
+                            accEl.value = accText;
+                        }
                         document.getElementById('reparacion-garantia-meses').value = reparacion.garantia_meses !== undefined ? reparacion.garantia_meses : 3;
                         if (selectTecnico) selectTecnico.value = reparacion.assigned_to_id || '';
                     }
@@ -1225,6 +1243,7 @@ class RepairsUI {
                 this.clearSignature('entry');
                 this.clearSignature('pickup');
                 this.clearPattern();
+                this.loadTechSignature(currentRep?.firmaTecnico || currentRep?.firma_tecnico || null);
 
                 // Helper to load a signature into a pad
                 const loadSigToPad = (type, dataUrl, strokes) => {
@@ -1372,6 +1391,55 @@ class RepairsUI {
     /**
      * Guarda una reparación
      */
+    _setupTechSignature() {
+        const canvas = document.getElementById('firma-tecnico-canvas');
+        if (!canvas || this._techSigSetup) return;
+        this._techSigSetup = true;
+        const ctx = canvas.getContext('2d');
+        let drawing = false;
+        const pos = (e) => {
+            const r = canvas.getBoundingClientRect();
+            const t = e.touches && e.touches[0] ? e.touches[0] : e;
+            return { x: (t.clientX - r.left) * (canvas.width / r.width), y: (t.clientY - r.top) * (canvas.height / r.height) };
+        };
+        const start = (e) => { e.preventDefault(); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); this._techSigHasInk = true; const st = document.getElementById('firma-tecnico-status'); if (st) st.textContent = 'Firmado'; };
+        const move = (e) => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.strokeStyle = '#111827'; ctx.lineTo(p.x, p.y); ctx.stroke(); };
+        const end = () => { drawing = false; };
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+        canvas.addEventListener('touchstart', start, { passive: false });
+        canvas.addEventListener('touchmove', move, { passive: false });
+        canvas.addEventListener('touchend', end);
+        document.getElementById('btn-clear-firma-tecnico')?.addEventListener('click', () => this.loadTechSignature(null));
+    }
+
+    loadTechSignature(dataUrl) {
+        const canvas = document.getElementById('firma-tecnico-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        this._techSigHasInk = false;
+        const st = document.getElementById('firma-tecnico-status');
+        if (st) st.textContent = 'Sin firmar';
+        if (!dataUrl) return;
+        const img = new Image();
+        img.onload = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            this._techSigHasInk = true;
+            if (st) st.textContent = 'Firmado';
+        };
+        img.src = dataUrl;
+    }
+
+    getTechSignatureData() {
+        if (!this._techSigHasInk) return null;
+        const canvas = document.getElementById('firma-tecnico-canvas');
+        if (!canvas) return null;
+        try { return canvas.toDataURL('image/png'); } catch (_) { return null; }
+    }
+
     async saveReparacion() {
         try {
             const id = document.getElementById('reparacion-id').value;
@@ -1399,6 +1467,21 @@ class RepairsUI {
                 fecha_estimada: document.getElementById('reparacion-fecha-estimada')?.value ? new Date(document.getElementById('reparacion-fecha-estimada').value).getTime() : null,
                 pin: document.getElementById('reparacion-pin').value.trim() || null,
                 notas: document.getElementById('reparacion-notas').value.trim() || null,
+                color: (document.getElementById('reparacion-color')?.value || '').trim() || null,
+                presupuesto_maximo_autorizado: (() => {
+                    const v = (document.getElementById('reparacion-presupuesto-max')?.value || '').replace(',', '.').trim();
+                    if (!v) return null;
+                    const n = parseFloat(v);
+                    return Number.isFinite(n) ? n : null;
+                })(),
+                accesorios_entregados: (() => {
+                    const raw = (document.getElementById('reparacion-accesorios')?.value || '').trim();
+                    if (!raw) return null;
+                    const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+                    return parts.length ? JSON.stringify(parts) : raw;
+                })(),
+                firmaTecnico: this.getTechSignatureData(),
+                firma_tecnico: this.getTechSignatureData(),
                 checklist: checklist,
                 parts: this.usedParts, // Save parts list
                 photos: this.repairPhotos, // Save photos
@@ -3050,7 +3133,7 @@ class RepairsUI {
 
         const cleanPhone = phone.replace(/\D/g, '');
         const finalPhone = cleanPhone.startsWith('34') || cleanPhone.length > 9 ? cleanPhone : `34${cleanPhone}`;
-        const url = `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
+        const url = window.buildWhatsAppUrl ? window.buildWhatsAppUrl(finalPhone, message) : `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
 
         // --- ELECTRON DIRECT BRIDGE ---
         if (window.process && window.process.type === 'renderer') {

@@ -189,6 +189,8 @@ class ManagerUI {
         document.getElementById('btn-export-month')?.addEventListener('click', () => this.exportMonthData());
         document.getElementById('btn-export-quarter')?.addEventListener('click', () => this.exportQuarterData());
         document.getElementById('btn-export-year')?.addEventListener('click', () => this.exportYearData());
+        document.getElementById('btn-fiscal-balance')?.addEventListener('click', () => this.openBalanceModal());
+        document.getElementById('btn-fiscal-amortizaciones')?.addEventListener('click', () => this.openFixedAssetsModal());
 
         // Add Concept Row
         document.getElementById('btn-add-concepto-row')?.addEventListener('click', () => {
@@ -806,61 +808,62 @@ class ManagerUI {
         // Store for detail modal
         this._lastFiscalData = { gastos: qGastos, facturas: qFacturas, extra: qExtra, incomes: displayedIncomes, isAnnual, isIntl };
 
-        // 4. Fiscal Engine Calculations (Modelo 303 + Modelo 130)
+        // 4. Fiscal Engine Calculations (paridad Android: amortizaciones, regímenes, IVA breakdown)
         let resultIva = 0, compensacionPrevia = 0, ivaPendiente = 0;
         let rendimientoNeto = 0, pagoImpuesto = 0, retencionesSoportadas = 0, pagosPrevios130 = 0;
         let rates303 = null;
-
-        if (!isAnnual && window.FiscalEngine) {
+        const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
+        const irpfCfg = parseFloat(await db.getConfig('tax_irpf'));
+        const intlYield = parseFloat(await db.getConfig('intl_yield_tax'));
+        const fiscalMode = isIntl ? 'international' : (taxEntity === 'sociedad' ? 'sociedad' : 'autonomo');
+        const irpfRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (irpfCfg || 20) : 20);
+        const yieldTaxRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (Number.isFinite(intlYield) ? intlYield : 20) : 20);
+        let fiscalSummary = null;
+        if (window.FiscalEngine) {
             const fe = new FiscalEngine();
             try {
-                const m303 = await fe.calculateModelo303(this.currentYear, this.currentQuarter);
-                rates303 = m303.rates;
-                resultIva = m303.vareFinal;  // after carry-forward
-                compensacionPrevia = m303.compensacionPrevia;
-                ivaPendiente = m303.ivaPendiente;
-                // Auto-save result for carry-forward tracking
-                await fe.saveModelo303Result(m303);
-            } catch (e) { console.error('Modelo303 calc error:', e); }
+                if (isAnnual) {
+                    fiscalSummary = await fe.calculateAnnualSummary(this.currentYear, fiscalMode, irpfRate, { yieldTaxRate });
+                    resultIva = fiscalSummary.model303Result;
+                    compensacionPrevia = 0;
+                    ivaPendiente = fiscalSummary.model303Result < 0 ? fiscalSummary.model303Result : 0;
+                    rendimientoNeto = fiscalSummary.netProfit;
+                    pagoImpuesto = fiscalSummary.model130Result;
+                    retencionesSoportadas = fiscalSummary.irpfRetained;
+                    pagosPrevios130 = fiscalSummary.previousModel130Paid || 0;
+                } else {
+                    const qNum = parseInt(this.currentQuarter, 10) || 1;
+                    const summaries = await fe.calculateYearSummaries(this.currentYear, fiscalMode, irpfRate, { yieldTaxRate });
+                    fiscalSummary = summaries.find(s => s.quarter === qNum) || summaries[qNum - 1] || null;
+                    if (fiscalSummary) {
+                        rates303 = fiscalSummary.rates;
+                        resultIva = fiscalSummary.model303Result;
+                        compensacionPrevia = fiscalSummary.compensacionPrevia;
+                        ivaPendiente = fiscalSummary.ivaPendiente;
+                        rendimientoNeto = fiscalSummary.rendimientoNeto;
+                        pagoImpuesto = fiscalSummary.model130Result;
+                        retencionesSoportadas = fiscalSummary.retencionesSoportadas;
+                        pagosPrevios130 = fiscalSummary.pagosPrevios;
+                    }
+                }
+            } catch (e) { console.error('Fiscal calc error:', e); }
         }
 
-        // Fallback / Annual: use simple aggregation
-        if (isAnnual || !window.FiscalEngine || rates303 === null) {
+        // Fallback si el motor fiscal no estuviera disponible
+        if (!fiscalSummary) {
             const totalIvaRepercutido = displayedIncomes.reduce((acc, i) => acc + (i.iva_cuota || 0), 0);
             const totalIvaSoportado = qGastos.reduce((acc, g) => acc + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0);
             resultIva = totalIvaRepercutido - totalIvaSoportado;
-        }
-
-        document.getElementById('tax-iva-balance').textContent = this.formatPrice(resultIva);
-        document.getElementById('tax-iva-balance').style.color = resultIva > 0 ? '#ef4444' : '#10b981';
-
-        // 5. Modelo 130 / IS
-        const yieldTaxRate = isIntl ? (parseFloat(await db.getConfig('intl_yield_tax')) || 0) : 20;
-
-        let m130Calculated = false;
-        if (!isAnnual && window.FiscalEngine) {
-            const fe = new FiscalEngine();
-            try {
-                const m130 = await fe.calculateModelo130(this.currentYear, this.currentQuarter, await db.getConfig('tax_entity') || 'autonomo', yieldTaxRate);
-                rendimientoNeto = m130.rendimientoNeto;
-                retencionesSoportadas = m130.retencionesSoportadas;
-                pagosPrevios130 = m130.pagosPrevios;
-                pagoImpuesto = m130.cuotaDiferencial;
-                await fe.saveModelo130Result(m130);
-                m130Calculated = true;
-            } catch (e) { console.error('Modelo130 calc error:', e); }
-        }
-
-        // Fallback / Annual: simplified calculation (only if engine did not run)
-        if (!m130Calculated) {
             const totalIngresosBase = displayedIncomes.reduce((acc, i) => acc + (i.base || 0), 0);
             const totalGastosBase = qGastos.reduce((acc, g) => acc + ((g.deducible_irpf === 0 ? 0 : (g.base || 0))), 0);
             rendimientoNeto = totalIngresosBase - totalGastosBase;
             pagoImpuesto = Math.max(0, rendimientoNeto * (yieldTaxRate / 100));
         }
 
+        document.getElementById('tax-iva-balance').textContent = this.formatPrice(resultIva);
+        document.getElementById('tax-iva-balance').style.color = resultIva > 0 ? '#ef4444' : '#10b981';
+
         const lblIrpf = document.getElementById('label-irpf-summary');
-        const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
 
         if (lblIrpf) {
             lblIrpf.textContent = isIntl ? (await db.getConfig('intl_ret_label') || i18n.t('ges_tax_irpf')) :
@@ -875,8 +878,9 @@ class ManagerUI {
 
         const elNetResult = document.getElementById('tax-net-result');
         if (elNetResult) {
-            elNetResult.textContent = this.formatPrice(rendimientoNeto);
-            elNetResult.style.color = rendimientoNeto >= 0 ? 'var(--electric-cyan)' : '#ef4444';
+            const netResultDisplay = fiscalSummary ? fiscalSummary.netProfit : rendimientoNeto;
+            elNetResult.textContent = this.formatPrice(netResultDisplay);
+            elNetResult.style.color = netResultDisplay >= 0 ? 'var(--electric-cyan)' : '#ef4444';
         }
 
         // Show/hide carry-forward indicator
@@ -900,10 +904,227 @@ class ManagerUI {
             btnDetalle.onclick = () => this._showFiscalDetalle(rates303, {
                 resultIva, compensacionPrevia, ivaPendiente,
                 rendimientoNeto, pagoImpuesto, retencionesSoportadas, pagosPrevios130,
-                totalRepercutido: displayedIncomes.reduce((s, i) => s + (i.iva_cuota || 0), 0),
-                totalSoportado: qGastos.reduce((s, g) => s + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0)
-            }, { isIntl, taxEntity, yieldTaxRate });
+                totalRepercutido: fiscalSummary ? (fiscalSummary.vatCollected || 0) : displayedIncomes.reduce((s, i) => s + (i.iva_cuota || 0), 0),
+                totalSoportado: fiscalSummary ? (fiscalSummary.vatPaid || 0) : qGastos.reduce((s, g) => s + (g.iva_cuota || 0) * ((g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100) / 100), 0)
+            }, { isIntl, taxEntity, yieldTaxRate, fiscalMode, irpfRate, amortizacion: fiscalSummary ? fiscalSummary.amortizacion : 0 });
         }
+    }
+
+    // ── Balance y Trimestres (paridad Android) ──
+    async openBalanceModal() {
+        const existing = document.getElementById('modal-fiscal-balance');
+        if (existing) existing.remove();
+        const isIntl = (await db.getConfig('accounting_mode') || 'spain') === 'international';
+        const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
+        const fiscalMode = isIntl ? 'international' : (taxEntity === 'sociedad' ? 'sociedad' : 'autonomo');
+        const irpfCfg = parseFloat(await db.getConfig('tax_irpf'));
+        const irpfRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (irpfCfg || 20) : 20);
+        const intlYield = parseFloat(await db.getConfig('intl_yield_tax'));
+        const yieldTaxRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (Number.isFinite(intlYield) ? intlYield : 20) : 20);
+        const fe = new FiscalEngine();
+        const year = this.currentYear;
+        let summaries = [];
+        let annual = null;
+        try {
+            summaries = await fe.calculateYearSummaries(year, fiscalMode, irpfRate, { yieldTaxRate });
+            annual = await fe.calculateAnnualSummary(year, fiscalMode, irpfRate, { yieldTaxRate });
+        } catch (e) { console.error('Balance fiscal error:', e); }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = 'modal-fiscal-balance';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:10050;';
+        const modal = document.createElement('div');
+        modal.style.cssText = 'background:var(--bg-primary);border:1px solid var(--cyber-cyan);border-radius:12px;padding:20px;max-width:950px;width:95%;max-height:88vh;overflow-y:auto;';
+        const fmt = (n) => this.formatPrice(FiscalEngine.round2(n));
+        const card = (s) => `
+            <div style="background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:10px;padding:14px;margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div>
+                        <strong style="color:var(--cyber-cyan);">${s.isAnnual ? 'RESUMEN ANUAL' : `TRIMESTRE ${s.quarter}T`} ${s.year}</strong>
+                        <div style="color:var(--text-secondary);font-size:0.8rem;">Ingresos ${fmt(s.income)} · Gastos ${fmt(s.expenses)} · Amortización ${fmt(s.amortizacion || 0)}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:1.2rem;font-weight:800;color:${s.netProfit >= 0 ? 'var(--status-completed)' : 'var(--danger)'};">${fmt(s.netProfit)}</div>
+                        <div style="font-size:0.78rem;color:var(--text-secondary);">IVA ${fmt(s.model303Result)} ${s.modelo130Exento ? '· 130 exento' : `· ${s.mode === 'sociedad' ? 'IS' : fiscalMode === 'international' ? 'Tax2' : 'IRPF 130'} ${fmt(s.model130Result)}`}</div>
+                    </div>
+                </div>
+                ${(s.ivaBreakdown || []).length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-color);font-size:0.78rem;color:var(--text-secondary);">${s.ivaBreakdown.map(l => `<span style="margin-right:12px;">${l.tipo === 'EX' ? 'EXENTO' : l.tipo + '%'}: base ${fmt(l.base)} / cuota ${fmt(l.cuota)}</span>`).join('')}</div>` : ''}
+                ${!s.isAnnual ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-secondary btn-close-303" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model303Result}">🔒 Cerrar 303 (${fmt(s.model303Result)})</button>
+                    <button type="button" class="btn btn-sm btn-secondary btn-close-130" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model130Result}" ${s.modelo130Exento ? 'disabled' : ''}>🔒 Cerrar 130/IS (${fmt(s.model130Result)})</button>
+                </div>` : ''}
+            </div>`;
+
+        modal.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;">
+                <h2 class="modal-title" style="margin:0;">📊 Balance y Trimestres ${year}</h2>
+                <button type="button" id="btn-fiscal-pdf" class="btn btn-secondary btn-sm">📄 Libro de Facturas PDF</button>
+                <button type="button" id="btn-balance-close" class="modal-close" style="background:none;border:none;font-size:26px;color:var(--text-secondary);cursor:pointer;">&times;</button>
+            </div>
+            ${annual ? card(annual) : ''}
+            ${summaries.map(card).join('')}
+        `;
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        modal.querySelector('#btn-balance-close').onclick = close;
+        const fiscalPdfBtn = modal.querySelector('#btn-fiscal-pdf');
+        if (fiscalPdfBtn) fiscalPdfBtn.onclick = async () => {
+            fiscalPdfBtn.disabled = true;
+            try {
+                await window.ReportExporter.exportFiscalPdf(year, 'Año ' + year);
+                app.showToast('Libro de Facturas PDF exportado', 'success');
+            } catch (e) {
+                console.error('Fiscal PDF error:', e);
+                app.showToast('Error al generar PDF fiscal: ' + (e.message || e), 'error');
+            } finally { fiscalPdfBtn.disabled = false; }
+        };
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+        modal.querySelectorAll('.btn-close-303').forEach(btn => btn.onclick = async () => {
+            const y = parseInt(btn.dataset.year, 10), q = parseInt(btn.dataset.quarter, 10);
+            const importe = parseFloat(btn.dataset.importe) || 0;
+            const ref = prompt(`Importe presentado 303 ${q}T ${y}:`, importe.toFixed(2));
+            if (ref === null) return;
+            const importePres = parseFloat(String(ref).replace(',', '.')) || 0;
+            const referencia = prompt('Referencia / Nº justificante (opcional):', '') || '';
+            await this._cerrarPeriodoFiscal(y, q, '303', importePres, referencia, summaries.find(s => s.quarter === q));
+            close();
+        });
+        modal.querySelectorAll('.btn-close-130').forEach(btn => btn.onclick = async () => {
+            const y = parseInt(btn.dataset.year, 10), q = parseInt(btn.dataset.quarter, 10);
+            const importe = parseFloat(btn.dataset.importe) || 0;
+            const ref = prompt(`Importe presentado 130/IS ${q}T ${y}:`, importe.toFixed(2));
+            if (ref === null) return;
+            const importePres = parseFloat(String(ref).replace(',', '.')) || 0;
+            const referencia = prompt('Referencia / Nº justificante (opcional):', '') || '';
+            await this._cerrarPeriodoFiscal(y, q, '130', importePres, referencia, summaries.find(s => s.quarter === q));
+            close();
+        });
+    }
+
+    async _cerrarPeriodoFiscal(year, quarter, tipo, importePresentado, referencia, summary) {
+        try {
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            const id = `${sid}|${year}-${quarter}T|${tipo}`;
+            await db.saveFiscalClosing({
+                id,
+                sucursalId: sid,
+                year: Number(year),
+                quarter: Number(quarter),
+                tipo: String(tipo),
+                baseImponible: summary ? summary.income : 0,
+                ivaDevengado: summary ? summary.vatCollected : 0,
+                ivaDeducible: summary ? summary.vatPaid : 0,
+                cuota: summary ? (tipo === '303' ? summary.model303Result : summary.model130Result) : 0,
+                importePresentado: FiscalEngine.round2(importePresentado),
+                fechaPresentacion: Date.now(),
+                referencia: referencia || null,
+                createdAt: Date.now(),
+                reopenedAt: 0,
+                reopenReason: null,
+                ultima_modificacion: Date.now()
+            });
+            app.showToast(`Cierre ${tipo} ${quarter}T ${year} guardado`, 'success');
+            this.renderDashboard();
+        } catch (e) {
+            console.error('Cerrar periodo error:', e);
+            app.showToast('Error guardando cierre fiscal: ' + e.message, 'error');
+        }
+    }
+
+    // ── Inmovilizado / Amortizaciones ──
+    async openFixedAssetsModal() {
+        const existing = document.getElementById('modal-fixed-assets');
+        if (existing) existing.remove();
+        const year = this.currentYear;
+        const assets = await db.getAllFixedAssets();
+        const filteredAssets = this._filterBranchAssets(assets);
+        const totalAnio = FiscalEngine.acumuladaAnual(filteredAssets, year);
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = 'modal-fixed-assets';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:10050;';
+        const modal = document.createElement('div');
+        modal.style.cssText = 'background:var(--bg-primary);border:1px solid var(--cyber-pink);border-radius:12px;padding:20px;max-width:850px;width:95%;max-height:88vh;overflow-y:auto;';
+        const fmt = (n) => this.formatPrice(FiscalEngine.round2(n));
+        const cats = [
+            { name: 'INFORMATICA', pct: 25 },
+            { name: 'EQUIPOS', pct: 25 },
+            { name: 'MOBILIARIO', pct: 10 },
+            { name: 'VEHICULOS', pct: 16 },
+            { name: 'OTROS', pct: 20 }
+        ];
+        modal.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h2 class="modal-title" style="margin:0;">🏗️ Amortizaciones ${year}</h2>
+                <button type="button" id="btn-fa-close" class="modal-close" style="background:none;border:none;font-size:26px;color:var(--text-secondary);cursor:pointer;">&times;</button>
+            </div>
+            <div style="background:var(--bg-secondary);border-radius:8px;padding:12px;margin-bottom:12px;">
+                <div style="font-size:0.8rem;color:var(--text-secondary);">AMORTIZACIÓN ACUMULADA ${year}</div>
+                <div style="font-size:1.5rem;font-weight:800;color:var(--status-completed);">${fmt(totalAnio)}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">Gasto deducible en IRPF (130). La amortización no genera IVA; el IVA de compra se deduce en el 303.</div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px;background:var(--bg-secondary);padding:12px;border-radius:8px;">
+                <input id="fa-nombre" class="form-input" placeholder="Nombre del bien" style="grid-column:1/-1;">
+                <select id="fa-categoria" class="form-select">${cats.map(c => `<option value="${c.name}">${c.name} (${c.pct}%)</option>`).join('')}</select>
+                <input id="fa-fecha" type="date" class="form-input" value="${new Date().toISOString().split('T')[0]}">
+                <input id="fa-valor" type="number" step="0.01" class="form-input" placeholder="Valor (sin IVA)">
+                <input id="fa-pct" type="number" step="0.01" class="form-input" placeholder="% anual" value="25">
+                <input id="fa-iva" type="number" step="0.01" class="form-input" placeholder="IVA deducible 303">
+                <button type="button" id="btn-fa-add" class="btn btn-primary" style="grid-column:1/-1;">Añadir bien</button>
+            </div>
+            ${filteredAssets.length === 0 ? '<p style="color:var(--text-muted);text-align:center;">Sin bienes registrados</p>' : filteredAssets.map(a => {
+                const cuota = FiscalEngine.cuotaAnual(a, year);
+                const adq = new Date(a.fechaAdquisicion).toLocaleDateString();
+                return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border-color);border-radius:8px;margin-bottom:6px;background:var(--bg-secondary);">
+                    <div><strong style="color:var(--text-primary);">${this.escapeHtml(a.nombre)}</strong>
+                    <div style="font-size:0.78rem;color:var(--text-secondary);">${a.categoria} · ${a.porcentajeAnual}% anual · Adq. ${adq} · Valor ${fmt(a.valorAdquisicion)}${a.ivaSoportado ? ` · IVA 303 ${fmt(a.ivaSoportado)}` : ''}</div></div>
+                    <div style="text-align:right;white-space:nowrap;"><div style="color:var(--cyber-cyan);font-weight:700;">Cuota ${fmt(cuota)}</div><button type="button" class="btn btn-sm btn-secondary btn-fa-del" data-id="${a.id}" style="color:var(--danger);">Eliminar</button></div>
+                </div>`;
+            }).join('')}
+        `;
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        modal.querySelector('#btn-fa-close').onclick = close;
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+        const catSel = modal.querySelector('#fa-categoria');
+        const pctInput = modal.querySelector('#fa-pct');
+        catSel.onchange = () => { pctInput.value = FiscalEngine.getAssetCategoryPct(catSel.value); };
+        modal.querySelector('#btn-fa-add').onclick = async () => {
+            const nombre = modal.querySelector('#fa-nombre').value.trim();
+            const valor = parseFloat(modal.querySelector('#fa-valor').value) || 0;
+            if (!nombre || valor <= 0) { app.showToast('Indica nombre y valor del bien', 'error'); return; }
+            const fecha = new Date(modal.querySelector('#fa-fecha').value + 'T00:00:00').getTime() || Date.now();
+            await db.saveFixedAsset({
+                nombre,
+                categoria: catSel.value,
+                fechaAdquisicion: fecha,
+                valorAdquisicion: valor,
+                porcentajeAnual: parseFloat(pctInput.value) || FiscalEngine.getAssetCategoryPct(catSel.value),
+                ivaSoportado: parseFloat(modal.querySelector('#fa-iva').value) || 0
+            });
+            close();
+            this.openFixedAssetsModal();
+            this.renderDashboard();
+            app.showToast('Bien añadido', 'success');
+        };
+        modal.querySelectorAll('.btn-fa-del').forEach(btn => btn.onclick = async () => {
+            if (!confirm('¿Eliminar este bien?')) return;
+            await db.deleteFixedAsset(btn.dataset.id);
+            close();
+            this.openFixedAssetsModal();
+            this.renderDashboard();
+        });
+    }
+
+    _filterBranchAssets(list) {
+        if (!Array.isArray(list)) return [];
+        if (window.sucursalesUI && typeof window.sucursalesUI.filterByBranch === 'function') {
+            try { return window.sucursalesUI.filterByBranch(list) || []; } catch (e) { return list; }
+        }
+        return list;
     }
 
     _showFiscalDetalle(rates303, totals, meta) {

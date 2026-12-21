@@ -41,6 +41,16 @@ class App {
             window.app_currency = await db.getConfig('app_currency') || 'EUR';
             window.app_tax_rate = parseFloat(await db.getConfig('tax_iva')) || 21;
             window.app_tax_label = await db.getConfig('intl_tax_label') || 'IVA';
+            window.whatsappAppMode = await db.getConfig('whatsapp_app') || 'web';
+            window.buildWhatsAppUrl = function(phone, message) {
+                const clean = String(phone || '').replace(/[^0-9+]/g, '').replace(/^\+/, '');
+                const text = encodeURIComponent(String(message || ''));
+                const mode = window.whatsappAppMode || 'web';
+                if (mode === 'desktop') return `whatsapp://send?${clean ? 'phone=' + clean + '&' : ''}text=${text}`;
+                if (mode === 'business') return `whatsapp-business://send?${clean ? 'phone=' + clean + '&' : ''}text=${text}`;
+                return clean ? `https://wa.me/${clean}?text=${text}` : `https://wa.me/?text=${text}`;
+            };
+            window.openWhatsApp = function(phone, message) { window.open(window.buildWhatsAppUrl(phone, message), '_blank'); };
 
             // Aplicar Tema (Oscuro/Claro)
             await this.applyTheme();
@@ -95,17 +105,19 @@ class App {
             try { inventoryUI.init(); } catch (e) { console.error('Error init inventoryUI', e); }
             try { settingsUI.init(); } catch (e) { console.error('Error init settingsUI', e); }
             try { if (window.sucursalesUI) await window.sucursalesUI.init(); } catch (e) { console.error('Error init sucursalesUI', e); }
+            try { if (window.syncCenterUI) await window.syncCenterUI.init(); } catch (e) { console.error('Error init syncCenterUI', e); }
             try { if (window.managerUI) window.managerUI.init(); } catch (e) { console.error('Error init managerUI', e); }
             try { if (window.appointmentsUI) window.appointmentsUI.init(); } catch (e) { console.error('Error init appointmentsUI', e); }
             try { if (window.posUI) { await window.posUI.init(); await window.posUI.loadData(); } } catch (e) { console.error('Error init posUI', e); }
+            try { if (window.ventasHistorialUI) window.ventasHistorialUI.init(); } catch (e) { console.error('Error init ventasHistorialUI', e); }
             try { if (window.providersUI) await window.providersUI.init(); } catch (e) { console.error('Error init providersUI', e); }
             try { if (window.statsUI) await window.statsUI.init(); } catch (e) { console.error('Error init statsUI', e); }
             try { if (window.rmaUI) await window.rmaUI.init(); } catch (e) { console.error('Error init rmaUI', e); }
-            try { if (window.multimediaUI) window.multimediaUI.init(); } catch (e) { console.error('Error init multimediaUI', e); }
             try { if (window.aiUI) window.aiUI.init(); } catch (e) { console.error('Error init aiUI', e); }
             try { if (window.googleCalendar) await window.googleCalendar.init(); } catch (e) { console.error('Error init googleCalendar', e); }
             try { if (window.googleDriveManager) await window.googleDriveManager.init(); } catch (e) { console.error('Error init googleDriveManager', e); }
             try { if (window.BackgroundWorkers) await window.BackgroundWorkers.init(); } catch (e) { console.error('Error init BackgroundWorkers', e); }
+            try { if (window.RealtimeSyncManager) window.RealtimeSyncManager.start(); } catch (e) { console.error('Error init RealtimeSyncManager', e); }
 
             // Actualizar estado de conexión Google en la UI
             try { if (window.settingsUI) window.settingsUI.updateCalendarUI(); } catch (e) { console.error('Error updateCalendarUI', e); }
@@ -238,7 +250,7 @@ class App {
         this._autoSyncTimer = setInterval(() => {
             if (document.visibilityState === 'hidden') return;
             trySync();
-        }, 30000);
+        }, 15000);
         window.addEventListener('focus', trySync, { passive: true });
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') trySync();

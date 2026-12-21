@@ -674,13 +674,20 @@ class POSUI {
                 impuestos: window.app_tax_rate || 21,
                 tax_label: window.app_tax_label || 'IVA',
                 estado: 'pagada',
+                tipo: 'ticket',
+                tipo_documento: 'T',
+                tipoDocumento: 'T',
                 notas: notasPartes.join(' | '),
                 descuento_pct: this.discountPercent || 0,
                 descuento_amount: this.discountAmount || 0,
                 lineas: this.cart.map(item => ({
                     concepto: item.product.name,
+                    descripcion: item.product.name,
                     cantidad: item.qty,
-                    precio: item.price
+                    precio: item.price,
+                    total: item.price * item.qty,
+                    stockItemId: item.product.id,
+                    stock_item_id: item.product.id
                 })),
                 fecha_creacion: Date.now(),
                 fecha_modificacion: Date.now()
@@ -712,6 +719,8 @@ class POSUI {
                         tipo: mov.tipo,
                         cantidad: mov.cantidad,
                         concepto: `${i18n.t('pos_sale_ticket')} ${nextNum}`,
+                        referenciaId: invoiceId,
+                        referencia_id: invoiceId,
                         fecha: Date.now()
                     });
                 }
@@ -805,13 +814,50 @@ class POSUI {
 
     openModalOpenShift() {
         document.getElementById('pos-open-amount').value = "0.00";
+        const notes = document.getElementById('pos-open-notes');
+        if (notes) notes.value = '';
         document.getElementById('modal-pos-open-shift').classList.add('active');
+    }
+
+    _renderCloseDenoms() {
+        const container = document.getElementById('pos-close-denoms');
+        if (!container) return;
+        const denoms = [500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
+        const labels = { 0.5: '50c', 0.2: '20c', 0.1: '10c', 0.05: '5c', 0.02: '2c', 0.01: '1c' };
+        container.innerHTML = denoms.map(d => `
+            <div style="display:flex;align-items:center;gap:4px;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:6px;padding:4px 6px;">
+                <span style="font-size:0.75rem;color:var(--text-secondary);min-width:34px;">${labels[d] || d + '€'}</span>
+                <input type="number" min="0" step="1" class="form-input" data-denom="${d}" value="0" style="padding:2px 4px;font-size:0.8rem;width:100%;text-align:center;">
+            </div>`).join('');
+        container.querySelectorAll('[data-denom]').forEach(inp => {
+            inp.addEventListener('input', () => this._recalcCloseDenoms());
+        });
+        const tot = document.getElementById('pos-denoms-total');
+        if (tot) tot.textContent = app.formatPrice(0);
+    }
+
+    _recalcCloseDenoms() {
+        let total = 0;
+        document.querySelectorAll('#pos-close-denoms [data-denom]').forEach(inp => {
+            const qty = parseInt(inp.value || '0', 10) || 0;
+            total += qty * (parseFloat(inp.dataset.denom) || 0);
+        });
+        total = Math.round(total * 100) / 100;
+        const tot = document.getElementById('pos-denoms-total');
+        if (tot) tot.textContent = app.formatPrice(total);
+        const amountInput = document.getElementById('pos-close-amount');
+        if (amountInput && total > 0) {
+            amountInput.value = total.toFixed(2);
+            this.calcCloseDiff();
+        }
     }
 
     async openShift() {
         const amount = parseFloat(document.getElementById('pos-open-amount').value) || 0;
+        const openNotes = (document.getElementById('pos-open-notes')?.value || '').trim();
         try {
-            const session = await db.createCajaSession(amount);
+            const branch = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            const session = await db.createCajaSession(amount, branch, openNotes);
             await db.addCajaMovimiento({
                 sesionId: session.id,
                 tipo: 'APERTURA',
@@ -853,6 +899,7 @@ class POSUI {
         document.getElementById('pos-close-amount').value = esperado.toFixed(2);
         document.getElementById('pos-close-notes').value = '';
         document.getElementById('arqueo-diff-container').style.display = 'none';
+        this._renderCloseDenoms();
 
         document.getElementById('modal-pos-close-shift').classList.add('active');
     }

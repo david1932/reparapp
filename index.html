@@ -30,7 +30,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap" rel="stylesheet">
     <!-- Charts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/libs/chart.umd.min.js"></script>
 </head>
 
 <body>
@@ -135,10 +135,6 @@
                     <span class="nav-icon">🤖</span>
                     <span>IA</span>
                 </a>
-                <a href="#" class="nav-item" data-view="multimedia">
-                    <span class="nav-icon">🎞️</span>
-                    <span>Multimedia</span>
-                </a>
                 <a href="#" class="nav-item" data-view="reclamaciones">
                     <span class="nav-icon">🛡️</span>
                     <span>Reclamaciones</span>
@@ -156,6 +152,10 @@
                     <span class="nav-icon">💼</span>
                     <span data-i18n="nav_gestor">Gestor</span>
                     <span style="font-size: 10px; margin-left: 5px;">🔒</span>
+                </a>
+                <a href="#" class="nav-item" data-view="sync-center">
+                    <span class="nav-icon">☁️</span>
+                    <span>Centro Sync</span>
                 </a>
                 <a href="#" class="nav-item" data-view="settings">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1612,6 +1612,10 @@
                         title="Historial de Caja">
                         📋
                     </button>
+                    <button class="btn btn-secondary btn-sm" onclick="navigation.navigateTo('ventas-historial')"
+                        title="Historial de Ventas / Devoluciones">
+                        ↩️ Ventas
+                    </button>
                     <button class="btn btn-secondary" onclick="app.toggleFullscreen()">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
@@ -1649,6 +1653,7 @@
                         <input type="text" id="pos-search" class="search-input"
                             placeholder="Buscar producto (Nombre, SKU)..." autocomplete="off">
                     </div>
+                    <button type="button" class="btn btn-secondary" id="btn-scan-pos" title="Escanear producto" style="padding:0 14px;">📷 Escanear</button>
                     <select id="pos-category-filter" class="form-select" style="width: 150px;">
                         <option value="">Todas</option>
                     </select>
@@ -1733,6 +1738,23 @@
         </div>
     </div>
 
+    <!-- VIEW HISTORIAL VENTAS -->
+    <div class="view" id="view-ventas-historial">
+        <header class="content-header" style="display:block;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" onclick="navigation.navigateTo('pos')">← Volver al TPV</button>
+                <h1 class="page-title" style="margin:0;">🧾 Historial de Ventas</h1>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap;">
+                <div class="search-container" style="flex:1;min-width:220px;">
+                    <input type="text" id="vh-search" class="search-input" placeholder="Buscar por número o cliente...">
+                </div>
+                <strong id="vh-total" style="color:var(--electric-cyan);font-size:0.95rem;">Total recaudado: 0,00 €</strong>
+            </div>
+        </header>
+        <div class="content-body" id="vh-list" style="overflow-y:auto;padding:var(--spacing-lg);"></div>
+    </div>
+
     <!-- VIEW HISTORIAL CAJA -->
     <div class="view" id="view-caja-historico">
         <header class="content-header">
@@ -1770,9 +1792,6 @@
     <div class="view" id="view-ia">
     </div>
 
-    <div class="view" id="view-multimedia">
-    </div>
-
     <div class="view" id="view-reclamaciones">
     </div>
 
@@ -1807,6 +1826,10 @@
                 </div>
                 <div id="empty-forecast" style="display:none; padding:20px; text-align:center; color:var(--text-muted);">Sin necesidades de compra detectadas.</div>
                 <div id="forecast-total-summary" style="margin-top:12px; text-align:right; font-weight:700; color:var(--electric-cyan);"></div>
+            </div>
+            <div class="glass-panel" style="padding:16px;margin-top:16px;">
+                <h3 class="section-title" style="margin:0 0 10px;">Pedidos a Proveedores</h3>
+                <div id="supplier-orders-container"></div>
             </div>
         </div>
     </div>
@@ -1940,6 +1963,10 @@
                         data-i18n="pos_initial_cash_desc">Introduce el efectivo
                         disponible en caja al comenzar.</p>
                 </div>
+                <div class="form-group">
+                    <label class="form-label">Notas de Apertura (Opcional)</label>
+                    <textarea id="pos-open-notes" class="form-input" style="min-height: 50px;" placeholder="Observaciones de apertura..."></textarea>
+                </div>
                 <div class="modal-buttons">
                     <button class="btn btn-secondary"
                         onclick="document.getElementById('modal-pos-open-shift').classList.remove('active')">Cancelar</button>
@@ -1977,6 +2004,12 @@
                         <span data-i18n="pos_expected_cash">Efectivo Esperado:</span>
                         <span id="arqueo-esperado">0.00 €</span>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Asistente de Arqueo (billetes y monedas)</label>
+                    <div id="pos-close-denoms" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 8px;"></div>
+                    <div style="text-align:right;font-weight:700;color:var(--electric-cyan);font-size:0.9rem;">Total contado: <span id="pos-denoms-total">0.00 €</span></div>
                 </div>
 
                 <div class="form-group">
@@ -2156,6 +2189,41 @@
         <div class="content-body">
             <div class="cards-grid" id="proveedores-grid">
                 <!-- Proveedores se cargan aquí -->
+            </div>
+        </div>
+    </div>
+
+    <div class="view" id="view-sync-center">
+        <header class="content-header" style="display:block;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div>
+                    <h1 class="page-title" style="margin:0;">☁️ Centro de Sincronización</h1>
+                    <div id="sc-context" style="font-size:0.8rem;color:var(--text-secondary);margin-top:4px;">Cargando contexto...</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-primary btn-sm" id="sc-btn-sync">🔄 Sincronizar todo</button>
+                    <button class="btn btn-secondary btn-sm" id="sc-btn-compare">🔍 Comparar</button>
+                    <button class="btn btn-secondary btn-sm" id="sc-btn-cloud">☁️ Estado nube</button>
+                </div>
+            </div>
+        </header>
+        <div class="content-body" style="overflow-y:auto;padding:var(--spacing-lg);">
+            <div class="glass-panel" style="padding:16px;margin-bottom:16px;">
+                <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+                    <thead><tr style="text-align:left;border-bottom:1px solid var(--border-color);">
+                        <th style="padding:8px;">Entidad</th>
+                        <th style="padding:8px;text-align:center;">Nube</th>
+                        <th style="padding:8px;text-align:center;">Local</th>
+                        <th style="padding:8px;text-align:center;">Diferencia</th>
+                        <th style="padding:8px;text-align:center;">Pendientes</th>
+                    </tr></thead>
+                    <tbody id="sc-table-body"></tbody>
+                </table>
+            </div>
+            <div class="glass-panel" style="padding:16px;border:1px solid var(--danger);">
+                <h3 class="section-title" style="margin:0 0 6px;color:var(--danger);">Zona de peligro</h3>
+                <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 10px;">Restablecer nube elimina los datos de la sucursal activa en Supabase. No borra los datos locales.</p>
+                <button class="btn btn-secondary btn-sm" id="sc-btn-reset" style="border-color:var(--danger);color:var(--danger);">🧨 Restablecer Nube</button>
             </div>
         </div>
     </div>
@@ -2482,6 +2550,7 @@
                                     onclick="document.getElementById('license-overlay').style.display = 'flex'">
                                     <span data-i18n="settings_license_activate">Activar</span>
                                 </button>
+                                <button class="btn btn-secondary btn-sm" id="btn-view-plans" onclick="window.settingsUI.openPlansModal()">🚀 Planes / Mejorar</button>
                             </div>
                         </div>
                     </div>
@@ -2582,6 +2651,25 @@
                                     <option value="UYU" data-i18n="set_curr_uyu">🇺🇾 Peso Uruguayo (UYU)</option>
                                 </select>
                             </div>
+                            <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-color);display:flex;flex-direction:column;gap:8px;">
+                                <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;"><input type="checkbox" id="company-price-includes-vat" checked style="accent-color:var(--electric-cyan);width:16px;height:16px;"> Precio con IVA incluido por defecto</label>
+                                <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;"><input type="checkbox" id="company-verifactu-enabled" style="accent-color:var(--electric-cyan);width:16px;height:16px;"> VeriFactu activado (huella oficial AEAT)</label>
+                            </div>
+                            <div style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--border-color);">
+                                <h4 style="color:var(--electric-cyan);margin:0 0 8px;font-size:0.9rem;">🔔 Alertas Calendario Fiscal</h4>
+                                <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">Avisos sobre periodos impositivos y obligaciones (3 días antes del vencimiento).</div>
+                                <div style="display:grid;grid-template-columns:2fr 0.7fr 1fr;gap:6px;margin-bottom:8px;">
+                                    <input id="fiscal-alert-label" class="form-input" placeholder="Ej: Modelo 303 / 130">
+                                    <input id="fiscal-alert-day" class="form-input" type="number" min="1" max="31" value="20" title="Día del mes">
+                                    <select id="fiscal-alert-frequency" class="form-input">
+                                        <option value="QUARTERLY">Trimestral</option>
+                                        <option value="MONTHLY">Mensual</option>
+                                        <option value="YEARLY">Anual</option>
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fiscal-alert" style="margin-bottom:10px;">➕ Añadir alerta fiscal</button>
+                                <div id="fiscal-alerts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+                            </div>
                         </div>
                     </div>
 
@@ -2634,8 +2722,8 @@
                                 </div>
                                 <div class="form-group" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: flex-end;">
                                     <div style="display: flex; gap: 8px;">
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.previewInvoiceModel()" style="flex: 1; padding: 8px; font-size: 0.8rem;">👁️ Ver Modelos</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.renumberInvoices()" style="flex: 1; padding: 8px; font-size: 0.8rem;">🔢 Renumerar</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.previewInvoiceModel()" style="flex: 1; padding: 8px; font-size: 0.8rem;">👁️ VER</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.renumberInvoices()" style="flex: 1; padding: 8px; font-size: 0.8rem;">Renumerar</button>
                                     </div>
                                 </div>
                             </div>
@@ -2650,18 +2738,27 @@
                             </div>
                         </div>
                         <div class="card-body">
-                            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px;">
+                            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 12px;">
                                 <a href="#" class="btn btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;"
-                                    onclick="document.querySelector('.settings-tab-btn[data-tab=tab-datos]').click(); return false;">
+                                    onclick="document.getElementById('help-content-guide')?.scrollIntoView({behavior:'smooth', block:'start'}); return false;">
                                     📖 <span data-i18n="user_manual_button">Manual de Usuario</span>
-                                </a>
-                                <a href="mailto:soporte@reparapp.com" class="btn btn-secondary"
-                                    style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
-                                    ✉️ <span>Email</span>
                                 </a>
                                 <a href="https://wa.me/34747488897" target="_blank" class="btn btn-secondary"
                                     style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; background: rgba(37, 211, 102, 0.2); border-color: rgba(37, 211, 102, 0.4); color: #25d366;">
                                     💬 <span>WhatsApp</span>
+                                </a>
+                            </div>
+                            <div id="help-content-guide" class="help-section" style="margin-bottom: 16px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+                                <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
+                            </div>
+                            <div id="help-content-faq" class="help-section" style="margin-bottom: 16px; padding-top: 16px; border-top: 1px dashed var(--border-color);">
+                                <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...</p>
+                            </div>
+                            <div style="padding-top: 15px; border-top: 1px dashed var(--border-color); text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 12px;" data-i18n="set_help_contact">¿No has encontrado la respuesta? Contacta con el desarrollador</p>
+                                <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
+                                    style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
+                                    📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
                                 </a>
                             </div>
                         </div>
@@ -2735,7 +2832,7 @@
                                 </div>
                                 <div id="sound-pickers-container" style="margin-top: 12px; display: none;">
                                     <div class="sound-picker-row">
-                                        <span class="sound-picker-label" data-i18n="sound_cash_register">Caja y Venta</span>
+                                        <input type="checkbox" id="sound-cash-enabled" checked onchange="window.settingsUI.toggleSoundType('cash', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_cash_register">Caja y Venta</span>
                                         <span class="sound-picker-filename" id="sound-cash-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
                                             <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('cash')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
@@ -2744,7 +2841,7 @@
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
-                                        <span class="sound-picker-label" data-i18n="sound_scan">Escaneo</span>
+                                        <input type="checkbox" id="sound-scan-enabled" checked onchange="window.settingsUI.toggleSoundType('scan', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_scan">Escaneo</span>
                                         <span class="sound-picker-filename" id="sound-scan-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
                                             <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('scan')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
@@ -2753,7 +2850,7 @@
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
-                                        <span class="sound-picker-label" data-i18n="sound_save_repair">Guardado Reparación</span>
+                                        <input type="checkbox" id="sound-repair-enabled" checked onchange="window.settingsUI.toggleSoundType('repair', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_save_repair">Guardado Reparación</span>
                                         <span class="sound-picker-filename" id="sound-repair-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
                                             <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('repair')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
@@ -2762,7 +2859,7 @@
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
-                                        <span class="sound-picker-label" data-i18n="sound_error">Aviso de Error</span>
+                                        <input type="checkbox" id="sound-error-enabled" checked onchange="window.settingsUI.toggleSoundType('error', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_error">Aviso de Error</span>
                                         <span class="sound-picker-filename" id="sound-error-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
                                             <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('error')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
@@ -2770,9 +2867,35 @@
                                             <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('error')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
                                         </div>
                                     </div>
+                                    <div class="sound-picker-row">
+                                        <input type="checkbox" id="sound-click-enabled" checked onchange="window.settingsUI.toggleSoundType('click', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;">
+                                        <span class="sound-picker-label">Click de Botones</span>
+                                        <span class="sound-picker-filename" id="sound-click-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('click')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.click)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('click')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
+                                    <div class="sound-picker-row">
+                                        <input type="checkbox" id="sound-declined-enabled" checked onchange="window.settingsUI.toggleSoundType('declined', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;">
+                                        <span class="sound-picker-label">Pago Declinado</span>
+                                        <span class="sound-picker-filename" id="sound-declined-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
+                                        <div class="sound-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('declined')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.declined)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('declined')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <input type="file" id="sound-file-input" accept="audio/*" style="display:none;" onchange="window.settingsUI.handleSoundFileSelected(event)">
+                            <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-color);">
+                                <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;cursor:pointer;">
+                                    <input type="checkbox" id="auto-launch-toggle" onchange="window.settingsUI.toggleAutoLaunch(this.checked)" style="accent-color:var(--electric-cyan);width:16px;height:16px;">
+                                    Iniciar con Windows (segundo plano / recordatorios)
+                                </label>
+                            </div>
                         </div>
                     </div>
 
@@ -2829,6 +2952,17 @@
                                 <input type="text" id="label-printer-name" class="form-input" placeholder="Ej: Brother QL-800, Zebra" style="padding: 8px; width: 100%;">
                                 <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora dedicada a la cual se enviarán las etiquetas autoadhesivas de los equipos</small>
                             </div>
+                            <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
+                                <label for="pos-drawer-pin" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Pin del cajón portamonedas</label>
+                                <select id="pos-drawer-pin" class="form-select" style="padding: 8px; width: 100%;">
+                                    <option value="2">Pin 2 (estándar)</option>
+                                    <option value="5">Pin 5 (algunas impresoras)</option>
+                                </select>
+                                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testPrinter()">🖨️ TEST IMPRESIÓN</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testDrawer()">💰 PROBAR CAJÓN</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -2863,6 +2997,14 @@
                                 <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{NOTAS}</code>
                                 <code style="background:var(--bg-primary); padding:2px 4px; border-radius:4px;">{CONTRASENA}</code>
                             </p>
+                            <div class="form-group" style="margin-bottom:10px;">
+                                <label class="form-label">App para WhatsApp</label>
+                                <select id="settings-whatsapp-app" class="form-input">
+                                    <option value="web">WhatsApp Web / app por defecto (wa.me)</option>
+                                    <option value="desktop">WhatsApp Escritorio (whatsapp://)</option>
+                                    <option value="business">WhatsApp Business (whatsapp-business://)</option>
+                                </select>
+                            </div>
                             <form id="form-templates">
                                 <div class="template-collapse">
                                     <div class="template-collapse-header" data-target="tpl-pendiente">
@@ -2892,6 +3034,47 @@
                                     <div class="template-collapse-body" id="body-tpl-entregado-domicilio">
                                         <textarea id="tpl-entregado-domicilio" class="form-input" rows="6"
                                             placeholder="Hola {CLIENTE}, su {MODELO} ya está listo..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-cita-reminder">
+                                        <span class="form-label">Plantilla Recordatorio de Cita</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-cita-reminder">
+                                        <textarea id="tpl-cita-reminder" class="form-input" rows="5"
+                                            placeholder="🔧 Recordatorio: Tienes una cita en {EMPRESA} el {FECHA} a las {HORA}..."></textarea>
+                                        <small style="display:block;margin-top:4px;color:var(--text-tertiary);font-size:0.75rem;">Variables: {EMPRESA}, {FECHA}, {HORA}, {DIRECCION}, {CLIENTE}, {TELEFONO}, {MOTIVO}, {NOTAS}</small>
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-review-request">
+                                        <span class="form-label">Plantilla Recordatorio de Revisión</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-review-request">
+                                        <textarea id="tpl-review-request" class="form-input" rows="5"
+                                            placeholder="¡Hola {CLIENTE}! Gracias por confiar en {EMPRESA}..."></textarea>
+                                        <small style="display:block;margin-top:4px;color:var(--text-tertiary);font-size:0.75rem;">Variables: {CLIENTE}, {EMPRESA}, {MODELO}, {ENLACE_RESENA}</small>
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-email-subject">
+                                        <span class="form-label">Plantilla EMAIL — Asunto</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-email-subject">
+                                        <input type="text" id="tpl-email-subject" class="form-input" placeholder="Consulta de {CLIENTE} - {EMPRESA}">
+                                    </div>
+                                </div>
+                                <div class="template-collapse">
+                                    <div class="template-collapse-header" data-target="tpl-email-body">
+                                        <span class="form-label">Plantilla EMAIL — Mensaje</span>
+                                        <span class="template-collapse-icon">➕</span>
+                                    </div>
+                                    <div class="template-collapse-body" id="body-tpl-email-body">
+                                        <textarea id="tpl-email-body" class="form-input" rows="5" placeholder="Hola {CLIENTE}, le contactamos desde {EMPRESA}..."></textarea>
+                                        <small style="display:block;margin-top:4px;color:var(--text-tertiary);font-size:0.75rem;">Variables: {CLIENTE}, {EMPRESA}</small>
                                     </div>
                                 </div>
                                 <div class="form-actions">
@@ -2977,6 +3160,17 @@
                                 <label class="form-label">API Key (opcional para local)</label>
                                 <input id="ai-api-key" class="form-input" type="password" placeholder="Opcional">
                             </div>
+                            <div style="border-top:1px dashed var(--border-color);padding-top:10px;margin-top:10px;">
+                                <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">Voz offline opcional con servidor Whisper local (faster-whisper-server / whisper.cpp server, API OpenAI-compatible).</div>
+                                <div class="form-group">
+                                    <label class="form-label">URL servidor Whisper local</label>
+                                    <input id="ai-whisper-url" class="form-input" placeholder="http://127.0.0.1:8000/v1">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Modelo Whisper</label>
+                                    <input id="ai-whisper-model" class="form-input" placeholder="Ej: whisper-1 / medium / large-v3-turbo">
+                                </div>
+                            </div>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                 <button type="button" class="btn btn-primary btn-sm" id="btn-save-ai-config">💾 Guardar IA</button>
                                 <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">🔌 Probar conexión</button>
@@ -2985,34 +3179,21 @@
                         </div>
                     </div>
 
-                <!-- ALERTAS FISCALES / NOTIFICACIONES -->
+                <!-- NOTIFICACIONES -->
                     <div class="card">
                         <div class="card-header">
                             <div>
-                                <h3 class="card-title">🔔 Notificaciones y Alertas Fiscales</h3>
+                                <h3 class="card-title">🔔 Notificaciones</h3>
                             </div>
                         </div>
                         <div class="card-body">
-                            <div class="form-group">
+                            <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">Ámbito de recordatorios</label>
                                 <select id="notification-scope" class="form-input">
                                     <option value="all">Todas las sucursales</option>
                                     <option value="active">Solo sucursal activa</option>
                                 </select>
                             </div>
-                            <hr style="border:none;border-top:1px solid var(--border-color);margin:12px 0;">
-                            <div style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:8px;">Alertas fiscales (aviso 3 días antes del vencimiento)</div>
-                            <div style="display:grid;grid-template-columns:2fr 0.7fr 1fr;gap:6px;margin-bottom:8px;">
-                                <input id="fiscal-alert-label" class="form-input" placeholder="Ej: Modelo 303 / 130">
-                                <input id="fiscal-alert-day" class="form-input" type="number" min="1" max="31" value="20" title="Día del mes">
-                                <select id="fiscal-alert-frequency" class="form-input">
-                                    <option value="QUARTERLY">Trimestral</option>
-                                    <option value="MONTHLY">Mensual</option>
-                                    <option value="YEARLY">Anual</option>
-                                </select>
-                            </div>
-                            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fiscal-alert" style="margin-bottom:10px;">➕ Añadir alerta fiscal</button>
-                            <div id="fiscal-alerts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
                         </div>
                     </div>
 
@@ -3130,6 +3311,7 @@
                                         <option value="gestoria-zip" data-desc="ZIP con CSVs organizados por trimestre fiscal (YYYY/QT/). Incluye facturas emitidas, gastos y otros ingresos por periodo.">🧾 Datos Contables</option>
                                         <option value="inventory" data-desc="JSON con solo productos (stock) y proveedores. Ligero, ideal para transferir inventario entre dispositivos.">📦 Inventario</option>
                                         <option value="verifactu-csv" data-desc="CSV con el libro de eventos fiscales Veri*Factu (secuencia, tipo, motivo, número, fecha, base, IVA, total, hashes, NIF).">🧾 Libro VeriFactu (CSV)</option>
+                                        <option value="photos-zip" data-desc="ZIP con las fotos de reparaciones organizadas por ID de reparación.">📷 Solo Fotos de Reparaciones</option>
                                     </select>
                                     <div id="export-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
                                         ZIP con backup_data.json (14 entidades sin wrapper) + metadata.json + CSVs + PDFs + fotos JPEG 40%.
@@ -3151,6 +3333,14 @@
                                     </select>
                                     <div id="import-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
                                         Selecciona .json o .zip. Auto-detecta BackupData raw (Android), wrapped (Drive) o ZIP híbrido.
+                                    </div>
+                                    <div style="margin:6px 0;">
+                                        <label style="font-size:0.8rem;color:var(--text-secondary);display:block;margin-bottom:3px;">Política de stock al restaurar</label>
+                                        <select id="import-stock-policy" class="form-input" style="width:100%;padding:6px 8px;">
+                                            <option value="keep">Conservar stock actual</option>
+                                            <option value="smart" selected>Fusión inteligente (recomendado)</option>
+                                            <option value="overwrite">Sobrescribir todo con la copia</option>
+                                        </select>
                                     </div>
                                     <input type="file" id="backup-input-file" accept=".json,.zip,.csv" style="display: none;">
                                     <input type="file" id="import-input-csv" accept=".csv" style="display: none;">
@@ -3261,6 +3451,19 @@
                                 style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <span data-i18n="set_sec_btn_deduplicate">Eliminar Duplicados</span>
                             </button>
+                            <div style="margin-top: 12px; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px;">
+                                <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0 0 6px;">Limpieza de fotos de reparaciones con garantía vencida</p>
+                                <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap;">
+                                    <label style="font-size: 0.78rem;">Margen (días):</label>
+                                    <input type="number" id="photo-cleanup-margin" value="0" min="0" class="form-input" style="width: 70px; padding: 4px 6px;">
+                                    <select id="photo-cleanup-scope" class="form-input" style="flex: 1; min-width: 110px; padding: 4px 6px;">
+                                        <option value="both">Local + Drive</option>
+                                        <option value="local">Solo local</option>
+                                        <option value="drive">Solo Drive</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-secondary btn-sm" id="btn-cleanup-photos" style="width: 100%;" onclick="window.settingsUI.handlePhotoCleanup()">🧹 Limpiar fotos tras garantía</button>
+                            </div>
                             <div style="margin-top: 12px;">
                                 <button class="btn btn-secondary" id="btn-send-error-report"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;"
@@ -3324,29 +3527,7 @@
                         </div>
                     </div>
 
-                    <!-- AYUDA Y FAQ -->
-                    <div class="card">
-                        <div class="card-header">
-                            <div>
-                                <h3 class="card-title" data-i18n="set_help_title">Ayuda y FAQ</h3>
-                            </div>
-                        </div>
-                        <div class="card-body">
-                            <div id="help-content-guide" class="help-section" style="margin-bottom: 16px;">
-                                <p class="text-muted" data-i18n="set_help_loading">Cargando guía...</p>
-                            </div>
-                            <div id="help-content-faq" class="help-section" style="margin-bottom: 16px; padding-top: 16px; border-top: 1px dashed var(--border-color);">
-                                <p class="text-muted" data-i18n="set_faq_loading">Cargando preguntas frecuentes...</p>
-                            </div>
-                            <div style="padding-top: 15px; border-top: 1px dashed var(--border-color); text-align: center;">
-                                <p style="color: var(--text-secondary); margin-bottom: 12px;" data-i18n="set_help_contact">¿No has encontrado la respuesta? Contacta con el desarrollador</p>
-                                <a href="mailto:soporte@reparapp.com" class="btn btn-primary"
-                                    style="display: inline-flex; width: auto; padding: 12px 30px; font-weight: 600;">
-                                    📧 <span data-i18n="set_help_btn_support">Contactar Soporte</span>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
+
 
                 </div>
 
@@ -3862,8 +4043,27 @@
 
                     <div class="form-group">
                         <label class="form-label" data-i18n="rep_field_imei">IMEI / Número de Serie</label>
-                        <input type="text" class="form-input" id="reparacion-imei"
-                            placeholder="15 dígitos o ID de serie" data-i18n-placeholder="rep_field_imei_placeholder">
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" class="form-input" id="reparacion-imei"
+                                placeholder="15 dígitos o ID de serie" data-i18n-placeholder="rep_field_imei_placeholder">
+                            <button type="button" class="btn btn-secondary" id="btn-scan-imei" title="Escanear IMEI" style="white-space:nowrap;">📷 Escanear</button>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                        <div class="form-group">
+                            <label class="form-label">Color del dispositivo</label>
+                            <input type="text" class="form-input" id="reparacion-color" placeholder="Ej: Negro, Titanio...">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Presupuesto máximo autorizado (€)</label>
+                            <input type="text" inputmode="decimal" class="form-input" id="reparacion-presupuesto-max" placeholder="0.00">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Accesorios entregados</label>
+                        <input type="text" class="form-input" id="reparacion-accesorios" placeholder="Ej: Funda, Cargador, Tarjeta SIM">
                     </div>
 
                     <!-- Sección: Reparación -->
@@ -3927,6 +4127,17 @@
                         <textarea class="form-textarea" id="reparacion-notas"
                             placeholder="Observaciones, accesorios entregados, información extra..."
                             data-i18n-placeholder="rep_field_notes_placeholder"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Firma del Técnico</label>
+                        <div style="border:1px solid var(--border-color);border-radius:8px;background:rgba(255,255,255,0.04);padding:4px;">
+                            <canvas id="firma-tecnico-canvas" width="520" height="130" style="width:100%;height:130px;display:block;cursor:crosshair;touch-action:none;"></canvas>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-firma-tecnico">🧹 Limpiar firma técnico</button>
+                            <span id="firma-tecnico-status" style="font-size:0.78rem;color:var(--text-muted);">Sin firmar</span>
+                        </div>
                     </div>
 
                     <!-- Estado y Precio al final -->
@@ -4493,9 +4704,15 @@
                         <input type="text" class="form-input" id="proveedor-nombre" required placeholder="Nombre de la empresa">
                     </div>
 
-                    <div class="form-group">
-                        <label class="form-label">Persona de Contacto</label>
-                        <input type="text" class="form-input" id="proveedor-contacto" placeholder="Ej: Juan Pérez">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                        <div class="form-group">
+                            <label class="form-label">Persona de Contacto</label>
+                            <input type="text" class="form-input" id="proveedor-contacto" placeholder="Ej: Juan Pérez">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">CIF / NIF</label>
+                            <input type="text" class="form-input" id="proveedor-cif" placeholder="B12345678">
+                        </div>
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
@@ -4514,9 +4731,37 @@
                         <input type="text" class="form-input" id="proveedor-direccion" placeholder="Calle, Ciudad, etc.">
                     </div>
 
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
+                        <div class="form-group">
+                            <label class="form-label">Plazo de pago (días)</label>
+                            <input type="number" min="0" step="1" class="form-input" id="proveedor-plazo-pago" placeholder="Ej: 30">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Forma de pago</label>
+                            <select class="form-input" id="proveedor-forma-pago">
+                                <option value="">Sin especificar</option>
+                                <option value="EFECTIVO">Efectivo</option>
+                                <option value="TRANSFERENCIA">Transferencia</option>
+                                <option value="TARJETA">Tarjeta</option>
+                                <option value="CONTRA_REEMBOLSO">Contra reembolso</option>
+                                <option value="OTRO">Otro</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Sitio web</label>
+                        <input type="url" class="form-input" id="proveedor-web" placeholder="https://proveedor.com">
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label">Notas Adicionales</label>
                         <textarea class="form-textarea" id="proveedor-notas" placeholder="Condiciones comerciales, horarios, etc."></textarea>
+                    </div>
+
+                    <div class="form-group" style="display:flex;align-items:center;gap:10px;margin-bottom:0;">
+                        <input type="checkbox" id="proveedor-activo" checked style="accent-color:var(--electric-cyan);width:18px;height:18px;">
+                        <label for="proveedor-activo" class="form-label" style="margin:0;cursor:pointer;">Proveedor activo</label>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -4898,8 +5143,8 @@
     </div>
 
     <!-- External Libs -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="js/libs/jszip.min.js"></script>
+    <script src="js/libs/html2pdf.bundle.min.js"></script>
 
     <!-- Scripts -->
     <script src="js/utils/csv.js"></script>
@@ -5138,7 +5383,8 @@
                     <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
                         <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_role">Rol</label>
                         <select id="staff-role" class="form-input">
-                            <option value="admin">👑 Jefe</option>
+                            <option value="admin">👑 Administrador</option>
+                            <option value="global_technician">🌍 Técnico Global</option>
                             <option value="employee">🛠️ Técnico</option>
                         </select>
                     </div>
@@ -5375,9 +5621,9 @@
     <script src="js/ui/help.js"></script>
     <script src="js/ui/pos.js"></script>
     <script src="js/ui/caja-historico.js"></script>
+    <script src="js/ui/ventas-historial.js"></script>
     <script src="js/ui/stats.js"></script>
     <script src="js/ui/rma.js"></script>
-    <script src="js/ui/multimedia.js"></script>
     <script src="js/ui/ai.js"></script>
     <script src="js/utils/printer_v2.js"></script>
     <script src="js/security_manager.js"></script>
@@ -5385,10 +5631,12 @@
     <script src="js/ui/debug-console.js"></script>
     <script src="js/ui/providers.js"></script>
     <script src="js/ui/sucursales.js"></script>
+    <script src="js/ui/sync-center.js"></script>
     <script src="js/utils/error-reporter.js"></script>
     <script src="js/utils/business-insights.js"></script>
     <script src="js/ui/insights.js"></script>
     <script src="js/utils/background-workers.js"></script>
+    <script src="js/utils/realtime-sync.js"></script>
     <script src="js/app.js?v=1.1.2"></script>
 <style>
 /* === CYBERPUNK NEON OVERRIDES FINALES === */

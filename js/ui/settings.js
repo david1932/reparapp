@@ -9,6 +9,246 @@ class SettingsUI {
         this.loadedTabs = new Set();
     }
 
+    async _openSnapshotDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open('ReparAppSnapshotsDB', 1);
+            req.onupgradeneeded = () => {
+                const d = req.result;
+                if (!d.objectStoreNames.contains('snapshots')) d.createObjectStore('snapshots', { keyPath: 'id' });
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error('No se pudo abrir ReparAppSnapshotsDB'));
+        });
+    }
+
+    async _putSnapshot(id, value) {
+        const d = await this._openSnapshotDB();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = d.transaction(['snapshots'], 'readwrite');
+                tx.objectStore('snapshots').put({ id, value });
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        } finally { try { d.close(); } catch (e) {} }
+    }
+
+    async _getSnapshot(id) {
+        const d = await this._openSnapshotDB();
+        try {
+            return await new Promise((resolve, reject) => {
+                const tx = d.transaction(['snapshots'], 'readonly');
+                const req = tx.objectStore('snapshots').get(id);
+                req.onsuccess = () => resolve(req.result ? req.result.value : null);
+                req.onerror = () => reject(req.error);
+            });
+        } finally { try { d.close(); } catch (e) {} }
+    }
+
+    async _deleteSnapshot(id) {
+        const d = await this._openSnapshotDB();
+        try {
+            await new Promise((resolve, reject) => {
+                const tx = d.transaction(['snapshots'], 'readwrite');
+                tx.objectStore('snapshots').delete(id);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        } finally { try { d.close(); } catch (e) {} }
+    }
+
+    /**
+     * Snapshot de seguridad antes de una restauración destructiva (paridad Android undoRestore).
+     * Se guarda en una IndexedDB separada para que sobreviva al wipe de GestionAppDB.
+     */
+    async saveUndoSnapshot() {
+        try {
+            if (!window.backupManager || typeof window.backupManager.getBackupData !== 'function') return false;
+            const data = await window.backupManager.getBackupData();
+            const snapshot = { timestamp: Date.now(), data };
+            await this._putSnapshot('undo_restore_snapshot', snapshot);
+            this._undoSnapshotMeta = { timestamp: snapshot.timestamp, clientes: (data.clientes || []).length, reparaciones: (data.reparaciones || []).length };
+            return true;
+        } catch (e) {
+            console.warn('saveUndoSnapshot error:', e);
+            return false;
+        }
+    }
+
+    async restoreUndoSnapshot() {
+        try {
+            const snapshot = await this._getSnapshot('undo_restore_snapshot');
+            if (!snapshot || !snapshot.data) throw new Error('No hay copia de deshacer disponible');
+            await db.wipeDatabase();
+            await window.backupManager.importBackupData(snapshot.data);
+            await this._deleteSnapshot('undo_restore_snapshot');
+            return true;
+        } catch (e) {
+            console.warn('restoreUndoSnapshot error:', e);
+            throw e;
+        }
+    }
+
+    escAlert(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    _defaultFiscalAlerts() {
+        return [
+            { id: 'default-303-130-trimestral', label: 'Modelo 303 / 130 trimestral', day: 20, frequency: 'QUARTERLY', isActive: true },
+            { id: 'default-390-anual', label: 'Modelo 390 / resumen anual', day: 30, frequency: 'YEARLY', isActive: true }
+        ];
+    }
+
+    async _getFiscalAlerts() {
+        const saved = await db.getConfig('fiscal_alerts').catch(() => null);
+        return Array.isArray(saved) ? saved : this._defaultFiscalAlerts();
+    }
+
+    async renderFiscalAlerts() {
+        const container = document.getElementById('fiscal-alerts-list');
+        if (!container) return;
+        const alerts = await this._getFiscalAlerts();
+        if (!alerts.length) {
+            container.innerHTML = '<div style="font-size:0.8rem;color:var(--text-muted);">Sin alertas configuradas</div>';
+            return;
+        }
+        const freqLabel = { MONTHLY: 'Mensual', QUARTERLY: 'Trimestral', YEARLY: 'Anual' };
+        container.innerHTML = alerts.map((a, i) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:var(--bg-secondary);border-radius:6px;font-size:0.8rem;">
+                <span>${this.escAlert(a.label)} · día ${Number(a.day) || 20} · ${freqLabel[String(a.frequency || 'QUARTERLY').toUpperCase()] || a.frequency}</span>
+                <button type="button" class="btn btn-secondary btn-sm btn-del-fiscal-alert" data-index="${i}" style="padding:2px 8px;">🗑️</button>
+            </div>`).join('');
+        container.querySelectorAll('.btn-del-fiscal-alert').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const list = await this._getFiscalAlerts();
+                list.splice(parseInt(btn.dataset.index, 10), 1);
+                await db.saveConfig('fiscal_alerts', list);
+                await this.renderFiscalAlerts();
+                if (window.app?.showToast) window.app.showToast('Alerta fiscal eliminada', 'success');
+            });
+        });
+    }
+
+    async addFiscalAlert() {
+        const labelEl = document.getElementById('fiscal-alert-label');
+        const dayEl = document.getElementById('fiscal-alert-day');
+        const freqEl = document.getElementById('fiscal-alert-frequency');
+        const label = (labelEl?.value || '').trim();
+        const day = parseInt(dayEl?.value, 10);
+        const frequency = freqEl?.value || 'QUARTERLY';
+        if (!label) { if (window.app?.showToast) window.app.showToast('Escribe el nombre de la alerta', 'warning'); return; }
+        if (!Number.isFinite(day) || day < 1 || day > 31) { if (window.app?.showToast) window.app.showToast('Día inválido (1-31)', 'warning'); return; }
+        const list = await this._getFiscalAlerts();
+        list.push({ id: 'alert-' + Date.now(), label, day, frequency, isActive: true });
+        await db.saveConfig('fiscal_alerts', list);
+        if (labelEl) labelEl.value = '';
+        await this.renderFiscalAlerts();
+        if (window.app?.showToast) window.app.showToast('Alerta fiscal añadida', 'success');
+    }
+
+    async initAIConfigUI() {
+        if (this._aiUIInited) { await this._loadAIConfig(); return; }
+        this._aiUIInited = true;
+        document.getElementById('btn-save-ai-config')?.addEventListener('click', () => this.saveAIConfig());
+        document.getElementById('btn-test-ai')?.addEventListener('click', () => this.testAIConfig());
+        await this._loadAIConfig();
+    }
+
+    async _loadAIConfig() {
+        try {
+            const g = async (k, d = '') => (await db.getConfig(k).catch(() => null)) ?? d;
+            const en = await g('ai_enabled', false);
+            const enabledEl = document.getElementById('ai-enabled');
+            if (enabledEl) enabledEl.checked = en === true || en === 'true';
+            const baseEl = document.getElementById('ai-base-url');
+            if (baseEl) baseEl.value = await g('ai_base_url', 'http://127.0.0.1:11434/v1');
+            const modelEl = document.getElementById('ai-model');
+            if (modelEl) modelEl.value = await g('ai_model', '');
+            const keyEl = document.getElementById('ai-api-key');
+            if (keyEl) keyEl.value = await g('ai_api_key', '');
+            const wUrlEl = document.getElementById('ai-whisper-url');
+            if (wUrlEl) wUrlEl.value = await g('ai_whisper_url', '');
+            const wModelEl = document.getElementById('ai-whisper-model');
+            if (wModelEl) wModelEl.value = await g('ai_whisper_model', '');
+        } catch (e) { /* noop */ }
+    }
+
+    async saveAIConfig() {
+        try {
+            const enabled = !!document.getElementById('ai-enabled')?.checked;
+            const baseUrl = (document.getElementById('ai-base-url')?.value || 'http://127.0.0.1:11434/v1').trim();
+            const model = (document.getElementById('ai-model')?.value || '').trim();
+            const apiKey = (document.getElementById('ai-api-key')?.value || '').trim();
+            await db.saveConfig('ai_enabled', enabled);
+            await db.saveConfig('ai_base_url', baseUrl);
+            await db.saveConfig('ai_model', model);
+            await db.saveConfig('ai_api_key', apiKey);
+            const whisperUrl = (document.getElementById('ai-whisper-url')?.value || '').trim();
+            const whisperModel = (document.getElementById('ai-whisper-model')?.value || '').trim();
+            await db.saveConfig('ai_whisper_url', whisperUrl);
+            await db.saveConfig('ai_whisper_model', whisperModel);
+            const st = document.getElementById('ai-config-status');
+            if (st) { st.style.color = 'var(--status-completed)'; st.textContent = '✅ Configuración IA guardada'; }
+            if (window.app?.showToast) window.app.showToast('Configuración IA guardada', 'success');
+            return true;
+        } catch (e) { if (window.app?.showToast) window.app.showToast('Error guardando IA: ' + e.message, 'error'); return false; }
+    }
+
+    async testAIConfig() {
+        const st = document.getElementById('ai-config-status');
+        const btn = document.getElementById('btn-test-ai');
+        if (btn) btn.disabled = true;
+        try {
+            await this.saveAIConfig();
+            if (!window.AiAssistant) throw new Error('Motor IA no cargado');
+            if (st) { st.style.color = 'var(--text-secondary)'; st.textContent = 'Probando conexión…'; }
+            const res = await window.AiAssistant.testLLM();
+            if (res && res.success) {
+                if (st) { st.style.color = 'var(--status-completed)'; st.textContent = '✅ Conexión correcta: ' + String(res.text || 'OK').slice(0, 80); }
+                if (window.app?.showToast) window.app.showToast('Modelo IA conectado', 'success');
+            } else {
+                if (st) { st.style.color = 'var(--status-rejected)'; st.textContent = '❌ ' + ((res && res.error) || 'Error de conexión'); }
+            }
+        } catch (e) {
+            if (st) { st.style.color = 'var(--status-rejected)'; st.textContent = '❌ ' + (e.message || e); }
+        } finally { if (btn) btn.disabled = false; }
+    }
+
+    async initAlertsUI() {
+        if (this._alertsUIInited) { await this.renderFiscalAlerts(); return; }
+        this._alertsUIInited = true;
+        const scopeSel = document.getElementById('notification-scope');
+        if (scopeSel) {
+            scopeSel.value = (await db.getConfig('notification_scope').catch(() => null)) || 'all';
+            scopeSel.addEventListener('change', async () => {
+                await db.saveConfig('notification_scope', scopeSel.value);
+                if (window.app?.showToast) window.app.showToast('Ámbito de notificaciones guardado', 'success');
+            });
+        }
+        document.getElementById('btn-add-fiscal-alert')?.addEventListener('click', () => this.addFiscalAlert());
+        await this.renderFiscalAlerts();
+        const undoBtn = document.getElementById('btn-undo-restore');
+        if (undoBtn) {
+            const snap = await this._getSnapshot('undo_restore_snapshot').catch(() => null);
+            undoBtn.style.display = snap ? 'flex' : 'none';
+            if (snap && !undoBtn.dataset.bound) {
+                undoBtn.dataset.bound = 'true';
+                undoBtn.addEventListener('click', () => {
+                    window.app?.showConfirm?.('Deshacer última restauración', 'Se restaurarán los datos previos a la última restauración destructiva. ¿Continuar?', async () => {
+                        try {
+                            undoBtn.disabled = true;
+                            await this.restoreUndoSnapshot();
+                        } catch (e) {
+                            undoBtn.disabled = false;
+                            if (window.app?.showToast) window.app.showToast('Error al deshacer: ' + (e.message || e), 'error');
+                        }
+                    });
+                });
+            }
+        }
+    }
+
     /**
      * Guarda datos de empresa y configuración fiscal
      */
@@ -26,6 +266,9 @@ class SettingsUI {
         const posPrinterIp = document.getElementById('pos-printer-ip')?.value || '';
         const posPrinterPort = parseInt(document.getElementById('pos-printer-port')?.value || '9100');
         const posPrinterCom = document.getElementById('pos-printer-com')?.value || '';
+        const cashDrawerPin = parseInt(document.getElementById('pos-drawer-pin')?.value || '2', 10) || 2;
+        const priceIncludesVat = document.getElementById('company-price-includes-vat')?.checked !== false;
+        const verifactuEnabled = !!document.getElementById('company-verifactu-enabled')?.checked;
 
         // Tax values
         const taxIva = document.getElementById('company-tax-iva')?.value || '21';
@@ -55,6 +298,9 @@ class SettingsUI {
             await db.saveConfig('pos_printer_ip', posPrinterIp);
             await db.saveConfig('pos_printer_port', posPrinterPort);
             await db.saveConfig('pos_printer_com', posPrinterCom);
+            await db.saveConfig('cash_drawer_pin', cashDrawerPin);
+            await db.saveConfig('price_includes_vat', priceIncludesVat);
+            await db.saveConfig('verifactu_enabled', verifactuEnabled);
 
             // Save Tax Config
             const taxEntity = document.getElementById('company-tax-entity').value;
@@ -190,6 +436,7 @@ class SettingsUI {
         try { await this.loadSettings(); } catch(e) { console.error('Error in loadSettings:', e); }
         try { await this.loadTemplates(); } catch(e) { console.error('Error in loadTemplates:', e); }
         try { await this.loadFolderPaths(); } catch(e) { console.error('Error in loadFolderPaths:', e); }
+        try { await this.loadAutoLaunch(); } catch(e) { console.error('Error in loadAutoLaunch:', e); }
         try { await this.initBiometric(); } catch(e) { console.error('Error in initBiometric:', e); }
         try { this.updateDriveUI(); } catch(e) { console.error('Error in updateDriveUI:', e); }
         try { this.updateCalendarUI(); } catch(e) { console.error('Error in updateCalendarUI:', e); }
@@ -225,9 +472,17 @@ class SettingsUI {
         };
         exportSelect?.addEventListener('change', () => updateDesc(exportSelect, exportDesc));
         importSelect?.addEventListener('change', () => updateDesc(importSelect, importDesc));
+        document.getElementById('settings-whatsapp-app')?.addEventListener('change', async (e) => {
+            try { const v = e.target.value || 'web'; await db.saveConfig('whatsapp_app', v); window.whatsappAppMode = v; app.showToast('App de WhatsApp actualizada', 'success'); } catch (_) {}
+        });
+        document.getElementById('import-stock-policy')?.addEventListener('change', async (e) => {
+            try { await db.saveConfig('stock_restore_policy', e.target.value || 'smart'); app.showToast('Política de stock guardada', 'success'); } catch (_) {}
+        });
         // Set initial descriptions
         if (exportSelect && exportDesc) updateDesc(exportSelect, exportDesc);
         if (importSelect && importDesc) updateDesc(importSelect, importDesc);
+        try { const waSel = document.getElementById('settings-whatsapp-app'); if (waSel) waSel.value = await db.getConfig('whatsapp_app') || 'web'; } catch (_) {}
+        try { const spEl = document.getElementById('import-stock-policy'); if (spEl) spEl.value = await db.getConfig('stock_restore_policy') || 'smart'; } catch (_) {}
 
         document.getElementById('btn-execute-export')?.addEventListener('click', () => {
             const val = exportSelect?.value;
@@ -236,6 +491,8 @@ class SettingsUI {
             else if (val === 'invoices-zip') backupManager.exportInvoicesZip();
             else if (val === 'gestoria-zip') backupManager.exportGestoriaZip();
             else if (val === 'inventory') backupManager.exportInventoryJson();
+            else if (val === 'verifactu-csv') backupManager.exportVerifactuCsv();
+            else if (val === 'photos-zip') backupManager.exportPhotosZip();
         });
 
         const fileInput = document.getElementById('backup-input-file');
@@ -364,6 +621,8 @@ class SettingsUI {
         document.querySelectorAll('[data-close-modal="modal-staff"]').forEach(btn => {
             btn.addEventListener('click', () => this.closeStaffModal());
         });
+        try { await this.initAlertsUI(); } catch (e) { console.warn("initAlertsUI:", e); }
+        try { await this.initAIConfigUI(); } catch (e) { console.warn("initAIConfigUI:", e); }
     }
 
     /**
@@ -371,23 +630,26 @@ class SettingsUI {
      * @param {string} tabId ID del contenedor de la pestaña
      */
     switchTab(tabId) {
-        // 1. Quitar 'active' de todos los botones y contenidos
+        // 1. Quitar 'active' y ocultar contenidos
         document.querySelectorAll('.settings-tab-btn').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.settings-tab-content').forEach(content => {
             content.classList.remove('active');
-            content.style.display = ''; // Limpiar residuos de onclick inline antiguos
+            content.style.display = 'none';
         });
 
         // 2. Activar el botón clickado
         const activeBtn = document.querySelector(`.settings-tab-btn[data-tab="${tabId}"]`);
         if (activeBtn) activeBtn.classList.add('active');
 
-        // 3. Mostrar el contenido
+        // 3. Mostrar el contenido activo con display grid
         const activeContent = document.getElementById(tabId);
-        if (activeContent) activeContent.classList.add('active');
+        if (activeContent) {
+            activeContent.classList.add('active');
+            activeContent.style.display = 'grid';
+        }
 
         // PERF: Carga bajo demanda (Lazy Load)
-        if (!this.loadedTabs.has(tabId)) {
+        if (this.loadedTabs && !this.loadedTabs.has(tabId)) {
             console.log(`🚀 Lazy Loading tab: ${tabId}`);
             if (tabId === 'tab-datos') {
                 if (window.helpUI) window.helpUI.init();
@@ -403,9 +665,8 @@ class SettingsUI {
         // Cargar PIN
         const pinConfig = await db.getConfig('security_pin');
         if (pinConfig) {
-            this.pin = pinConfig;
-            // No mostramos el PIN en el input por seguridad, solo placeholder
-            document.getElementById('settings-pin').placeholder = '****';
+            const pinInput = document.getElementById('settings-pin');
+            if (pinInput) pinInput.placeholder = '****';
         }
 
         // Cargar Logos
@@ -544,6 +805,8 @@ class SettingsUI {
         const posPrinterCom = await db.getConfig('pos_printer_com') || '';
         const elPosPrinterCom = document.getElementById('pos-printer-com');
         if (elPosPrinterCom) elPosPrinterCom.value = posPrinterCom;
+        const elDrawerPin = document.getElementById('pos-drawer-pin');
+        if (elDrawerPin) elDrawerPin.value = String(await db.getConfig('cash_drawer_pin') || 2);
 
         this.togglePrinterConnectionFields();
 
@@ -612,11 +875,84 @@ class SettingsUI {
         if (hasSession && isEnabled) {
             this.lockApp();
         }
+
+        // Actualizar tarjeta de Licencia, Equipos y Sucursales
+        await this.updateLicenseCard();
+    }
+
+    async updateLicenseCard() {
+        try {
+            const statusIcon = document.getElementById('lic-status-icon');
+            const statusText = document.getElementById('lic-status-text');
+            const hwidEl = document.getElementById('lic-hwid');
+            const keyEl = document.getElementById('lic-key-display');
+            const devicesEl = document.getElementById('lic-devices-count');
+            const sucursalesEl = document.getElementById('lic-sucursales-count');
+            const expiryLine = document.getElementById('lic-expiry-line');
+            const expiryEl = document.getElementById('lic-expiry');
+
+            if (window.licenseManager) {
+                await window.licenseManager.checkLicense();
+            }
+
+            const lic = window.licenseManager?.licenseData;
+            const isLic = window.licenseManager?.isLicensed;
+
+            const inTrial = !isLic && window.licenseManager?.isInTrial;
+            if (statusIcon) statusIcon.textContent = isLic ? '✅' : (inTrial ? '🎁' : '🔒');
+            if (statusText) {
+                if (isLic) {
+                    statusText.textContent = 'Licencia Activa (PRO)';
+                    statusText.style.color = 'var(--cyber-green)';
+                } else if (inTrial) {
+                    statusText.textContent = `Prueba gratuita activa (${window.licenseManager?.trialRemainingDays || 0} días restantes)`;
+                    statusText.style.color = 'var(--cyber-cyan)';
+                } else {
+                    statusText.textContent = 'Licencia Pendiente de Activación';
+                    statusText.style.color = 'var(--cyber-pink)';
+                }
+            }
+
+            if (hwidEl) hwidEl.textContent = window.licenseManager?.hwid || 'No disponible';
+            if (keyEl) {
+                let k = lic?.licenseKey || 'N/A';
+                if (k === 'REDACTED_OWNER_TOKEN') k = 'REDACTED_TENANT_KEY';
+                keyEl.textContent = k;
+            }
+
+            const sucursales = await db.getAllSucursales();
+            if (sucursalesEl) sucursalesEl.textContent = `${sucursales.length} sucursal${sucursales.length !== 1 ? 'es' : ''}`;
+
+            const usedDev = lic?.usedDevices || 1;
+            const maxDev = lic?.maxDevices || (lic?.isOwner ? 'Ilimitados' : '1');
+            if (devicesEl) devicesEl.textContent = `${usedDev} / ${maxDev}`;
+
+            if (expiryLine && expiryEl && lic?.expirationDate) {
+                expiryLine.style.display = 'block';
+                expiryEl.textContent = new Date(lic.expirationDate).toLocaleDateString();
+            }
+        } catch (e) {
+            console.error('Error updating license card:', e);
+        }
     }
 
     /**
      * Alterna el bloqueo de la aplicación
      */
+    async loadAutoLaunch() {
+        const el = document.getElementById('auto-launch-toggle');
+        if (!el || !window.api?.app?.getAutoLaunch) return;
+        try { el.checked = !!(await window.api.app.getAutoLaunch()); } catch (_) {}
+    }
+
+    async toggleAutoLaunch(enabled) {
+        try {
+            const res = await window.api?.app?.setAutoLaunch?.(!!enabled);
+            if (res && res.success === false) throw new Error(res.error || 'No se pudo cambiar');
+            app.showToast(enabled ? 'Inicio automático con Windows activado' : 'Inicio automático desactivado', 'success');
+        } catch (e) { app.showToast('Error: ' + e.message, 'error'); }
+    }
+
     async toggleAppLock(enabled) {
         localStorage.setItem('app_locked_enabled', enabled);
         app.showToast(enabled ? 'Bloqueo de app activado' : 'Bloqueo de app desactivado', 'info');
@@ -630,8 +966,79 @@ class SettingsUI {
         app.showToast(enabled ? 'Sonidos activados' : 'Sonidos desactivados', 'info');
     }
 
+    async openPlansModal() {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.style.zIndex = '6000';
+        const lic = window.licenseManager?.licenseData || {};
+        const currentPlan = lic.isOwner ? 'Owner / Máster' : (lic.plan || (window.licenseManager?.isInTrial ? 'Prueba 15 días' : (lic.isValid ? 'PRO' : 'Standard')));
+        const features = ['Reparaciones ilimitadas + estados personalizados','Escáner QR/IMEI + fotos + firmas + RGPD','Facturación, presupuestos y VeriFactu','TPV, caja, arqueo y devoluciones','Inventario, proveedores y pronóstico de compras','Copia de seguridad local, Drive y nube','Estadísticas BI e informes PDF/Excel','Sincronización Windows ↔ Android'];
+        overlay.innerHTML = `
+            <div class="modal" style="max-width:760px;">
+                <div class="modal-header">
+                    <h2 class="modal-title">🚀 Planes ReparApp Premium</h2>
+                    <button class="modal-close" data-plan-close>✕</button>
+                </div>
+                <div class="modal-body">
+                    <div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(0,240,255,0.08);border:1px solid var(--electric-cyan);">
+                        <strong>Plan actual:</strong> <span style="color:var(--electric-cyan);font-weight:800;">${this.escapeHtml ? this.escapeHtml(currentPlan) : currentPlan}</span>
+                        <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">Equipos: <span id="plan-devices">--</span> · Sucursales: <span id="plan-branches">--</span></div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
+                        <div style="padding:14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-card);">
+                            <h3 style="margin:0 0 4px;color:var(--electric-cyan);">Standard</h3>
+                            <div style="font-size:1.4rem;font-weight:800;">Gratis / básico</div>
+                            <p style="font-size:0.8rem;color:var(--text-secondary);">Ideal para empezar un taller pequeño.</p>
+                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;"><li>Clientes y reparaciones</li><li>Facturación básica</li><li>1 equipo / 1 sucursal</li></ul>
+                        </div>
+                        <div style="padding:14px;border:2px solid var(--electric-cyan);border-radius:12px;background:rgba(0,240,255,0.06);">
+                            <h3 style="margin:0 0 4px;color:var(--electric-cyan);">PRO</h3>
+                            <div style="font-size:1.4rem;font-weight:800;">Recomendado</div>
+                            <p style="font-size:0.8rem;color:var(--text-secondary);">Todas las funciones del taller profesional.</p>
+                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;">${features.map(f => '<li>'+f+'</li>').join('')}</ul>
+                            <div style="margin-top:10px;font-size:0.8rem;color:var(--status-completed);font-weight:700;">✅ Equipos y sucursales según licencia</div>
+                        </div>
+                        <div style="padding:14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-card);">
+                            <h3 style="margin:0 0 4px;color:var(--electric-purple);">Owner / Máster</h3>
+                            <div style="font-size:1.4rem;font-weight:800;">Sin límites</div>
+                            <p style="font-size:0.8rem;color:var(--text-secondary);">Para grupos con varias tiendas.</p>
+                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;"><li>Todo PRO</li><li>Equipos y sucursales ampliables</li><li>Soporte prioritario</li></ul>
+                        </div>
+                    </div>
+                    <p style="margin-top:12px;font-size:0.78rem;color:var(--text-muted);">Para activar o mejorar tu plan usa tu clave de licencia en Ajustes → Licencia o contacta con soporte.</p>
+                </div>
+                <div class="modal-footer"><button class="btn btn-secondary" data-plan-close>Cerrar</button></div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        overlay.querySelectorAll('[data-plan-close]').forEach(b => b.addEventListener('click', close));
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+        try {
+            const devEl = overlay.querySelector('#plan-devices');
+            const brEl = overlay.querySelector('#plan-branches');
+            if (devEl) devEl.textContent = document.getElementById('lic-devices-count')?.textContent || '--';
+            if (brEl) brEl.textContent = (await db.getAllSucursales()).length;
+        } catch (_) {}
+    }
+
+    async testPrinter() {
+        try {
+            if (!window.printer) throw new Error('Módulo de impresión no disponible');
+            await window.printer.print('<div style="text-align:center;font-family:monospace;"><h3>*** TEST DE IMPRESIÓN ***</h3><p>ReparApp Premium</p><p>Si lee esto, la impresora funciona.</p></div>');
+            app.showToast('Test de impresión enviado', 'success');
+        } catch (e) { app.showToast('Error de impresión: ' + e.message, 'error'); }
+    }
+
+    async testDrawer() {
+        try {
+            if (!window.printer || !window.printer.openDrawer) throw new Error('Impresora no disponible');
+            await window.printer.openDrawer();
+            app.showToast('Comando de apertura de cajón enviado', 'info');
+        } catch (e) { app.showToast('Error de cajón: ' + e.message, 'error'); }
+    }
+
     async loadSoundPaths() {
-        const types = ['cash', 'scan', 'repair', 'error'];
+        const types = ['cash', 'scan', 'repair', 'error', 'click', 'declined'];
         for (const type of types) {
             const path = SoundManager._paths[type];
             const el = document.getElementById('sound-' + type + '-filename');
@@ -977,6 +1384,10 @@ class SettingsUI {
             const tplPendiente = await db.getConfig('tpl_pendiente') || defaults.pendiente;
             const tplEntregado = await db.getConfig('tpl_entregado') || defaults.entregado;
             const tplEntregadoDomicilio = await db.getConfig('tpl_entregado_domicilio') || defaults.entregado_domicilio;
+            const tplCitaReminder = await db.getConfig('tpl_cita_reminder') || defaults.cita_reminder;
+            const tplReviewRequest = await db.getConfig('tpl_review_request') || defaults.review_request;
+            const tplEmailSubject = await db.getConfig('tpl_email_subject') || defaults.email_subject;
+            const tplEmailBody = await db.getConfig('tpl_email_body') || defaults.email_body;
 
             const elPendiente = document.getElementById('tpl-pendiente');
             const elEntregado = document.getElementById('tpl-entregado');
@@ -985,6 +1396,11 @@ class SettingsUI {
             if (elPendiente) elPendiente.value = tplPendiente;
             if (elEntregado) elEntregado.value = tplEntregado;
             if (elEntregadoDomicilio) elEntregadoDomicilio.value = tplEntregadoDomicilio;
+            const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+            setV('tpl-cita-reminder', tplCitaReminder);
+            setV('tpl-review-request', tplReviewRequest);
+            setV('tpl-email-subject', tplEmailSubject);
+            setV('tpl-email-body', tplEmailBody);
 
         } catch (error) {
             console.error('Error loading templates:', error);
@@ -1003,6 +1419,11 @@ class SettingsUI {
             await db.setConfig('tpl_pendiente', tplPendiente);
             await db.setConfig('tpl_entregado', tplEntregado);
             await db.setConfig('tpl_entregado_domicilio', tplEntregadoDomicilio);
+            const saveV = async (id, key) => { const el = document.getElementById(id); if (el) await db.setConfig(key, el.value.trim()); };
+            await saveV('tpl-cita-reminder', 'tpl_cita_reminder');
+            await saveV('tpl-review-request', 'tpl_review_request');
+            await saveV('tpl-email-subject', 'tpl_email_subject');
+            await saveV('tpl-email-body', 'tpl_email_body');
 
             app.showToast(i18n.t('tpl_save_success'), 'success');
         } catch (error) {
@@ -1023,6 +1444,11 @@ class SettingsUI {
                 document.getElementById('tpl-pendiente').value = defaults.pendiente;
                 document.getElementById('tpl-entregado').value = defaults.entregado;
                 document.getElementById('tpl-entregado-domicilio').value = defaults.entregado_domicilio;
+                const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+                setV('tpl-cita-reminder', defaults.cita_reminder);
+                setV('tpl-review-request', defaults.review_request);
+                setV('tpl-email-subject', defaults.email_subject);
+                setV('tpl-email-body', defaults.email_body);
                 app.showToast(i18n.t('tpl_restore_info'), 'info');
             }
         );
@@ -1038,7 +1464,11 @@ class SettingsUI {
         return {
             pendiente: reception !== 'tpl_default_reception' ? reception : '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí: {TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
             entregado: delivery !== 'tpl_default_delivery' ? delivery : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!',
-            entregado_domicilio: deliveryDomicilio !== 'tpl_default_delivery_domicilio' ? deliveryDomicilio : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 En breve lo recibirá en su domicilio.\n¡Gracias por su confianza!'
+            entregado_domicilio: deliveryDomicilio !== 'tpl_default_delivery_domicilio' ? deliveryDomicilio : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 En breve lo recibirá en su domicilio.\n¡Gracias por su confianza!',
+            cita_reminder: '🔧 Recordatorio: Tienes una cita en {EMPRESA} el {FECHA} a las {HORA}.\n📍 Dirección: {DIRECCION}\n\n👤 Cliente: {CLIENTE}\n📞 Teléfono: {TELEFONO}\n📋 Motivo: {MOTIVO}\n📝 Notas: {NOTAS}',
+            review_request: '¡Hola {CLIENTE}! 👋\n\nGracias por confiar en {EMPRESA} para reparar tu {MODELO}. Nos encantaría saber tu opinión.\n\nPor favor, deja una reseña aquí: {ENLACE_RESENA}\n\n¡Gracias por ayudarnos a mejorar! ⭐',
+            email_subject: 'Consulta de {CLIENTE} - {EMPRESA}',
+            email_body: 'Hola {CLIENTE},\n\nLe contactamos desde {EMPRESA}.\n\nSaludos.'
         };
     }
 
@@ -1275,6 +1705,39 @@ class SettingsUI {
     /**
      * Borrado total de datos - Redirigido a la versión nuclear al final del archivo
      */
+    async handlePhotoCleanup() {
+        try {
+            const marginDays = Math.max(0, parseInt(document.getElementById('photo-cleanup-margin')?.value || '0', 10) || 0);
+            const scope = document.getElementById('photo-cleanup-scope')?.value || 'both';
+            if (!confirm(`¿Eliminar fotos de reparaciones con garantía vencida hace más de ${marginDays} día(s)?`)) return;
+            if (!confirm('Confirmación final: esta acción no se puede deshacer. ¿Continuar?')) return;
+            const cutoff = Date.now() - marginDays * 24 * 60 * 60 * 1000;
+            const reps = await db.getAllReparaciones().catch(() => []);
+            let affected = 0, photosDeleted = 0;
+            for (const r of reps || []) {
+                const fin = Number(r.fecha_fin_garantia || r.fechaFinGarantia || 0);
+                if (!fin || fin >= cutoff) continue;
+                const photos = Array.isArray(r.photos) ? r.photos : [];
+                const driveIds = Array.isArray(r.fotosDriveIds) ? r.fotosDriveIds : [];
+                let changed = false;
+                if ((scope === 'local' || scope === 'both') && photos.length) {
+                    r.photos = []; photosDeleted += photos.length; changed = true;
+                }
+                if ((scope === 'drive' || scope === 'both') && driveIds.length) {
+                    for (const id of driveIds) {
+                        try { if (window.googleDriveManager?.deleteFile) await window.googleDriveManager.deleteFile(id); } catch (_) {}
+                    }
+                    const removedCount = driveIds.length;
+                    r.fotosDriveIds = []; r.fotos_drive_ids = '[]'; photosDeleted += removedCount; changed = true;
+                }
+                if (changed) { await db.saveReparacion(r); affected++; }
+            }
+            app.showToast(`Limpieza completada: ${photosDeleted} foto(s) en ${affected} reparación(es)`, 'success');
+        } catch (e) {
+            app.showToast('Error en limpieza de fotos: ' + (e.message || e), 'error');
+        }
+    }
+
     async handleClearData() {
         this.handleNuclearWipe();
     }
@@ -1324,12 +1787,16 @@ class SettingsUI {
                     ${i18n.t('set_backup_connected')}: <strong>${handle.name}</strong>
                 `;
                 document.getElementById('btn-setup-autobackup').textContent = i18n.t('set_backup_change_folder');
+                const elBk = document.getElementById('backup-folder-path');
+                if (elBk) elBk.textContent = handle.name;
             } else {
                 container.style.color = 'var(--status-rejected)';
                 container.innerHTML = `
                     <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
                     ${i18n.t('set_backup_status_none')}
                 `;
+                const elBk = document.getElementById('backup-folder-path');
+                if (elBk) elBk.textContent = 'No configurado';
                 const btn = document.getElementById('btn-setup-autobackup');
                 btn.innerHTML = `
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: black !important;">
@@ -1382,6 +1849,15 @@ class SettingsUI {
         await this._pickFolder('ticket_folder_handle', 'ticket-folder-path', 'Carpeta de tickets configurada');
     }
 
+    async pickPhotosFolder() {
+        await this._pickFolder('photos_folder_handle', 'photos-folder-path', 'Carpeta de fotos de reparaciones configurada');
+    }
+
+    async pickBackupFolder() {
+        await this._pickFolder('backup_dir', 'backup-folder-path', 'Carpeta de backups configurada');
+        await this.updateAutoBackupStatus();
+    }
+
     async _pickFolder(handleKey, pathElId, successMsg) {
         if (!('showDirectoryPicker' in window)) {
             app.showToast('Tu navegador no soporta esta función (usa Chrome/Edge)', 'error');
@@ -1412,7 +1888,29 @@ class SettingsUI {
             const tktHandle = await db.getDirectoryHandle('ticket_folder_handle');
             const elTkt = document.getElementById('ticket-folder-path');
             if (elTkt) elTkt.textContent = tktHandle ? tktHandle.name : 'No configurado';
+
+            const photoHandle = await db.getDirectoryHandle('photos_folder_handle');
+            const elPhoto = document.getElementById('photos-folder-path');
+            if (elPhoto) elPhoto.textContent = photoHandle ? photoHandle.name : 'No configurado';
+
+            const bkHandle = await db.getDirectoryHandle('backup_dir');
+            const elBk = document.getElementById('backup-folder-path');
+            if (elBk) elBk.textContent = bkHandle ? bkHandle.name : 'No configurado';
         } catch (e) { /* ignore */ }
+    }
+
+    async sendErrorReport() {
+        try {
+            if (window.errorReporter) {
+                await window.errorReporter.sendManualDiagnostic('Reporte de diagnóstico manual solicitado desde Ajustes');
+                app.showToast('Reporte de diagnóstico enviado correctamente', 'success');
+            } else {
+                app.showToast('Servicio de reportes no disponible', 'warning');
+            }
+        } catch (e) {
+            console.error('Error enviando reporte:', e);
+            app.showToast('Error al enviar reporte: ' + e.message, 'error');
+        }
     }
 
     /**
@@ -1446,9 +1944,30 @@ class SettingsUI {
         try {
             const driveConfig = await db.getConfig('auto_backup_drive').catch(() => null);
             if (driveConfig && driveConfig.enabled && window.googleDriveManager && window.googleDriveManager.isConnected()) {
-                const data = await this.generateBackupData();
-                const jsonString = JSON.stringify(data, null, 2);
-                const fileName = `reparapp_auto_drive_${dateStr}.json`;
+                let jsonString;
+                let fileName;
+                try {
+                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function' && window.backupManager && typeof window.backupManager.getBackupData === 'function') {
+                        const backupData = await window.backupManager.getBackupData();
+                        jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
+                        const sucInfo = await window.googleDriveManager._getCurrentBranchInfo ? await window.googleDriveManager._getCurrentBranchInfo() : { sucursalId: 'default' };
+                        const sucursales = await db.getAllSucursales().catch(() => []);
+                        const sucNum = Math.max(1, sucursales.findIndex(s => String(s.id) === String(sucInfo.sucursalId)) + 1);
+                        const d = new Date();
+                        const pad = n => String(n).padStart(2, '0');
+                        const nice = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+                        fileName = `RP_${nice}_S${sucNum}_auto.json`;
+                    } else {
+                        const data = await this.generateBackupData();
+                        jsonString = JSON.stringify(data, null, 2);
+                        fileName = `reparapp_auto_drive_${dateStr}.json`;
+                    }
+                } catch (encErr) {
+                    console.warn('AutoBackup cifrado falló, usando JSON plano:', encErr);
+                    const data = await this.generateBackupData();
+                    jsonString = JSON.stringify(data, null, 2);
+                    fileName = `reparapp_auto_drive_${dateStr}.json`;
+                }
                 await window.googleDriveManager.uploadFile(jsonString, fileName);
                 if (!silent) app.showToast('Copia subida a Drive', 'success');
             }
@@ -1678,6 +2197,7 @@ class SettingsUI {
             hiddenContainer.style.left = '-9999px';
             hiddenContainer.style.top = '-9999px';
             document.body.appendChild(hiddenContainer);
+            hiddenContainer.style.cssText = 'display:block;width:794px;background:#ffffff;';
 
             // Importamos la lógica de generación de HTML de invoices.js (simplificada aquí o reusada)
             // Para no duplicar código complejo, vamos a hacer una instancia temporal de InvoicesUI si es posible,
@@ -1707,6 +2227,7 @@ class SettingsUI {
                     };
 
                     // Generar PDF como Blob
+                    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 80)));
                     const pdfBlob = await html2pdf().set(opt).from(hiddenContainer).output('blob');
                     pdfFolder.file(`Factura_${factura.numero}.pdf`, pdfBlob);
                 } catch (err) {
@@ -3082,8 +3603,9 @@ class SettingsUI {
                 }
             } else {
                 // CREATE
-                await db.saveUser({ nombre, role, pin });
-                app.showToast(`${role === 'admin' ? 'Jefe' : 'Empleado'} creado con éxito`, 'success');
+                await db.saveUser({ nombre, role, pin, activo: true });
+                const roleLabel = role === 'admin' ? 'Administrador' : (role === 'global_technician' ? 'Técnico Global' : 'Técnico');
+                app.showToast(`${roleLabel} creado con éxito`, 'success');
             }
 
             nameInput.value = '';
@@ -3131,12 +3653,15 @@ class SettingsUI {
                         ${user.nombre || 'Sin nombre'}
                     </div>
                     <div style="font-size: 0.75rem; color: #aaaaaa; display: flex; align-items: center; gap: 4px;">
-                        <span>${user.role === 'admin' ? '👑' : '🛠️'}</span>
-                        <span>${user.role === 'admin' ? i18n.t('role_admin') : i18n.t('role_tech')}</span>
+                        <span>${user.role === 'admin' ? '👑' : (user.role === 'global_technician' ? '🌍' : '🛠️')}</span>
+                        <span>${user.role === 'admin' ? 'Administrador' : (user.role === 'global_technician' ? 'Técnico Global' : 'Técnico')}</span>
                     </div>
-                    <div style="font-size: 0.75rem; color: #666;">PIN: ****</div>
+                    <div style="font-size: 0.75rem; color: #666;">PIN: **** · ${user.activo === false || user.activo === 0 || user.activo === 'false' ? '⛔ Inactivo' : '✅ Activo'}</div>
                     
                     <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.05);">
+                        <button onclick="window.settingsUI.toggleStaffActive('${user.id}')" style="background: transparent; border: none; color: ${user.activo === false ? '#10b981' : '#f59e0b'}; cursor: pointer; padding: 4px; opacity: 0.9;" title="Activar / Desactivar">
+                            <span class="material-icons" style="font-size: 18px;">${user.activo === false ? 'toggle_off' : 'toggle_on'}</span>
+                        </button>
                         <button onclick='window.settingsUI.editStaff(${JSON.stringify(user)})' style="background: transparent; border: none; color: var(--accent-color); cursor: pointer; padding: 4px; opacity: 0.8; transition: opacity 0.2s;" title="${i18n.t('btn_edit')}">
                             <span class="material-icons" style="font-size: 18px;">edit</span>
                         </button>
@@ -3208,6 +3733,20 @@ class SettingsUI {
                 }
             }
         );
+    }
+
+    async toggleStaffActive(id) {
+        try {
+            const users = await db.getAllUsers();
+            const u = (users || []).find(x => String(x.id) === String(id));
+            if (!u) return;
+            const currentlyActive = !(u.activo === false || u.activo === 0 || u.activo === 'false');
+            await db.saveUser({ ...u, activo: !currentlyActive });
+            app.showToast(!currentlyActive ? 'Usuario activado' : 'Usuario desactivado', 'success');
+            await this.renderStaffList();
+        } catch (e) {
+            app.showToast('Error: ' + e.message, 'error');
+        }
     }
 
     async saveLegalData() {

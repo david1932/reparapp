@@ -45,7 +45,8 @@ class Printer {
             }
 
             if (window.api && window.api.printer) {
-                const result = await window.api.printer.openDrawer(printerName);
+                const pinMode = parseInt(await db.getConfig('cash_drawer_pin') || '2', 10) || 2;
+                const result = await window.api.printer.openDrawer(printerName, pinMode);
                 if (!result.success) {
                     console.error('Failed to open drawer:', result.error);
                 }
@@ -405,19 +406,19 @@ class Printer {
                         <img src="${qrUrl}" class="qr-img" alt="QR Estado">
                     </div>
                     
-                    ${rep.firmaRecogida || rep.signature ? `
+                    ${rep.firmaRecogida || rep.firma_recogida || rep.signature ? `
                     <div style="margin-top: 4mm; border-top: 1px dashed #ccc; padding-top: 2mm;">
                         <div style="font-size: 8px; color: #666; margin-bottom: 2mm; text-align: center;">FIRMA DE ENTREGA</div>
                         <div style="text-align: center;">
-                            <img src="${rep.firmaRecogida || rep.signature}" style="max-width: 100%; height: auto; max-height: 25mm;">
+                            <img src="${rep.firmaRecogida || rep.firma_recogida || rep.signature}" style="max-width: 100%; height: auto; max-height: 25mm;">
                         </div>
                     </div>
                     ` : ''}
-                    ${rep.firmaEntrada ? `
+                    ${rep.firmaEntrada || rep.firma_entrada ? `
                     <div style="margin-top: 2mm; border-top: 1px dashed #ccc; padding-top: 2mm;">
                         <div style="font-size: 8px; color: #666; margin-bottom: 2mm; text-align: center;">FIRMA DE RECEPCIÓN</div>
                         <div style="text-align: center;">
-                            <img src="${rep.firmaEntrada}" style="max-width: 100%; height: auto; max-height: 25mm;">
+                            <img src="${rep.firmaEntrada || rep.firma_entrada}" style="max-width: 100%; height: auto; max-height: 25mm;">
                         </div>
                     </div>
                     ` : ''}
@@ -782,11 +783,11 @@ class Printer {
                 <div class="signature-section">
                     <div class="signature-box">
                         Firma de Recepción
-                        ${rep.firmaEntrada ? `<img class="signature-img" src="${rep.firmaEntrada}" alt="Firma Recepción">` : '<div style="height: 60px;"></div>'}
+                        ${rep.firmaEntrada || rep.firma_entrada ? `<img class="signature-img" src="${rep.firmaEntrada || rep.firma_entrada}" alt="Firma Recepción">` : '<div style="height: 60px;"></div>'}
                     </div>
                     <div class="signature-box">
                         Firma de Entrega
-                        ${rep.firmaRecogida || rep.signature ? `<img class="signature-img" src="${rep.firmaRecogida || rep.signature}" alt="Firma Entrega">` : '<div style="height: 60px;"></div>'}
+                        ${rep.firmaRecogida || rep.firma_recogida || rep.signature ? `<img class="signature-img" src="${rep.firmaRecogida || rep.firma_recogida || rep.signature}" alt="Firma Entrega">` : '<div style="height: 60px;"></div>'}
                         ${rep.rgpd_accepted_date ? `<div style="font-size: 8px; color: #888;">Aceptado el ${this.formatDate(new Date(rep.rgpd_accepted_date).getTime())}</div>` : ''}
                     </div>
                 </div>

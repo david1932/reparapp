@@ -5,38 +5,42 @@ const { execSync } = require('child_process');
 const os = require('os');
 const { app } = require('electron');
 
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://yihgvgsajrncsamkwjlq.supabase.co';
+const SUPABASE_KEY = process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpaGd2Z3NhanJuY3NhbWt3amxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwOTc0MzQsImV4cCI6MjA4NDY3MzQzNH0.BPeBsv2QRU_aWeO5jNWvcbh-66PpVNZ4OgVczEELMJA';
+const TRIAL_DAYS = 15;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const OFFLINE_GRACE_MS = 30 * DAY_MS;
+const OFFLINE_STRICT_MS = 14 * DAY_MS;
+
 class LicenseHandler {
     constructor() {
         this.encryptionKey = crypto.scryptSync('REPARAPP_ENC_KEY', 'salt', 32);
         this.licenseFile = null;
+        this.trialFile = null;
         this.hardwareId = null;
         this.cachedLicense = null;
+        this.wipeRequested = false;
     }
 
     async init() {
         this.licenseFile = path.join(app.getPath('userData'), 'license.lic');
+        this.trialFile = path.join(app.getPath('userData'), 'trial.dat');
         this.hardwareId = this.getHardwareId();
     }
 
     getHardwareId() {
         if (this.hardwareId) return this.hardwareId;
-
         try {
-            // Windows specific: Get Disk Serial + CPU ID (Increased timeout to 10s)
             const diskSerial = execSync('wmic diskdrive get serialnumber', { timeout: 10000 }).toString().replace(/\s+/g, '').replace('SerialNumber', '');
             const cpuId = execSync('wmic cpu get processorid', { timeout: 10000 }).toString().replace(/\s+/g, '').replace('ProcessorId', '');
-
             const rawId = `${os.hostname()}-${cpuId}-${diskSerial}`;
             return crypto.createHash('sha256').update(rawId).digest('hex').substring(0, 16).toUpperCase();
         } catch (e) {
             console.error('HWID Error:', e);
-            // Fallback: uses machine-id logic
             try {
                 const fallbackId = crypto.createHash('sha256').update(os.hostname() + os.platform() + os.arch() + os.cpus().length).digest('hex').substring(0, 16).toUpperCase();
-                console.log('Using Fallback HWID:', fallbackId);
                 return fallbackId;
             } catch (fallbackError) {
-                console.error('Fallback HWID Error:', fallbackError);
                 return 'UNKNOWN-HWID';
             }
         }
@@ -64,9 +68,82 @@ class LicenseHandler {
         }
     }
 
-    // Unified Activation Logic (Matches Android)
-    // In a real scenario, this would simple make a fetch() call to Supabase RPC
-    // Unified Activation Logic (Matches Android)
+    // ── Trial local (15 días, ligado a HWID) ────────────────────────────────
+    getTrialStatus() {
+        try {
+            if (!this.trialFile || !fs.existsSync(this.trialFile)) {
+                return { exists: false, active: false, expired: false, remainingDays: 0, expiresAt: 0 };
+            }
+            const raw = fs.readFileSync(this.trialFile, 'utf8');
+            const dec = this.decrypt(raw);
+            if (!dec) return { exists: false, active: false, expired: false, remainingDays: 0, expiresAt: 0 };
+            const data = JSON.parse(dec);
+            if (data.hwid && data.hwid !== this.getHardwareId()) {
+                return { exists: false, active: false, expired: false, remainingDays: 0, expiresAt: 0 };
+            }
+            const now = Date.now();
+            const expiresAt = Number(data.expiresAt || 0);
+            const remainingMs = expiresAt - now;
+            const active = remainingMs > 0 && Number(data.startDate || 0) <= now;
+            const remainingDays = active ? Math.ceil(remainingMs / DAY_MS) : 0;
+            return { exists: true, active, expired: !active && remainingMs <= 0, remainingDays, expiresAt, startDate: data.startDate || 0 };
+        } catch (e) {
+            return { exists: false, active: false, expired: false, remainingDays: 0, expiresAt: 0 };
+        }
+    }
+
+    clearTrial() {
+        try { if (this.trialFile && fs.existsSync(this.trialFile)) fs.unlinkSync(this.trialFile); } catch (e) { /* noop */ }
+    }
+
+    async startTrial() {
+        try {
+            const existing = this.getTrialStatus();
+            if (existing.exists) {
+                if (existing.active) {
+                    return { success: true, message: 'La prueba gratuita ya está activa', trial: existing };
+                }
+                return { success: false, error: 'La prueba gratuita ya fue utilizada en este dispositivo', trial: existing };
+            }
+            const lic = this.getLicense();
+            if (lic && lic.valid) {
+                return { success: false, error: 'Ya tienes una licencia activa. No es necesario activar el periodo de prueba.' };
+            }
+            const hwid = this.getHardwareId();
+            // 1) Verificar en servidor si el dispositivo ya usó la prueba (best-effort ante fallo de red)
+            try {
+                const resp = await fetch(`${SUPABASE_URL}/functions/v1/license-gate/trial_check`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                    body: JSON.stringify({ HardwareId: hwid })
+                });
+                if (resp.ok) {
+                    const data = await resp.json().catch(() => ({}));
+                    if (data && (data.used === true || data.Used === true)) {
+                        return { success: false, error: 'La prueba gratuita ya fue utilizada para este equipo.' };
+                    }
+                }
+            } catch (e) {
+                console.warn('Trial check network error (continuando):', e.message);
+            }
+            const now = Date.now();
+            const expiresAt = now + TRIAL_DAYS * DAY_MS;
+            const trialData = { hwid, startDate: now, expiresAt };
+            fs.writeFileSync(this.trialFile, this.encrypt(JSON.stringify(trialData)));
+            // 2) Registrar en servidor (best effort)
+            try {
+                await fetch(`${SUPABASE_URL}/functions/v1/license-gate/trial_register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                    body: JSON.stringify({ HardwareId: hwid, Email: '' })
+                });
+            } catch (e) { /* noop */ }
+            return { success: true, message: 'Prueba gratuita de 15 días activada', trial: this.getTrialStatus() };
+        } catch (e) {
+            return { success: false, error: 'Error al activar prueba: ' + e.message };
+        }
+    }
+
     async activate(name, key) {
         try {
             const cleanKey = String(key || '').trim().toUpperCase();
@@ -75,74 +152,56 @@ class LicenseHandler {
             // --- MASTER KEY CHECK (Owner Offline Bypass) ---
             const masterHash = 'b77cf4c8100c7f3d46aa9317f729104bd962b8d019d366fa2d3667b4e9a4ae97';
             const inputHash = crypto.createHash('sha256').update(cleanKey).digest('hex');
-
-            console.log('LicenseHandler: Master Key Debug -> InputHash:', inputHash);
-
             if (inputHash === masterHash) {
-                console.log('LicenseHandler: MASTER KEY MATCHED! Generating offline license...');
                 const ownerLicense = {
                     companyName: name || 'PROPIETARIO',
                     licenseKey: cleanKey,
                     activationDate: Date.now(),
-                    expirationDate: Date.now() + (100 * 365 * 24 * 60 * 60 * 1000), // 100 years
+                    expirationDate: Date.now() + (100 * 365 * DAY_MS),
                     hwid: 'MASTER-BYPASS',
-                    isOwner: true
+                    isOwner: true,
+                    lastValidatedTime: Date.now(),
+                    integrityOk: true
                 };
                 fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(ownerLicense)));
                 this.cachedLicense = ownerLicense;
+                this.clearTrial();
                 return { success: true, message: 'Licencia Maestra Vitalicia Activada (Propietario)' };
             }
 
-            console.log('LicenseHandler: No Master Key match. Proceeding to Online validation...');
-
             // --- REGULAR ACTIVATION ---
-            const SUPABASE_URL = process.env.SUPABASE_URL || "https://yihgvgsajrncsamkwjlq.supabase.co";
-            const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpaGd2Z3NhanJuY3NhbWt3amxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwOTc0MzQsImV4cCI6MjA4NDY3MzQzNH0.BPeBsv2QRU_aWeO5jNWvcbh-66PpVNZ4OgVczEELMJA";
-
-            const body = JSON.stringify({
-                p_key: cleanKey,
-                p_hwid: this.getHardwareId()
-            });
-
+            const body = JSON.stringify({ p_key: cleanKey, p_hwid: this.getHardwareId() });
             const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/activate_license`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'apikey': SUPABASE_KEY,
-                    'Authorization': `Bearer ${SUPABASE_KEY}`
-                },
-                body: body
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                body
             });
-
             const data = await response.json();
-            console.log('LicenseHandler: Server Response ->', JSON.stringify(data));
-
             if (!response.ok) {
                 return { success: false, error: data.message || 'Error en el servidor' };
             }
-
             if (data.success) {
-                console.log('LicenseHandler: Online Activation SUCCESS');
                 const licenseData = {
                     companyName: name,
                     licenseKey: cleanKey,
                     activationDate: Date.now(),
-                    expirationDate: new Date(data.expiration_date).getTime(),
-                    hwid: this.getHardwareId()
+                    expirationDate: data.expiration_date ? new Date(data.expiration_date).getTime() : null,
+                    hwid: this.getHardwareId(),
+                    max_dispositivos: data.max_dispositivos || 1,
+                    max_sucursales: data.max_sucursales || 1,
+                    lastValidatedTime: Date.now(),
+                    integrityOk: true
                 };
-
                 try {
                     fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(licenseData)));
                     this.cachedLicense = licenseData;
+                    this.clearTrial();
                     return { success: true, message: data.message };
                 } catch (err) {
-                    console.error('LicenseHandler: Write error:', err);
                     return { success: false, error: 'Error al guardar la licencia: ' + err.message };
                 }
-            } else {
-                console.warn('LicenseHandler: Online Activation DENIED:', data.message);
-                return { success: false, error: data.message || 'Licencia rechazada' };
             }
+            return { success: false, error: data.message || 'Licencia rechazada' };
         } catch (e) {
             console.error('LicenseHandler: Activation Exception:', e);
             return { success: false, error: 'Error de activación: ' + e.message };
@@ -150,87 +209,137 @@ class LicenseHandler {
     }
 
     getLicense() {
+        const trial = this.getTrialStatus();
         try {
             if (!this.cachedLicense) {
-                if (!fs.existsSync(this.licenseFile)) return { valid: false, error: 'No Found' };
-
+                if (!fs.existsSync(this.licenseFile)) return { valid: false, error: 'No Found', trial };
                 const encrypted = fs.readFileSync(this.licenseFile, 'utf8');
                 const decrypted = this.decrypt(encrypted);
-                if (!decrypted) return { valid: false, error: 'Corrupted' };
-
+                if (!decrypted) return { valid: false, error: 'Corrupted', trial };
                 this.cachedLicense = JSON.parse(decrypted);
             }
 
-            // Check HWID binding (Skip for Master License)
+            // HWID binding (Master bypass excepted)
             if (this.cachedLicense.hwid !== 'MASTER-BYPASS' && this.cachedLicense.hwid !== this.getHardwareId()) {
-                console.warn('License HWID Mismatch:', this.cachedLicense.hwid, 'vs', this.getHardwareId());
-                return { valid: false, error: 'HWID Mismatch' };
+                return { valid: false, error: 'HWID Mismatch', trial };
             }
 
-            // Check expiration
+            // Expiration
             if (this.cachedLicense.expirationDate && this.cachedLicense.expirationDate < Date.now()) {
                 this.cachedLicense = null;
-                return { valid: false, error: 'License Expired' };
+                return { valid: false, error: 'License Expired', trial };
             }
 
-            return { valid: true, license: this.cachedLicense };
+            // Detección de reloj retrocedido (Android isClockManipulated: tolerancia 1 día)
+            if (this.cachedLicense.lastValidatedTime && Date.now() < Number(this.cachedLicense.lastValidatedTime) - DAY_MS) {
+                this.deactivate();
+                return { valid: false, error: 'Clock Manipulated', trial };
+            }
+
+            // Ventana offline (30 días; 14 si integridad falló explícitamente)
+            if (this.cachedLicense.lastValidatedTime && this.cachedLicense.hwid !== 'MASTER-BYPASS') {
+                const grace = this.cachedLicense.integrityOk === false ? OFFLINE_STRICT_MS : OFFLINE_GRACE_MS;
+                if (Date.now() - Number(this.cachedLicense.lastValidatedTime) > grace) {
+                    return { valid: false, error: 'Offline Grace Expired', trial };
+                }
+            }
+
+            return { valid: true, license: this.cachedLicense, trial };
         } catch (e) {
-            return { valid: false, error: e.message };
+            return { valid: false, error: e.message, trial };
         }
     }
 
     deactivate() {
-        if (fs.existsSync(this.licenseFile)) {
-            fs.unlinkSync(this.licenseFile);
+        if (this.licenseFile && fs.existsSync(this.licenseFile)) {
+            try { fs.unlinkSync(this.licenseFile); } catch (e) { /* noop */ }
         }
         this.cachedLicense = null;
         return { success: true };
     }
 
     /**
-     * Periodic server revalidation (mirrors Android LicenseWorker)
-     * Calls validate_license RPC to ensure license hasn't been revoked.
+     * Remote wipe: RPC es_dispositivo_bloqueado(p_hwid). Si está bloqueado,
+     * desactiva licencia y borra la copia local de trial; el renderer borra IndexedDB al recibir remoteWipe.
+     */
+    async checkRemoteWipe() {
+        try {
+            const key = this.cachedLicense && this.cachedLicense.licenseKey;
+            if (!key) return false;
+            const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/es_dispositivo_bloqueado`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                body: JSON.stringify({ p_hwid: this.getHardwareId() })
+            });
+            if (!response.ok) return false;
+            const raw = await response.text();
+            const clean = String(raw || '').trim().replace(/^"|"$/g, '').toLowerCase();
+            let revoked = clean === 'true';
+            if (!revoked) {
+                try { const j = JSON.parse(raw); revoked = j === true || j === 'true' || j?.result === true; } catch (e) { /* noop */ }
+            }
+            if (revoked) {
+                console.warn('LicenseHandler: REMOTE WIPE — device revoked by admin');
+                this.deactivate();
+                this.clearTrial();
+                this.wipeRequested = true;
+                return true;
+            }
+            return false;
+        } catch (e) {
+            console.warn('Remote wipe check network error:', e.message);
+            return false;
+        }
+    }
+
+    /**
+     * Validación periódica con servidor (Android LicenseWorker).
      */
     async revalidateOnline() {
-        if (!this.cachedLicense || !this.cachedLicense.licenseKey) {
-            return; // No license to validate
+        // Remote wipe siempre activo aunque no haya licencia cacheada
+        const wiped = await this.checkRemoteWipe();
+        if (wiped) return { revoked: true };
+        if (!this.cachedLicense) {
+            // Intento de carga desde disco
+            const lic = this.getLicense();
+            if (!lic.valid || !this.cachedLicense) return { valid: false };
         }
+        if (!this.cachedLicense || !this.cachedLicense.licenseKey) return { valid: true };
+        if (this.cachedLicense.hwid === 'MASTER-BYPASS') return { valid: true };
 
         try {
-            const SUPABASE_URL = process.env.SUPABASE_URL || "https://yihgvgsajrncsamkwjlq.supabase.co";
-            const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpaGd2Z3NhanJuY3NhbWt3amxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwOTc0MzQsImV4cCI6MjA4NDY3MzQzNH0.BPeBsv2QRU_aWeO5jNWvcbh-66PpVNZ4OgVczEELMJA";
-
             const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/validate_license`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'apikey': SUPABASE_KEY,
-                    'Authorization': `Bearer ${SUPABASE_KEY}`
-                },
-                body: JSON.stringify({
-                    p_key: this.cachedLicense.licenseKey,
-                    p_hwid: this.getHardwareId()
-                })
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                body: JSON.stringify({ p_key: this.cachedLicense.licenseKey, p_hwid: this.getHardwareId() })
             });
-
-            const data = await response.json();
-
+            const data = await response.json().catch(() => ({}));
             if (response.ok && data.success) {
-                // License still valid — update expiration if server provides it
-                if (data.expiration_date) {
-                    this.cachedLicense.expirationDate = new Date(data.expiration_date).getTime();
-                    fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(this.cachedLicense)));
-                }
-                console.log('License revalidation: OK');
+                if (data.expiration_date) this.cachedLicense.expirationDate = new Date(data.expiration_date).getTime();
+                this.cachedLicense.lastValidatedTime = Date.now();
+                if (data.integrity_verified === false || data.integrityVerified === false) this.cachedLicense.integrityOk = false;
+                else this.cachedLicense.integrityOk = true;
+                if (data.max_dispositivos) this.cachedLicense.max_dispositivos = data.max_dispositivos;
+                if (data.max_sucursales) this.cachedLicense.max_sucursales = data.max_sucursales;
+                fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(this.cachedLicense)));
+                return { valid: true };
             } else if (response.ok && !data.success) {
-                // Server explicitly rejected — revoke locally
-                console.warn('License REVOKED by server:', data.message);
-                this.deactivate();
+                const msg = String(data.message || '');
+                if (/revocada|suspendida|revoked|suspended/i.test(msg)) {
+                    console.warn('LicenseHandler: license revoked by server:', msg);
+                    this.deactivate();
+                    return { valid: false, error: msg };
+                }
+                if (/expirada|expired/i.test(msg)) {
+                    this.cachedLicense.expirationDate = Date.now() - 1000;
+                    fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(this.cachedLicense)));
+                    return { valid: false, error: 'License Expired' };
+                }
             }
-            // Network errors: don't revoke (same as Android LicenseWorker)
         } catch (e) {
             console.warn('License revalidation network error (keeping local):', e.message);
         }
+        return { valid: true };
     }
 }
 

@@ -1,7 +1,10 @@
 class CajaHistoricoUI {
     async render() {
         try {
-            const sessions = await db.getAllCajaSessions(100);
+            let sessions = await db.getAllCajaSessions(100);
+            if (window.sucursalesUI) {
+                sessions = window.sucursalesUI.filterByBranch(sessions);
+            }
             const container = document.getElementById('caja-historico-list');
             const empty = document.getElementById('caja-historico-empty');
             if (!container) return;
@@ -81,13 +84,38 @@ class CajaHistoricoUI {
                                 <span>${app.formatPrice(retiros)}</span>
                             </div>
                             ${s.notaCierre ? `<div style="margin-top: 8px; padding: 8px; background: var(--bg-secondary); border-radius: 6px; font-style: italic; color: var(--text-secondary);">📝 ${s.notaCierre}</div>` : ''}
+                            <div style="margin-top: 10px; text-align: right;">
+                                <button type="button" class="btn btn-secondary btn-sm" data-caja-pdf="${String(s.id).replace(/"/g, '&quot;')}">📄 Informe Z / Arqueo PDF</button>
+                            </div>
                         </div>
                     </div>
                 `;
+                const pdfBtn = card.querySelector('[data-caja-pdf]');
+                if (pdfBtn) {
+                    pdfBtn.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        this.exportCajaPdf(s, movs);
+                    });
+                }
                 container.appendChild(card);
             }
         } catch (e) {
             console.error('CajaHistoricoUI error:', e);
+        }
+    }
+
+    async exportCajaPdf(session, movements) {
+        if (!window.ReportExporter || typeof window.ReportExporter.exportCajaPdf !== 'function') {
+            if (typeof app !== 'undefined' && app.showToast) app.showToast('Módulo de informes no cargado', 'error');
+            return;
+        }
+        try {
+            if (typeof app !== 'undefined' && app.showToast) app.showToast('Generando Informe Z...', 'info');
+            await window.ReportExporter.exportCajaPdf(session, movements);
+            if (typeof app !== 'undefined' && app.showToast) app.showToast('Informe Z PDF exportado', 'success');
+        } catch (e) {
+            console.error('Error exporting caja PDF:', e);
+            if (typeof app !== 'undefined' && app.showToast) app.showToast('Error al exportar PDF: ' + (e.message || e), 'error');
         }
     }
 

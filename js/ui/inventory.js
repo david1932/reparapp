@@ -3,6 +3,33 @@
  * Gestión de inventario y stock
  */
 
+const CATEGORY_HIERARCHY = {
+    "Móviles": [
+        "Pantallas", "Baterías", "Puertos de Carga", "Cámaras", 
+        "Cristales Traseros", "Chasis / Marco", "Altavoces / Auriculares", 
+        "Flex", "Placa Base", "Accesorios"
+    ],
+    "Consolas": [
+        "Mandos / Joysticks", "Lectores / Lentes", "Puerto HDMI", 
+        "Fuentes de Alimentación", "Ventiladores / Disipadores", "SSD/HDD", "Accesorios"
+    ],
+    "Ordenadores": [
+        "Pantallas / Paneles", "Teclados / Touchpads", "Baterías Laptop", 
+        "SSD/HDD", "Memorias RAM", "Cargadores / Adaptadores", 
+        "Bisagras / Carcasas", "Accesorios"
+    ],
+    "Dispositivos": [
+        "Móviles Nuevos", "Móviles Reacondicionados", "Tablets / iPads", 
+        "Ordenadores / Portátiles", "Consolas", "Smartwatches / Wearables"
+    ],
+    "Servicios": [
+        "Reparaciones", "Mantenimiento", "Limpieza", "Diagnósticos", "Software"
+    ],
+    "Otros": [
+        "Accesorios", "Limpieza y Mantenimiento", "Software y Desbloqueos", "Herramientas"
+    ]
+};
+
 class InventoryUI {
     constructor() {
         this.products = [];
@@ -11,6 +38,8 @@ class InventoryUI {
         this.isScanning = false;
         this.itemsPerPage = 20;
         this.displayedCount = 20;
+        this.currentCategory = null;
+        this.currentSubcategory = null;
     }
 
     /**
@@ -26,6 +55,29 @@ class InventoryUI {
         document.getElementById('btn-scan-sku')?.addEventListener('click', () => {
             this.handleScan();
         });
+        // Escáner reutilizable: IMEI reparación
+        document.getElementById('btn-scan-imei')?.addEventListener('click', () => {
+            this.handleScan((code) => {
+                const el = document.getElementById('reparacion-imei');
+                if (el) { el.value = code; el.dispatchEvent(new Event('input', { bubbles: true })); }
+            });
+        });
+        // Escáner reutilizable: TPV añade producto al carrito
+        document.getElementById('btn-scan-pos')?.addEventListener('click', () => {
+            this.handleScan((code) => {
+                const products = window.posUI?.products || [];
+                const norm = String(code || '').trim().toLowerCase();
+                const p = products.find(x => String(x.id).toLowerCase() === norm || String(x.sku || '').trim().toLowerCase() === norm || String(x.barcode || x.codigoBarras || '').trim().toLowerCase() === norm || String(x.nombre || x.name || '').trim().toLowerCase() === norm);
+                if (p && window.posUI) {
+                    window.posUI.addToCart(p);
+                    app.showToast('Producto añadido: ' + (p.nombre || p.name), 'success');
+                } else {
+                    const search = document.getElementById('pos-search');
+                    if (search) { search.value = code; search.dispatchEvent(new Event('input', { bubbles: true })); }
+                    app.showToast('Código escaneado: ' + code, 'info');
+                }
+            });
+        });
 
         // Búsqueda
         document.getElementById('search-inventory')?.addEventListener('input', (e) => {
@@ -38,6 +90,14 @@ class InventoryUI {
         document.getElementById('form-producto')?.addEventListener('submit', (e) => {
             e.preventDefault();
             this.saveProduct();
+        });
+
+        // Evento cambio de categoría en modal
+        document.getElementById('producto-categoria')?.addEventListener('change', (e) => {
+            this.updateSubcategoryOptions(e.target.value);
+        });
+        document.getElementById('producto-categoria')?.addEventListener('input', (e) => {
+            this.updateSubcategoryOptions(e.target.value);
         });
 
         // Cerrar modal
@@ -92,31 +152,61 @@ class InventoryUI {
     async render() {
         try {
             this.products = await db.getAllProducts();
+            if (window.sucursalesUI) {
+                this.products = window.sucursalesUI.filterByBranch(this.products);
+            }
             const allProducts = this.products;
             const grid = document.getElementById('inventory-grid');
             const empty = document.getElementById('empty-inventory');
 
-            // Clean up previous logic
+            if (!grid) return;
             grid.innerHTML = '';
 
             // 1. Handling Search (Flat List)
             if (this.searchQuery) {
                 this.renderFlatList(allProducts, grid, empty);
-                this.updateHeader('Inventario (Búsqueda)');
+                this.updateHeader('Inventario (Búsqueda)', false);
                 return;
             }
 
-            // 2. Handling Category View
-            if (this.currentCategory) {
-                // Show items in specific category
-                const filtered = allProducts.filter(p => p.category === this.currentCategory);
-                this.renderProductGrid(filtered, grid, empty); // Use helper
-                this.updateHeader(`Inventario > ${this.currentCategory}`, true); // Show back button
-            } else {
-                // ROOT LEVEL: Show Categories (Folders) + Uncategorized Items
-                this.renderRootLevel(allProducts, grid, empty);
-                this.updateHeader('Inventario', false);
+            // 2. Handling Special View: Stock Bajo
+            if (this.currentCategory === '⚠️ Stock Bajo') {
+                const lowStockProducts = allProducts.filter(p => (parseInt(p.stock) || 0) <= (parseInt(p.minStock) || 2) && p.type !== 'service');
+                this.renderProductGrid(lowStockProducts, grid, empty);
+                this.updateHeader(`Inventario > ⚠️ Stock Bajo`, true);
+                return;
             }
+
+            // 3. Handling Items View (Both Category & Subcategory selected)
+            if (this.currentCategory && this.currentSubcategory) {
+                const filtered = allProducts.filter(p => {
+                    const cat = (p.category || p.categoria || '').trim();
+                    const subcat = (p.subcategoria || p.subCategory || '').trim();
+                    if (this.currentCategory === 'Sin Categoría') return !cat;
+                    if (this.currentSubcategory === 'Sin Subcategoría') return cat === this.currentCategory && !subcat;
+                    return cat === this.currentCategory && subcat === this.currentSubcategory;
+                });
+                this.renderProductGrid(filtered, grid, empty);
+                this.updateHeader(`Inventario > ${this.currentCategory} > ${this.currentSubcategory}`, true);
+                return;
+            }
+
+            // 4. Handling Subcategories View (Category selected, Subcategory null)
+            if (this.currentCategory) {
+                if (this.currentCategory === 'Sin Categoría') {
+                    const uncategorized = allProducts.filter(p => !(p.category || p.categoria || '').trim());
+                    this.renderProductGrid(uncategorized, grid, empty);
+                    this.updateHeader(`Inventario > Sin Categoría`, true);
+                } else {
+                    this.renderSubcategoriesLevel(allProducts, grid, empty);
+                    this.updateHeader(`Inventario > ${this.currentCategory}`, true);
+                }
+                return;
+            }
+
+            // 5. ROOT LEVEL: Show Main Categories (Folders) + Stock Bajo + Uncategorized
+            this.renderRootLevel(allProducts, grid, empty);
+            this.updateHeader('Inventario', false);
 
         } catch (error) {
             console.error('Error rendering inventory:', error);
@@ -126,11 +216,11 @@ class InventoryUI {
 
     renderFlatList(allProducts, grid, empty) {
         const filtered = allProducts.filter(p => {
-            const searchStr = `${p.name} ${p.sku || ''} ${p.category || ''}`.toLowerCase();
+            const searchStr = `${p.name || p.nombre || ''} ${p.sku || p.codigoBarras || ''} ${p.category || p.categoria || ''} ${p.subcategoria || p.subCategory || ''}`.toLowerCase();
             return searchStr.includes(this.searchQuery);
         });
 
-        filtered.sort((a, b) => a.name.localeCompare(b.name));
+        filtered.sort((a, b) => (a.name || a.nombre || '').localeCompare(b.name || b.nombre || ''));
 
         if (filtered.length === 0) {
             empty.style.display = 'flex';
@@ -156,15 +246,9 @@ class InventoryUI {
         this.attachCardListeners();
     }
 
-    renderRootLevel(products) {
-        const grid = document.getElementById('inventory-grid');
-        const empty = document.getElementById('empty-inventory');
-        grid.innerHTML = ''; // Restore this!
-
-        // Ensure base classes are present without wiping mode classes
+    renderRootLevel(products, grid, empty) {
+        grid.innerHTML = '';
         grid.classList.add('cards-grid', 'inventory-grid');
-
-        // Apply saved mode if not already present
         const savedMode = localStorage.getItem('inventory-view-mode') || 'mode-large';
         if (!grid.classList.contains('mode-list') &&
             !grid.classList.contains('mode-small') &&
@@ -172,39 +256,42 @@ class InventoryUI {
             grid.classList.add(savedMode);
         }
 
-        // Calculate Categories
         const categories = {};
-        const uncategorized = [];
+        Object.keys(CATEGORY_HIERARCHY).forEach(c => categories[c] = 0);
+
         let lowStockCount = 0;
+        let uncategorizedCount = 0;
 
         products.forEach(p => {
-            if (p.stock <= (p.minStock || 2) && p.type !== 'service') lowStockCount++;
+            const stock = parseInt(p.stock) || 0;
+            const minStock = parseInt(p.minStock) || 2;
+            if (stock <= minStock && p.type !== 'service') lowStockCount++;
 
-            if (p.category && p.category.trim() !== '') {
-                if (!categories[p.category]) categories[p.category] = 0;
-                categories[p.category]++;
+            const cat = (p.category || p.categoria || '').trim();
+            if (cat) {
+                if (categories[cat] === undefined) categories[cat] = 0;
+                categories[cat]++;
             } else {
-                uncategorized.push(p);
+                uncategorizedCount++;
             }
         });
 
         let html = '';
 
-        // 1. Render "Low Stock" Folder (if any)
+        // 1. Render "Stock Bajo" Folder if any
         if (lowStockCount > 0) {
             html += this.renderFolderCard('⚠️ Stock Bajo', lowStockCount, 'low-stock');
         }
 
-        // 2. Render Category Folders
-        Object.keys(categories).sort().forEach(cat => {
-            html += this.renderFolderCard(cat, categories[cat]);
+        // 2. Render Main Category Folders
+        Object.keys(categories).forEach(cat => {
+            const count = categories[cat];
+            html += this.renderFolderCard(cat, count, 'category');
         });
 
-        // 3. Render Uncategorized Products (Root level items)
-        if (uncategorized.length > 0) {
-            uncategorized.forEach(p => {
-                html += this.renderCard(p);
-            });
+        // 3. Render Uncategorized Folder if any
+        if (uncategorizedCount > 0) {
+            html += this.renderFolderCard('Sin Categoría', uncategorizedCount, 'uncategorized');
         }
 
         if (html === '') {
@@ -215,14 +302,63 @@ class InventoryUI {
         }
 
         this.attachFolderListeners();
-        this.attachCardListeners();
+    }
+
+    renderSubcategoriesLevel(products, grid, empty) {
+        grid.innerHTML = '';
+        grid.classList.add('cards-grid', 'inventory-grid');
+        const savedMode = localStorage.getItem('inventory-view-mode') || 'mode-large';
+        if (!grid.classList.contains('mode-list') &&
+            !grid.classList.contains('mode-small') &&
+            !grid.classList.contains('mode-large')) {
+            grid.classList.add(savedMode);
+        }
+
+        const stdSubcats = CATEGORY_HIERARCHY[this.currentCategory] || [];
+        const subcatCounts = {};
+        stdSubcats.forEach(s => subcatCounts[s] = 0);
+
+        const categoryProducts = products.filter(p => (p.category || p.categoria || '').trim() === this.currentCategory);
+        let uncategorizedSubCount = 0;
+
+        categoryProducts.forEach(p => {
+            const subcat = (p.subcategoria || p.subCategory || '').trim();
+            if (subcat) {
+                if (subcatCounts[subcat] === undefined) subcatCounts[subcat] = 0;
+                subcatCounts[subcat]++;
+            } else {
+                uncategorizedSubCount++;
+            }
+        });
+
+        let html = '';
+
+        // Render subcategory folders
+        Object.keys(subcatCounts).forEach(subcat => {
+            const count = subcatCounts[subcat];
+            html += this.renderFolderCard(subcat, count, 'subcategory');
+        });
+
+        // If there are items without subcategory in this category
+        if (uncategorizedSubCount > 0) {
+            html += this.renderFolderCard('Sin Subcategoría', uncategorizedSubCount, 'uncategorized-sub');
+        }
+
+        if (html === '') {
+            empty.style.display = 'flex';
+        } else {
+            empty.style.display = 'none';
+            grid.innerHTML = html;
+        }
+
+        this.attachFolderListeners();
     }
 
     renderProductGrid(products, grid, empty) {
-        products.sort((a, b) => a.name.localeCompare(b.name));
+        products.sort((a, b) => (a.name || a.nombre || '').localeCompare(b.name || b.nombre || ''));
 
         if (products.length === 0) {
-            empty.style.display = 'flex'; // Should not happen usually if folder exists
+            empty.style.display = 'flex';
             return;
         }
         empty.style.display = 'none';
@@ -246,96 +382,94 @@ class InventoryUI {
         this.attachCardListeners();
     }
 
-    renderFolderCard(category, count, specialType = null) {
-        let icon = this.getCategoryIcon(category);
+    renderFolderCard(name, count, folderType = 'category') {
+        let icon = this.getCategoryIcon(name);
         let customClass = '';
 
-        if (specialType === 'low-stock') {
+        if (folderType === 'low-stock') {
             icon = '⚠️';
             customClass = 'stock-low-card';
         }
 
         return `
-            <div class="inventory-folder-card ${customClass}" data-category="${specialType || category}">
+            <div class="inventory-folder-card ${customClass}" data-name="${name}" data-foldertype="${folderType}">
                 <div class="folder-icon">${icon}</div>
-                <div class="folder-name">${category}</div>
-                <div class="folder-count">${count} items</div>
+                <div class="folder-name">${name}</div>
+                <div class="folder-count">${count} ${count === 1 ? 'producto' : 'productos'}</div>
             </div>
         `;
     }
 
     getCategoryIcon(category) {
-        const cat = category.toLowerCase();
-        if (cat.includes('pantalla') || cat.includes('lcd') || cat.includes('display') || cat.includes('screen')) return '📱';
-        if (cat.includes('bater') || cat.includes('batt') || cat.includes('carga')) return '🔋';
-        if (cat.includes('cristal') || cat.includes('tapa') || cat.includes('traser')) return '🔙';
-        if (cat.includes('flex') || cat.includes('cable') || cat.includes('conector')) return '🔌';
-        if (cat.includes('funda') || cat.includes('carcasa') || cat.includes('case')) return '🛡️';
+        const cat = (category || '').toLowerCase();
+        if (cat.includes('móvil') || cat.includes('movil') || cat.includes('teléfono') || cat.includes('celular')) return '📱';
+        if (cat.includes('consola') || cat.includes('gaming') || cat.includes('juego')) return '🎮';
+        if (cat.includes('ordenador') || cat.includes('pc') || cat.includes('laptop') || cat.includes('portátil')) return '💻';
+        if (cat.includes('dispositivo') || cat.includes('tablet') || cat.includes('ipad')) return '📲';
+        if (cat.includes('servicio') || cat.includes('reparación') || cat.includes('mano de obra')) return '👨‍🔧';
+        if (cat.includes('pantalla') || cat.includes('lcd') || cat.includes('display') || cat.includes('panel')) return '📱';
+        if (cat.includes('batería') || cat.includes('bateria') || cat.includes('carga')) return '🔋';
+        if (cat.includes('cristal') || cat.includes('tapa') || cat.includes('traser')) return '🔲';
+        if (cat.includes('flex') || cat.includes('cable') || cat.includes('conector') || cat.includes('puerto')) return '🔌';
+        if (cat.includes('funda') || cat.includes('carcasa') || cat.includes('case') || cat.includes('marco')) return '🛡️';
         if (cat.includes('protector') || cat.includes('templado')) return '💎';
         if (cat.includes('audio') || cat.includes('altavoz') || cat.includes('auricular')) return '🔊';
-        if (cat.includes('micro') || cat.includes('micrófono')) return '🎙️';
-        if (cat.includes('camara') || cat.includes('cámara') || cat.includes('lente')) return '📷';
-        if (cat.includes('placa') || cat.includes('base') || cat.includes('chip') || cat.includes('ic') || cat.includes('component')) return '💾';
-        if (cat.includes('herramienta') || cat.includes('tool')) return '🛠️';
-        if (cat.includes('servicio') || cat.includes('mano') || cat.includes('labor')) return '👨‍🔧';
+        if (cat.includes('cámara') || cat.includes('camara') || cat.includes('lente')) return '📷';
+        if (cat.includes('placa') || cat.includes('base') || cat.includes('chip') || cat.includes('ram') || cat.includes('ssd') || cat.includes('hdd') || cat.includes('disco')) return '💾';
+        if (cat.includes('mando') || cat.includes('joystick')) return '🎮';
+        if (cat.includes('teclado') || cat.includes('touchpad')) return '⌨️';
+        if (cat.includes('herramienta') || cat.includes('tool') || cat.includes('mantenimiento') || cat.includes('limpieza')) return '🛠️';
         if (cat.includes('accesorio')) return '🎧';
         if (cat.includes('otro') || cat.includes('vario') || cat.includes('misc')) return '📦';
-        return '📁'; // Default
+        return '📁';
     }
 
     attachFolderListeners() {
         document.querySelectorAll('.inventory-folder-card').forEach(card => {
             card.onclick = () => {
-                const category = card.dataset.category;
-                const grid = document.getElementById('inventory-grid');
-                const empty = document.getElementById('empty-inventory');
-
+                const name = card.dataset.name;
+                const folderType = card.dataset.foldertype;
                 this.displayedCount = this.itemsPerPage; // RESET PAGINATION
 
-                if (category === 'low-stock') {
-                    // Filter low stock products
-                    const lowStockProducts = this.products.filter(p => p.stock <= (p.minStock || 2) && p.type !== 'service');
-                    this.currentCategory = '⚠️ Stock Bajo'; // Display name
-                    this.renderProductGrid(lowStockProducts, grid, empty);
-                    this.updateHeader(`Inventario > ${this.currentCategory}`, true);
-                } else if (category === 'uncategorized') {
+                if (folderType === 'low-stock') {
+                    this.currentCategory = '⚠️ Stock Bajo';
+                    this.currentSubcategory = null;
+                } else if (folderType === 'uncategorized') {
                     this.currentCategory = 'Sin Categoría';
-                    const filtered = this.products.filter(p => !p.category || p.category.trim() === '');
-                    this.renderProductGrid(filtered, grid, empty);
-                    this.updateHeader(`Inventario > ${this.currentCategory}`, true);
-                } else {
-                    this.currentCategory = category;
-                    const filtered = this.products.filter(p => p.category === category);
-                    this.renderProductGrid(filtered, grid, empty);
-                    this.updateHeader(`Inventario > ${this.currentCategory}`, true);
+                    this.currentSubcategory = null;
+                } else if (folderType === 'category') {
+                    this.currentCategory = name;
+                    this.currentSubcategory = null;
+                } else if (folderType === 'subcategory') {
+                    this.currentSubcategory = name;
+                } else if (folderType === 'uncategorized-sub') {
+                    this.currentSubcategory = 'Sin Subcategoría';
                 }
+                this.render();
             };
         });
     }
 
     updateHeader(titleText, showBack = false) {
-        // We need to inject or update a title/breadcrumb element.
-        // Assuming there isn't one easily accessible, verify index.html structure.
-        // For now, let's use the Search placeholder or inject a breadcrumb below header.
-        // Or update the "Inventario" header if accessible via ID?
-        // Checking view_file 937: <h1 class="page-title" data-i18n="stk_title">Inventario</h1>
-        // ID not present. We can target .page-title inside #view-inventory.
-
         const header = document.querySelector('#view-inventory .page-title');
         if (header) {
             if (showBack) {
                 header.innerHTML = `
-                    <button id="btn-inventory-back" class="btn-icon" style="margin-right: 10px; display: inline-flex;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+                    <button id="btn-inventory-back" class="btn-icon" style="margin-right: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 4px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary);">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
                     </button>
-                    ${titleText}
+                    <span>${titleText}</span>
                  `;
                 document.getElementById('btn-inventory-back').onclick = () => {
-                    this.currentCategory = null;
+                    if (this.currentSubcategory !== null) {
+                        this.currentSubcategory = null;
+                    } else {
+                        this.currentCategory = null;
+                    }
                     this.render();
                 };
             } else {
-                header.textContent = titleText; // 'Inventario'
+                header.textContent = titleText;
             }
         }
     }
@@ -473,6 +607,24 @@ class InventoryUI {
         return d.toLocaleDateString('es-ES', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
     }
 
+    updateSubcategoryOptions(category, selectedSubcat = '') {
+        const subcatInput = document.getElementById('producto-subcategoria');
+        const datalist = document.getElementById('subcategorias-list');
+        if (!datalist) return;
+
+        datalist.innerHTML = '';
+        const options = CATEGORY_HIERARCHY[category] || [];
+        options.forEach(sub => {
+            const opt = document.createElement('option');
+            opt.value = sub;
+            datalist.appendChild(opt);
+        });
+
+        if (selectedSubcat && subcatInput) {
+            subcatInput.value = selectedSubcat;
+        }
+    }
+
     async openModal(product = null) {
         const modal = document.getElementById('modal-producto');
         const form = document.getElementById('form-producto');
@@ -485,16 +637,18 @@ class InventoryUI {
             title.textContent = i18n.t('stk_edit_title');
             document.getElementById('producto-id').value = product.id;
             document.getElementById('producto-tipo').value = product.type || 'product';
-            document.getElementById('producto-nombre').value = product.name;
-            document.getElementById('producto-sku').value = product.sku || '';
-            document.getElementById('producto-categoria').value = product.category || '';
-            document.getElementById('producto-coste').value = product.cost || '';
-            document.getElementById('producto-precio').value = product.price || '';
+            document.getElementById('producto-nombre').value = product.name || product.nombre || '';
+            document.getElementById('producto-sku').value = product.sku || product.codigoBarras || '';
+            const catVal = product.category || product.categoria || '';
+            document.getElementById('producto-categoria').value = catVal;
+            document.getElementById('producto-coste').value = product.cost || product.precioCompra || '';
+            document.getElementById('producto-precio').value = product.price || product.precio || '';
             document.getElementById('producto-stock').value = product.stock || 0;
-            document.getElementById('producto-stock-min').value = product.minStock || 2;
-            // New fields
-            const subcatEl = document.getElementById('producto-subcategoria');
-            if (subcatEl) subcatEl.value = product.subcategoria || '';
+            document.getElementById('producto-stock-min').value = product.minStock || product.stockMinimo || 2;
+            
+            const subcatVal = product.subcategoria || product.subCategory || '';
+            this.updateSubcategoryOptions(catVal, subcatVal);
+
             const provEl = document.getElementById('producto-proveedor');
             if (provEl) provEl.value = product.proveedor_id || '';
         } else {
@@ -504,6 +658,11 @@ class InventoryUI {
             document.getElementById('producto-tipo').value = 'product'; // Default
             document.getElementById('producto-stock').value = '0';
             document.getElementById('producto-stock-min').value = '2';
+
+            const defaultCat = this.currentCategory && !['Sin Categoría', '⚠️ Stock Bajo'].includes(this.currentCategory) ? this.currentCategory : '';
+            const defaultSubcat = this.currentSubcategory && this.currentSubcategory !== 'Sin Subcategoría' ? this.currentSubcategory : '';
+            document.getElementById('producto-categoria').value = defaultCat;
+            this.updateSubcategoryOptions(defaultCat, defaultSubcat);
         }
 
         this.toggleStockFields();
@@ -563,6 +722,8 @@ class InventoryUI {
         const subcatEl = document.getElementById('producto-subcategoria');
         const provEl = document.getElementById('producto-proveedor');
 
+        const existingProduct = id ? this.products.find(p => p.id === id) : null;
+
         const product = {
             id: id || undefined,
             name: name,
@@ -571,6 +732,7 @@ class InventoryUI {
             category: document.getElementById('producto-categoria').value,
             subcategoria: subcatEl ? subcatEl.value.trim() : '',
             proveedor_id: provEl ? provEl.value : '',
+            sucursal_id: existingProduct ? (existingProduct.sucursal_id || existingProduct.sucursalId || 'default') : (window.sucursalesUI ? window.sucursalesUI.getSelectedId() : 'default'),
             cost: parseFloat(document.getElementById('producto-coste').value) || 0,
             price: parseFloat(document.getElementById('producto-precio').value) || 0,
             stock: type === 'service' ? 9999 : (parseInt(document.getElementById('producto-stock').value) || 0),
@@ -629,7 +791,8 @@ class InventoryUI {
     }
 
     /* Scanner Methods */
-    async handleScan() {
+    async handleScan(callback = null) {
+        this._scanCallback = typeof callback === 'function' ? callback : null;
         const modal = document.getElementById('modal-scanner');
         modal.classList.add('active');
 
@@ -684,6 +847,13 @@ class InventoryUI {
         this.closeScanner();
 
         // Fill Input
+        if (this._scanCallback) {
+            const cb = this._scanCallback;
+            this._scanCallback = null;
+            if (window.SoundManager) SoundManager.playScan();
+            try { cb(decodedText); } catch (e) { console.error('Scan callback error:', e); }
+            return;
+        }
         const skuInput = document.getElementById('producto-sku');
         if (skuInput) {
             skuInput.value = decodedText;
@@ -693,6 +863,7 @@ class InventoryUI {
     }
 
     async closeScanner() {
+        this._scanCallback = null;
         const modal = document.getElementById('modal-scanner');
         modal.classList.remove('active');
 

@@ -2837,7 +2837,7 @@ class Database {
 
     // ==================== CAJA SESSIONS (v15) ====================
 
-    async createCajaSession(saldoInicial, sucursalId = 'default') {
+    async createCajaSession(saldoInicial, sucursalId = 'default', notaApertura = '') {
         if (!this.db) await this.init();
         const session = {
             id: this.generateUUID(),
@@ -2849,7 +2849,10 @@ class Database {
             diferencia: null,
             estado: 'ABIERTA',
             notaCierre: '',
+            notaApertura: notaApertura || '',
+            nota_apertura: notaApertura || '',
             sucursalId,
+            sucursal_id: sucursalId,
             ultima_modificacion: Date.now()
         };
         return new Promise((resolve, reject) => {

@@ -368,20 +368,63 @@ class GoogleDriveManager {
         return await this._driveUpload(metadata, blob);
     }
 
-    // ── Backups (appDataFolder - legacy) ────────────────────────────────────
+    // ── Backups en carpeta visible: ReparApp/Sucursales/<sucursal>/Backups ──
+
+    async _getCurrentBranchInfo() {
+        let sucursalId = 'default';
+        let sucursalNombre = '';
+        try {
+            if (window.sucursalesUI && window.sucursalesUI.selectedSucursalId) {
+                sucursalId = window.sucursalesUI.selectedSucursalId;
+            } else if (typeof db !== 'undefined' && db.getSelectedSucursalId) {
+                sucursalId = await db.getSelectedSucursalId();
+            }
+            if (!sucursalId || sucursalId === 'all') sucursalId = 'default';
+            if (typeof db !== 'undefined' && db.getAllSucursales) {
+                const sucursales = await db.getAllSucursales().catch(() => []);
+                let s = sucursales.find(x => String(x.id) === String(sucursalId));
+                if (!s) s = sucursales.find(x => x.esCentral) || sucursales[0];
+                if (s) {
+                    if (sucursalId === 'default') sucursalId = s.id;
+                    sucursalNombre = s.nombre || '';
+                }
+            }
+        } catch (e) { /* noop */ }
+        return { sucursalId: sucursalId || 'default', sucursalNombre: sucursalNombre || sucursalId || 'default' };
+    }
+
+    async ensureBranchBackupsFolder(sucursalId = null, sucursalNombre = null) {
+        if (!sucursalId) {
+            const info = await this._getCurrentBranchInfo();
+            sucursalId = info.sucursalId;
+            if (!sucursalNombre) sucursalNombre = info.sucursalNombre;
+        }
+        const root = await this.findOrCreateFolder('ReparApp', null);
+        const sucursalesFolder = await this.findOrCreateFolder('Sucursales', root.id);
+        const branchName = (sucursalNombre || sucursalId || 'default').trim();
+        const branchFolder = await this.findOrCreateFolder(branchName, sucursalesFolder.id);
+        return await this.findOrCreateFolder('Backups', branchFolder.id);
+    }
 
     async uploadFile(content, fileName, mimeType = 'application/json') {
         if (!await this.ensureToken()) throw new Error('Not authenticated');
         const file = new Blob([content], { type: mimeType });
+        let parents = ['appDataFolder'];
+        try {
+            const backupsFolder = await this.ensureBranchBackupsFolder();
+            parents = [backupsFolder.id];
+        } catch (folderErr) {
+            console.warn('Drive: no se pudo preparar carpeta visible, usando appDataFolder:', folderErr.message);
+        }
         const metadata = {
             'name': fileName,
             'mimeType': mimeType,
-            'parents': ['appDataFolder']
+            'parents': parents
         };
         const form = new FormData();
         form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
         form.append('file', file);
-        const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+        const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime,size,mimeType', {
             method: 'POST',
             headers: new Headers({ 'Authorization': 'Bearer ' + this.accessToken }),
             body: form
@@ -397,16 +440,55 @@ class GoogleDriveManager {
         return this.uploadFile(blob, fileName, 'application/zip');
     }
 
+    async _listFolderFiles(folderId) {
+        const files = [];
+        let pageToken = null;
+        do {
+            const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+            const fields = encodeURIComponent('nextPageToken,files(id,name,createdTime,size,mimeType)');
+            let url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=100&orderBy=createdTime desc`;
+            if (pageToken) url += `&pageToken=${encodeURIComponent(pageToken)}`;
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: new Headers({ 'Authorization': 'Bearer ' + this.accessToken })
+            });
+            if (!response.ok) throw new Error('List failed: ' + response.statusText);
+            const data = await response.json();
+            for (const f of (data.files || [])) {
+                if (f.mimeType !== 'application/vnd.google-apps.folder') files.push(f);
+            }
+            pageToken = data.nextPageToken || null;
+        } while (pageToken);
+        return files;
+    }
+
     async listBackups() {
         if (!await this.ensureToken()) throw new Error('Not authenticated');
-        const url = `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id, name, createdTime, size)&orderBy=createdTime desc`;
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: new Headers({ 'Authorization': 'Bearer ' + this.accessToken })
-        });
-        if (!response.ok) throw new Error('List failed: ' + response.statusText);
-        const data = await response.json();
-        return data.files;
+        let visibleFiles = [];
+        try {
+            const backupsFolder = await this.ensureBranchBackupsFolder();
+            visibleFiles = await this._listFolderFiles(backupsFolder.id);
+        } catch (e) {
+            console.warn('Drive listBackups carpeta visible error:', e.message);
+        }
+        // Compatibilidad con backups antiguos en appDataFolder
+        let legacyFiles = [];
+        try {
+            const url = `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id, name, createdTime, size)&orderBy=createdTime desc`;
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: new Headers({ 'Authorization': 'Bearer ' + this.accessToken })
+            });
+            if (response.ok) {
+                const data = await response.json();
+                legacyFiles = data.files || [];
+            }
+        } catch (e) { /* noop */ }
+        const byId = new Map();
+        for (const f of [...visibleFiles, ...legacyFiles]) {
+            if (f && f.id && !byId.has(f.id)) byId.set(f.id, f);
+        }
+        return [...byId.values()].sort((a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0));
     }
 
     async downloadFileAsBlob(fileId) {

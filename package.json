@@ -1,6 +1,6 @@
 {
   "name": "reparapp-gestion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Aplicación de Gestión de Reparaciones",
   "main": "main.js",
   "scripts": {
