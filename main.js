@@ -583,7 +583,9 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9
     const tempScript = path.join(app.getPath('temp'), `print_com_${Date.now()}.ps1`);
     try {
         // Binary-safe write (ESC/POS commands and Latin-1 characters)
-        fs.writeFileSync(tempFile, Buffer.from(String(rawText || ''), 'latin1'));
+        const rawStr = String(rawText || '');
+        const payload = rawStr.startsWith('\x1b@') ? rawStr : ('\x1b@' + rawStr);
+        fs.writeFileSync(tempFile, Buffer.from(payload, 'latin1'));
         const safeFile = tempFile.replace(/'/g, "''");
         const ps = [
             "$ErrorActionPreference='Stop'",
@@ -594,12 +596,14 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9
             "$sp.Handshake = [System.IO.Ports.Handshake]::None",
             "$sp.ReadTimeout = 1000",
             "$sp.WriteTimeout = 5000",
+            "$sp.DtrEnable = $true",
+            "$sp.RtsEnable = $true",
             "$sp.Open()",
-            "Start-Sleep -Milliseconds 150",
+            "Start-Sleep -Milliseconds 200",
             "$bytes = [System.IO.File]::ReadAllBytes($file)",
             "$sp.Write($bytes, 0, $bytes.Length)",
             "$sp.BaseStream.Flush()",
-            "Start-Sleep -Milliseconds 350",
+            "Start-Sleep -Milliseconds 500",
             "$sp.Close()"
         ].join('\n');
         fs.writeFileSync(tempScript, ps, 'utf8');
