@@ -419,7 +419,7 @@ class FiscalEngine {
             for (let q = 1; q <= 4; q++) {
                 const start = FiscalEngine.startOfQuarter(y, q);
                 const end = FiscalEngine.endOfQuarter(y, q);
-                const invoicesY = facturas.filter(f => FiscalEngine.isFacturaComputable(f) && FiscalEngine.yearOfMs(this._dateMsInvoice(f)) === y);
+                const invoicesY = facturas.filter(f => FiscalEngine.esFacturaComputable(f) && FiscalEngine.yearOfMs(this._dateMsInvoice(f)) === y);
                 const collected = invoicesY
                     .filter(f => { const ms = this._dateMsInvoice(f); return ms >= start && ms <= end; })
                     .reduce((acc, f) => acc + FiscalEngine.ivaFactura(f), 0);
