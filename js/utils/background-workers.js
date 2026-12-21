@@ -360,52 +360,29 @@
                     }).sort((a, b) => (toMs(a.fecha) || 0) - (toMs(b.fecha) || 0) || String(a.id).localeCompare(String(b.id)));
                     if (hist.length === 0) continue;
 
-                    let previo = null;
-                    try {
-                        const lastEv = await db.getLastVerifactuEvento(sid);
-                        previo = lastEv ? lastEv.hashEvento : null;
-                    } catch (e) { previo = null; }
-                    let primero = previo === null;
-
+                    let prevEvento = null;
+                    try { prevEvento = await db.getLastVerifactuEvento(sid); } catch (e) { prevEvento = null; }
+                    const cfg = window.VerifactuAeat ? await window.VerifactuAeat.loadConfig(sid) : null;
+                    if (!cfg) continue;
                     for (const factura of hist) {
                         try {
-                            const contenido = VerifactuHasher.serializarV1(factura, 'LEGACY', null);
-                            const hash = await VerifactuHasher.sha256Hex(contenido + (previo || ''));
-                            if (primero && previo === null) {
-                                const evento = {
-                                    id: (typeof db.generateUUID === 'function' ? db.generateUUID() : (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2))),
-                                    tipo: 'LEGACY',
-                                    motivo: null,
-                                    facturaId: factura.id,
-                                    factura_id: factura.id,
-                                    facturaNumero: factura.numero || factura.numeroFactura || null,
-                                    numeroFactura: factura.numero || factura.numeroFactura || null,
-                                    fechaEvento: Date.now(),
-                                    fecha_evento: Date.now(),
-                                    secuencia: 0,
-                                    hashEvento: hash,
-                                    hash_evento: hash,
-                                    hashRegistroAnterior: null,
-                                    hash_registro_anterior: null,
-                                    sucursalId: sid,
-                                    sucursal_id: sid,
-                                    ultima_modificacion: Date.now()
-                                };
-                                await db.addVerifactuEvento(evento);
-                                factura.hashVerifactu = hash;
-                                factura.hash_evento_id = evento.id;
-                                factura.hashEventoId = evento.id;
-                                factura.verifactuSecuencia = 0;
-                                await db.saveFactura(factura);
-                                previo = hash;
-                            } else if (previo !== null) {
-                                factura.hashVerifactu = hash;
-                                await db.saveFactura(factura);
-                                previo = hash;
-                            }
+                            const tipoDoc = String(factura.tipo_documento || factura.tipoDocumento || factura.tipo || 'FAC').toUpperCase();
+                            const tipoEvento = ['FR','RECTIFICATIVA','RECTIFICACION','R'].includes(tipoDoc) ? 'RECTIFICACION' : 'EMISION';
+                            const res = await window.VerifactuAeat.generar(factura, { cfg, tipoEvento, prevEvento });
+                            const event = res.event;
+                            event.secuencia = (prevEvento && Number(prevEvento.secuencia)) ? Number(prevEvento.secuencia) + 1 : 1;
+                            if (!event.ultima_modificacion) event.ultima_modificacion = Date.now();
+                            await db.addVerifactuEvento(event);
+                            factura.desglose_iva = res.envelope;
+                            factura.desgloseIva = res.envelope;
+                            factura.hashVerifactu = res.meta.huella;
+                            factura.hashEventoId = event.id;
+                            factura.hash_evento_id = event.id;
+                            factura.verifactuSecuencia = event.secuencia;
+                            await db.saveFactura(factura);
+                            prevEvento = event;
                             totalUpdated++;
-                        } catch (e) { console.warn('[VerifactuBackfill] factura', factura.id, e.message); }
-                        primero = false;
+                        } catch (e) { console.warn('[VerifactuBackfill AEAT] factura', factura.id, e.message); }
                     }
                 }
                 await db.saveConfig(lastKey, today).catch(() => {});

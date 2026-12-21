@@ -936,10 +936,16 @@
                 let parsed = null;
                 const raw = f.desglose_iva || f.desgloseIva;
                 if (raw) {
-                    try { const arr = typeof raw === 'string' ? JSON.parse(raw) : raw; if (Array.isArray(arr)) parsed = arr; } catch (e) { /* noop */ }
+                    try {
+                        const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                        if (Array.isArray(obj)) parsed = obj;
+                        else if (obj && Array.isArray(obj.entries)) parsed = obj.entries;
+                    } catch (e) { /* noop */ }
                 }
-                if (!parsed && window.VerifactuHasher && typeof VerifactuHasher.calcularDesgloseIva === 'function') {
-                    try { parsed = VerifactuHasher.calcularDesgloseIva([f]); } catch (e) { parsed = null; }
+                if (!parsed && window.VerifactuAeat) {
+                    try { parsed = window.VerifactuAeat.calcularDesgloseAeat(f); } catch (e) { parsed = null; }
+                } else if (!parsed && window.VerifactuHasher && typeof VerifactuHasher.calcularDesgloseIva === 'function') {
+                    try { parsed = VerifactuHasher.calcularDesgloseIva(f); } catch (e) { parsed = null; }
                 }
                 if (!Array.isArray(parsed)) {
                     const pct = num(f.porcentaje_iva ?? f.porcentajeIVA ?? f.impuestos, 21);

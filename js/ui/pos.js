@@ -715,6 +715,7 @@ class POSUI {
                     savedInvoice.hashVerifactu = eventoFiscal.hashEvento;
                     savedInvoice.verifactuSecuencia = eventoFiscal.secuencia;
                     savedInvoice.hashEventoId = eventoFiscal.id;
+                    if (eventoFiscal.aeatEnvelope) { savedInvoice.desglose_iva = eventoFiscal.aeatEnvelope; savedInvoice.desgloseIva = eventoFiscal.aeatEnvelope; }
                     await db.saveFactura(savedInvoice);
                 }
             } catch (vfErr) { console.warn('POS Veri*Factu error:', vfErr); }

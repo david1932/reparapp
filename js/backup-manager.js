@@ -2164,6 +2164,55 @@ class BackupManager {
         const dateStr = new Date().toISOString().split('T')[0];
         this.downloadFile(csv, `Verifactu_Eventos_${dateStr}.csv`, 'text/csv;charset=utf-8;');
     }
+
+    /**
+     * Exporta los registros XML AEAT (RegistroAlta/RegistroAnulacion) conservados en las
+     * facturas y eventos de la sucursal actual, agrupados en sobres RegFactuSistemaFacturacion
+     * (máx. 1000 registros por envío, esquema oficial SuministroLR.xsd). Los XML son los
+     * generados en el momento de la emisión y no se recalculan.
+     */
+    async exportAeatXml() {
+        if (!window.VerifactuAeat) throw new Error('Motor VerifactuAeat no cargado');
+        const sucursalId = await db.getSelectedSucursalId().catch(() => null) || 'default';
+        const cfg = await window.VerifactuAeat.loadConfig(sucursalId);
+        const facturas = (await db.getAllFacturas()).filter(f => {
+            if (!f || f.deleted) return false;
+            if ((f.sucursal_id || f.sucursalId || 'default') !== sucursalId) return false;
+            return window.VerifactuAeat.esTipoFiscal(f) && !(f.excluido_fiscal || f.excluidoFiscal);
+        }).sort((a, b) => Number(a.fecha || 0) - Number(b.fecha || 0));
+        const records = [];
+        for (const f of facturas) {
+            const meta = window.VerifactuAeat.parseMeta(f.desglose_iva ?? f.desgloseIva);
+            if (meta && meta.xml) records.push({ ...meta, xml: meta.xml, tipoRegistro: meta.tipoRegistro || 'ALTA' });
+        }
+        const eventos = await db.getVerifactuEventos().catch(() => []);
+        for (const ev of (eventos || [])) {
+            if (String(ev.sucursal_id || ev.sucursalId || 'default') !== sucursalId) continue;
+            if (ev.xmlAeat && String(ev.tipo || '').toUpperCase() === 'ANULACION') records.push({ ...ev, xml: ev.xmlAeat, tipoRegistro: 'ANULACION' });
+        }
+        if (!records.length) {
+            app.showToast('No hay registros XML AEAT en esta sucursal. Emite una factura o reconstruye la cadena.', 'warning');
+            return;
+        }
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const chunks = [];
+        for (let i = 0; i < records.length; i += 1000) chunks.push(records.slice(i, i + 1000));
+        if (chunks.length === 1) {
+            const xml = window.VerifactuAeat.buildEnvelopeXml(chunks[0], cfg);
+            this.downloadFile(xml, `Verifactu_AEAT_${dateStr}.xml`, 'application/xml;charset=utf-8;');
+        } else {
+            const zip = new JSZip();
+            chunks.forEach((chunk, idx) => {
+                const xml = window.VerifactuAeat.buildEnvelopeXml(chunk, cfg);
+                zip.file(`Verifactu_AEAT_${dateStr}_${String(idx + 1).padStart(2, '0')}.xml`, xml);
+            });
+            const blob = await zip.generateAsync({ type: 'blob' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `Verifactu_AEAT_${dateStr}.zip`; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+    }
 }
 
 const backupManager = new BackupManager();

@@ -926,6 +926,7 @@ class InvoicesUI {
                         savedRectificativa.hashVerifactu = eventoFiscal.hashEvento;
                         savedRectificativa.verifactuSecuencia = eventoFiscal.secuencia;
                         savedRectificativa.hashEventoId = eventoFiscal.id;
+                        if (eventoFiscal.aeatEnvelope) { savedRectificativa.desglose_iva = eventoFiscal.aeatEnvelope; savedRectificativa.desgloseIva = eventoFiscal.aeatEnvelope; }
                         await db.saveFactura(savedRectificativa);
                     } catch (vfErr) {
                         console.warn('Error al registrar evento Veri*Factu de rectificación:', vfErr);
@@ -1604,6 +1605,11 @@ class InvoicesUI {
             }
 
             if (id) {
+                const previa = await db.getFactura(id);
+                if (previa && (previa.hashVerifactu || previa.hash_evento_id)) {
+                    app.showToast('Una factura con registro VeriFactu no puede modificarse: emite una factura rectificativa.', 'error');
+                    return;
+                }
                 factura.id = id;
             }
 
@@ -1641,6 +1647,7 @@ class InvoicesUI {
                     savedFactura.hashVerifactu = eventoFiscal.hashEvento;
                     savedFactura.verifactuSecuencia = eventoFiscal.secuencia;
                     savedFactura.hashEventoId = eventoFiscal.id;
+                    if (eventoFiscal.aeatEnvelope) { savedFactura.desglose_iva = eventoFiscal.aeatEnvelope; savedFactura.desgloseIva = eventoFiscal.aeatEnvelope; }
                     await db.saveFactura(savedFactura);
                 } catch (vfErr) {
                     console.warn('Error al registrar evento fiscal Veri*Factu:', vfErr);
@@ -1662,6 +1669,11 @@ class InvoicesUI {
      */
     async deleteFactura(id) {
         try {
+            const factura = await db.getFactura(id);
+            if (factura && (factura.hashVerifactu || factura.hash_evento_id)) {
+                app.showToast('Una factura con registro VeriFactu no puede eliminarse: debe conservarse.', 'error');
+                return;
+            }
             await db.deleteFactura(id);
             await this.render();
             app.showToast(i18n.t('toast_deleted'), 'success');

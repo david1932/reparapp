@@ -317,6 +317,7 @@ class VentasHistorialUI {
                 saved.hashVerifactu = eventoFiscal.hashEvento;
                 saved.verifactuSecuencia = eventoFiscal.secuencia;
                 saved.hashEventoId = eventoFiscal.id;
+                if (eventoFiscal.aeatEnvelope) { saved.desglose_iva = eventoFiscal.aeatEnvelope; saved.desgloseIva = eventoFiscal.aeatEnvelope; }
                 await db.saveFactura(saved);
             }
         } catch (vfErr) { console.warn('Refund Veri*Factu error:', vfErr); }

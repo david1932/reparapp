@@ -148,41 +148,21 @@ class VerifactuHasher {
     }
 
     static async generarEventoFiscalDesdeFactura(factura, tipoEvento, motivo, prevEvento) {
-        const f = factura || {};
-        const t = String(tipoEvento || 'EMISION').toUpperCase();
-        const codigoMotivo = VerifactuHasher._motivoCode(motivo ?? f.motivoRectificacion);
-        const desglose = VerifactuHasher.parseDesgloseIva(f);
-        const contenido = (desglose.length > 0 && t !== 'ANULACION')
-            ? VerifactuHasher.serializarV2(f, t, codigoMotivo || motivo, desglose)
-            : VerifactuHasher.serializarV1(f, t, codigoMotivo || motivo);
-        const hashPrevio = prevEvento && prevEvento.hashEvento ? prevEvento.hashEvento : null;
-        const hashEvento = await VerifactuHasher.sha256Hex(contenido + (hashPrevio || ''));
-        const secuencia = prevEvento && Number(prevEvento.secuencia) > 0 ? Number(prevEvento.secuencia) + 1 : 1;
-        let id = 'vf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 11);
-        try { if (crypto.randomUUID) id = crypto.randomUUID(); } catch (_) { /* noop */ }
-        return {
-            id,
-            secuencia,
-            tipo: t,
-            motivo: codigoMotivo || null,
-            facturaId: f.id || null,
-            factura_id: f.id || null,
-            numeroFactura: f.numero || f.numeroFactura || '',
-            facturaNumero: f.numero || f.numeroFactura || '',
-            fechaEvento: VerifactuHasher._toMillis(f.fecha ?? Date.now()),
-            base: Number(f.base_imponible ?? f.baseImponible ?? f.subtotal ?? 0) || 0,
-            iva: Number(f.iva ?? 0) || 0,
-            total: Number(f.total ?? 0) || 0,
-            desgloseIva: desglose.length ? desglose : null,
-            nifEmisor: (f.nifEmisor || '') || '',
-            hashRegistroAnterior: hashPrevio,
-            hash_registro_anterior: hashPrevio,
-            hashEvento,
-            hash_evento: hashEvento,
-            sucursalId: f.sucursal_id || f.sucursalId || 'default',
-            sucursal_id: f.sucursal_id || f.sucursalId || 'default',
-            ultima_modificacion: Date.now()
-        };
+        if (typeof VerifactuAeat === 'undefined') throw new Error('Motor VerifactuAeat no cargado');
+        const res = await VerifactuAeat.generar(factura, { tipoEvento, motivo, prevEvento });
+        const ev = res.event;
+        ev.aeatEnvelope = res.envelope;
+        ev.aeatMeta = res.meta;
+        ev.xmlAeat = res.xml;
+        ev.tipoFacturaAeat = res.meta.tipoFactura;
+        ev.huellaAeat = res.event.hashEvento;
+        ev.importeTotalAeat = Number(res.meta.importeTotal);
+        ev.cuotaTotalAeat = Number(res.meta.cuotaTotal);
+        ev.fechaHoraHuso = res.meta.fechaHoraHusoGenRegistro;
+        ev.aeatVersion = VerifactuAeat.SCHEMA;
+        ev.aeatEstado = res.cfg.modo === 'VERIFACTU' ? 'PENDIENTE_ENVIO' : 'CONSERVADO';
+        ev.secuencia = prevEvento && Number(prevEvento.secuencia) > 0 ? Number(prevEvento.secuencia) + 1 : 1;
+        return ev;
     }
 
     /** Compatibilidad con llamadas antiguas basadas en parámetros sueltos. */
@@ -214,7 +194,7 @@ class VerifactuHasher {
      */
     static async validarCadenaEventos(eventos) {
         if (!eventos || eventos.length === 0) return { valido: true, error: null };
-        const hexRe = /^[0-9a-fA-F]{64}$/;
+        const hexRe = /^[0-9A-Fa-f]{64}$/;
         const ordenados = [...eventos].sort((a, b) => Number(a.secuencia || 0) - Number(b.secuencia || 0));
         for (let i = 0; i < ordenados.length; i++) {
             const ev = ordenados[i];
@@ -235,4 +215,5 @@ class VerifactuHasher {
     }
 }
 
-window.VerifactuHasher = VerifactuHasher;
+if (typeof window !== 'undefined') window.VerifactuHasher = VerifactuHasher;
+if (typeof module !== 'undefined' && module.exports) module.exports = VerifactuHasher;

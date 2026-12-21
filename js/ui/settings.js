@@ -395,7 +395,15 @@ class SettingsUI {
         const posPrinterBaud = parseInt(document.getElementById('pos-printer-baud')?.value || '9600', 10) || 9600;
         const cashDrawerPin = parseInt(document.getElementById('pos-drawer-pin')?.value || '2', 10) || 2;
         const priceIncludesVat = document.getElementById('company-price-includes-vat')?.checked !== false;
-        const verifactuEnabled = !!document.getElementById('company-verifactu-enabled')?.checked;
+        const verifactuMode = (document.getElementById('verifactu-mode')?.value || 'NO_VERIFACTU').toUpperCase() === 'VERIFACTU' ? 'VERIFACTU' : 'NO_VERIFACTU';
+        const verifactuEnabled = verifactuMode === 'VERIFACTU';
+        const verifactuEnvironment = (document.getElementById('verifactu-environment')?.value || 'produccion').toLowerCase() === 'pruebas' ? 'pruebas' : 'produccion';
+        const verifactuProducerName = (document.getElementById('verifactu-producer-name')?.value || '').trim();
+        const verifactuProducerNif = (document.getElementById('verifactu-producer-nif')?.value || '').trim().toUpperCase();
+        const verifactuSystemName = (document.getElementById('verifactu-system-name')?.value || '').trim();
+        const verifactuSystemId = (document.getElementById('verifactu-system-id')?.value || '').trim().slice(0,2);
+        const verifactuSystemVersion = (document.getElementById('verifactu-system-version')?.value || '').trim();
+        const verifactuInstallationId = (document.getElementById('verifactu-installation-id')?.value || '').trim();
 
         // Tax values
         const taxIva = document.getElementById('company-tax-iva')?.value || '21';
@@ -429,6 +437,16 @@ class SettingsUI {
             await db.saveConfig('cash_drawer_pin', cashDrawerPin);
             await db.saveConfig('price_includes_vat', priceIncludesVat);
             await db.saveConfig('verifactu_enabled', verifactuEnabled);
+            await db.saveConfig('verifactu_mode', verifactuMode);
+            await db.saveConfig('verifactu_environment', verifactuEnvironment);
+            await db.saveConfig('verifactu_productor_nombre', verifactuProducerName);
+            await db.saveConfig('verifactu_productor_nif', verifactuProducerNif);
+            await db.saveConfig('verifactu_sistema_nombre', verifactuSystemName);
+            await db.saveConfig('verifactu_sistema_id', verifactuSystemId);
+            await db.saveConfig('verifactu_sistema_version', verifactuSystemVersion);
+            await db.saveConfig('verifactu_numero_instalacion', verifactuInstallationId);
+            window.app_verifactu_mode = verifactuMode;
+            window.app_verifactu_environment = verifactuEnvironment;
 
             // Save Tax Config
             const taxEntity = document.getElementById('company-tax-entity').value;
@@ -621,6 +639,7 @@ class SettingsUI {
             else if (val === 'gestoria-zip') backupManager.exportGestoriaZip();
             else if (val === 'inventory') backupManager.exportInventoryJson();
             else if (val === 'verifactu-csv') backupManager.exportVerifactuCsv();
+            else if (val === 'verifactu-xml') backupManager.exportAeatXml();
             else if (val === 'photos-zip') backupManager.exportPhotosZip();
         });
 
@@ -832,6 +851,21 @@ class SettingsUI {
         if (elEmail) elEmail.value = companyEmail || '';
 
         // Aplicar modo entidad
+        // Cargar configuración VeriFactu AEAT
+        const vfModeCfg = await db.getConfig('verifactu_mode');
+        const vfEnabledCfg = await db.getConfig('verifactu_enabled');
+        const vfMode = (vfModeCfg === 'VERIFACTU' || vfModeCfg === 'NO_VERIFACTU') ? vfModeCfg : ((vfEnabledCfg === true || vfEnabledCfg === 'true') ? 'VERIFACTU' : 'NO_VERIFACTU');
+        window.app_verifactu_mode = vfMode;
+        window.app_verifactu_environment = (await db.getConfig('verifactu_environment')) || 'produccion';
+        if (document.getElementById('verifactu-mode')) document.getElementById('verifactu-mode').value = vfMode;
+        if (document.getElementById('verifactu-environment')) document.getElementById('verifactu-environment').value = window.app_verifactu_environment;
+        if (document.getElementById('verifactu-producer-name')) document.getElementById('verifactu-producer-name').value = (await db.getConfig('verifactu_productor_nombre')) || '';
+        if (document.getElementById('verifactu-producer-nif')) document.getElementById('verifactu-producer-nif').value = (await db.getConfig('verifactu_productor_nif')) || '';
+        if (document.getElementById('verifactu-system-name')) document.getElementById('verifactu-system-name').value = (await db.getConfig('verifactu_sistema_nombre')) || 'ReparApp Premium';
+        if (document.getElementById('verifactu-system-id')) document.getElementById('verifactu-system-id').value = (await db.getConfig('verifactu_sistema_id')) || 'RP';
+        if (document.getElementById('verifactu-system-version')) document.getElementById('verifactu-system-version').value = (await db.getConfig('verifactu_sistema_version')) || '1.1.0';
+        if (document.getElementById('verifactu-installation-id')) document.getElementById('verifactu-installation-id').value = (await db.getConfig('verifactu_numero_instalacion')) || '';
+
         this.setEntityMode(taxEntity);
 
         // Cargar Impuestos

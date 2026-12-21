@@ -1009,7 +1009,7 @@ class ManagerUI {
                         saved.verifactuSecuencia = evento.secuencia;
                         saved.hashEventoId = evento.id;
                         saved.hash_evento_id = evento.id;
-                        saved.desglose_iva = window.VerifactuHasher.serializarDesgloseIva?.(window.VerifactuHasher.calcularDesgloseIva?.(saved)) || saved.desglose_iva;
+                        if (evento.aeatEnvelope) { saved.desglose_iva = evento.aeatEnvelope; saved.desgloseIva = evento.aeatEnvelope; }
                         await db.saveFactura(saved);
                         await db.addVerifactuEvento(evento);
                         previo = evento; prevHash = evento.hashEvento; seq = Number(evento.secuencia || 0); first = false; count++;

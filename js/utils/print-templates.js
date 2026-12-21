@@ -65,6 +65,51 @@ class AndroidPrintTemplates {
         }
     }
 
+    /**
+     * Bloque QR tributario AEAT (v0.5.0): QR 32 mm nivel M, "QR tributario:" encima y,
+     * solo en modalidad VERI*FACTU, leyenda "Factura verificable en la sede electrónica de la AEAT".
+     */
+    async getVerifactuBlock(factura, company, opts = {}) {
+        try {
+            if (!factura || !window.VerifactuAeat) return null;
+            if (!VerifactuAeat.esTipoFiscal(factura)) return null;
+            if (factura.excluido_fiscal || factura.excluidoFiscal) return null;
+            const cfg = await VerifactuAeat.loadConfig(factura.sucursal_id || factura.sucursalId || null);
+            if (company) {
+                if (!cfg.emisorNif) cfg.emisorNif = company.cif || company.dni || '';
+                if (!cfg.emisorNombre) cfg.emisorNombre = company.titular || company.empresa || '';
+            }
+            const meta = VerifactuAeat.parseMeta(factura.desglose_iva ?? factura.desgloseIva);
+            if (!meta && !factura.hashVerifactu && !factura.hash_evento_id && !opts.force) {
+                // Factura antigua sin registro AEAT: no se inventa leyenda VERI*FACTU,
+                // pero sí se muestra el QR tributario con los datos reales de la factura.
+            }
+            const info = VerifactuAeat.getQrInfo(factura, cfg, meta);
+            if (!info.nif) return null;
+            const dataUrl = await this.qr(info.url, 360);
+            return { ...info, dataUrl, sizeMm: 32 };
+        } catch (e) {
+            console.warn('VeriFactu QR block error:', e);
+            return null;
+        }
+    }
+
+    verifactuBlockHtml(vf, opts = {}) {
+        if (!vf || !vf.dataUrl) return '';
+        const legend = vf.leyenda
+            ? `<div style="font-size:${opts.legendPt || 6.2}pt;font-weight:700;color:#111;text-align:center;line-height:1.15;margin-top:1mm;">${this.esc(vf.leyenda)}</div>`
+            : '';
+        const label = vf.etiqueta ? `<div style="font-size:${opts.prefixPt || 6.2}pt;font-weight:700;color:#111;text-align:center;margin-top:.5mm;">${this.esc(vf.etiqueta)}</div>` : '';
+        return `<div class="ap-verifactu-qr" style="display:flex;flex-direction:column;align-items:center;justify-content:center;margin:${opts.margin || '0 0 3mm 0'};">
+            <div style="font-size:${opts.prefixPt || 6.2}pt;font-weight:700;color:#111;text-align:center;line-height:1.15;">QR tributario:</div>
+            <div style="background:#fff;padding:2mm;display:inline-block;line-height:0;">
+                <img src="${vf.dataUrl}" alt="QR tributario" style="width:${opts.sizeMm || 32}mm;height:${opts.sizeMm || 32}mm;display:block;">
+            </div>
+            ${label}
+            ${legend}
+        </div>`;
+    }
+
     async loadCompanyData() {
         const g = async (k) => (await db.getConfig(k)) || '';
         let empresa = await g('company_name') || 'ReparApp Premium';
@@ -167,9 +212,8 @@ class AndroidPrintTemplates {
         const logoH = company.logoSize === 'large' ? '30mm' : (company.logoSize === 'medium' ? '22mm' : '17mm');
         const cName = this.clientName(cliente);
         const clientDir = [cliente?.direccion, cliente?.cp].filter(Boolean).join(', ');
-        const verifactuStr = factura.verifactuUrl || factura.verifactu_url || factura.qr_url || '';
-        const qrText = verifactuStr || `${numero || factura.id || ''}`;
-        const qrUrl = await this.qr(qrText, 150);
+        const vfBlock = await this.getVerifactuBlock(factura, company, opts);
+        const vfTopHtml = this.verifactuBlockHtml(vfBlock, { sizeMm: 32, prefixPt: 7, legendPt: 6.6, margin: '0 0 3mm 0' });
         const emisorIae = company.iae ? `<div>IAE: ${this.esc(company.iae)}</div>` : '';
 
         const colors = {
@@ -221,7 +265,6 @@ class AndroidPrintTemplates {
                     <div style="flex:1;color:${isTech ? '#B0B7C3' : '#6B7280'};">
                         ReparApp Premium · Documento validado digitalmente · ¡Gracias por su visita!
                     </div>
-                    ${qrUrl ? `<div style="text-align:center;"><img src="${qrUrl}" style="width:22mm;height:22mm;display:block;"><div style="font-size:5.5pt;margin-top:1mm;">${this.esc(numero)}</div></div>` : ''}
                 </div>
             </div>`;
 
@@ -326,6 +369,7 @@ class AndroidPrintTemplates {
         return `${style}
         <div class="ap-doc ap-invoice ap-model-${model}">
             ${headerHtml}
+            ${vfTopHtml}
             ${infoHtml}
             ${tableHtml}
             ${totalsHtml}
@@ -350,7 +394,8 @@ class AndroidPrintTemplates {
         const fecha = factura.fecha || factura.fecha_emision || factura.fecha_creacion;
         const displayNumero = numero || `TKT-${String(new Date().getFullYear()).slice(-2)}-${String(factura.id || '0000').slice(0, 4).toUpperCase()}`;
         const taxName1 = factura.tax_label || company.taxName1 || 'IVA';
-        const qrUrl = await this.qr(displayNumero || factura.id || 'INVALID', 150);
+        const vfBlock = await this.getVerifactuBlock(factura, company, opts);
+        const vfReceiptHtml = this.verifactuBlockHtml(vfBlock, { sizeMm: 32, prefixPt: 7, legendPt: 6.4, margin: '2mm 0 2mm 0' });
         const logo = company.logo || '';
         const logoH = company.logoSize === 'large' ? '18mm' : (company.logoSize === 'medium' ? '14mm' : '11mm');
         const pagosHtml = (() => {
@@ -395,7 +440,11 @@ class AndroidPrintTemplates {
         rawLines.push(`TOTAL: ${this.money(total, sym)}`);
         rawLines.push('================================');
         if (factura.metodo_pago) rawLines.push(`Pago: ${factura.metodo_pago}`);
-        rawLines.push('Doc validado digitalmente');
+        if (vfBlock) {
+            rawLines.push('QR tributario:');
+            rawLines.push(vfBlock.url);
+            if (vfBlock.leyenda) rawLines.push(vfBlock.leyenda);
+        }
         rawLines.push('¡Gracias por su visita!');
 
         return `
@@ -409,6 +458,7 @@ class AndroidPrintTemplates {
                 ${company.cif ? `<div style="font-size:7.5pt;">NIF/CIF: ${this.esc(company.cif)}</div>` : ''}
             </div>
             <div class="ap-line"></div>
+            ${vfReceiptHtml}
             <div style="font-size:8.5pt;font-weight:700;margin:1.5mm 0 1mm;">TICKET DE VENTA</div>
             <div style="font-size:7.5pt;">Nº: ${this.esc(displayNumero)}</div>
             <div style="font-size:7.5pt;margin-bottom:2mm;">Fecha: ${this.esc(this.fmtDateTime(fecha))}</div>
@@ -424,7 +474,6 @@ class AndroidPrintTemplates {
             <div class="ap-row" style="font-size:11pt;font-weight:800;margin:1.5mm 0;"><span>TOTAL:</span><span>${this.money(total, sym)}</span></div>
             <div class="ap-dline"></div>
             ${pagosHtml}
-            ${qrUrl ? `<div class="ap-center" style="margin-top:4mm;"><img src="${qrUrl}" style="width:20mm;height:20mm;"><div style="font-size:6pt;font-style:italic;margin-top:1mm;">Documento validado digitalmente</div></div>` : ''}
             <div class="ap-center" style="font-size:8pt;margin-top:3mm;">¡Gracias por su visita!</div>
             <script type="text/plain" class="raw-ticket">${this.esc(rawLines.join('\n'))}</script>
         </div>`;
