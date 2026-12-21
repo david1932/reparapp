@@ -666,6 +666,10 @@ class InventoryUI {
 
             const provEl = document.getElementById('producto-proveedor');
             if (provEl) provEl.value = product.proveedor_id || '';
+            const compEl = document.getElementById('producto-compatibilidad');
+            if (compEl) compEl.value = product.compatibilidad || product.compatibility || '';
+            const dispEl = document.getElementById('producto-dispositivo');
+            if (dispEl) dispEl.value = (product.dispositivo || product.deviceType || 'MOVIL').toUpperCase();
         } else {
             title.textContent = i18n.t('mod_product_new');
             form.reset();
@@ -708,6 +712,20 @@ class InventoryUI {
 
     toggleStockFields() {
         const type = document.getElementById('producto-tipo').value;
+        const compatGroup = document.getElementById('producto-compatibilidad-group');
+        const deviceGroup = document.getElementById('producto-dispositivo-group');
+        if (compatGroup) compatGroup.style.display = type === 'service' ? 'none' : 'block';
+        if (deviceGroup) deviceGroup.style.display = type === 'service' ? 'block' : 'none';
+        if (type === 'service') {
+            const cat = document.getElementById('producto-categoria');
+            const sub = document.getElementById('producto-subcategoria');
+            const st = document.getElementById('producto-stock');
+            const min = document.getElementById('producto-stock-min');
+            if (cat && !cat.value) cat.value = 'Servicios';
+            if (sub && !sub.value) sub.value = 'Reparaciones';
+            if (st && st.value === '0') st.value = '1';
+            if (min && min.value === '2') min.value = '0';
+        }
         const stockRow = document.getElementById('producto-stock').closest('.modal-body').lastElementChild.previousElementSibling;
         // We need a better way to target the stock row.
         // Let's assume the stock inputs are in the last grid container before footer?
@@ -746,6 +764,9 @@ class InventoryUI {
             sku: document.getElementById('producto-sku').value,
             category: document.getElementById('producto-categoria').value,
             subcategoria: subcatEl ? subcatEl.value.trim() : '',
+            compatibilidad: document.getElementById('producto-compatibilidad')?.value.trim() || '',
+            compatibility: document.getElementById('producto-compatibilidad')?.value.trim() || '',
+            dispositivo: (document.getElementById('producto-dispositivo')?.value || 'MOVIL').toUpperCase(),
             proveedor_id: provEl ? provEl.value : '',
             sucursal_id: existingProduct ? (existingProduct.sucursal_id || existingProduct.sucursalId || 'default') : (window.sucursalesUI ? window.sucursalesUI.getSelectedId() : 'default'),
             cost: parseFloat(document.getElementById('producto-coste').value) || 0,

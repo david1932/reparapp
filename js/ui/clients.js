@@ -310,7 +310,9 @@ class ClientsUI {
             if (cliente) {
                 document.getElementById('cliente-id').value = cliente.id;
                 document.getElementById('cliente-nombre').value = cliente.nombre || '';
-                document.getElementById('cliente-apellido').value = cliente.apellido || '';
+                document.getElementById('cliente-apellido').value = cliente.apellido || cliente.apellidos || '';
+                document.getElementById('cliente-tipo-via').value = cliente.tipo_via || cliente.tipoVia || '';
+                document.getElementById('cliente-cp').value = cliente.cp || cliente.codigo_postal || '';
                 document.getElementById('cliente-telefono').value = cliente.telefono;
                 document.getElementById('cliente-email').value = cliente.email || '';
                 document.getElementById('cliente-direccion').value = cliente.direccion || '';
@@ -340,6 +342,10 @@ class ClientsUI {
             const cliente = {
                 nombre: document.getElementById('cliente-nombre').value.trim(),
                 apellido: document.getElementById('cliente-apellido').value.trim() || null,
+                apellidos: document.getElementById('cliente-apellido').value.trim() || null,
+                tipo_via: document.getElementById('cliente-tipo-via')?.value || '',
+                tipoVia: document.getElementById('cliente-tipo-via')?.value || '',
+                cp: document.getElementById('cliente-cp')?.value.trim() || '',
                 direccion: document.getElementById('cliente-direccion').value.trim() || null,
                 dni: document.getElementById('cliente-dni').value.trim() || null,
                 telefono: document.getElementById('cliente-telefono').value.trim(),

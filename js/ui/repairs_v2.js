@@ -1212,18 +1212,27 @@ class RepairsUI {
                         const accEl = document.getElementById('reparacion-accesorios');
                         if (accEl) {
                             const rawAcc = reparacion.accesorios_entregados ?? reparacion.accesoriosEntregados ?? '';
-                            let accText = rawAcc || '';
+                            let accList = [];
                             try {
-                                const parsed = JSON.parse(rawAcc);
-                                if (Array.isArray(parsed)) accText = parsed.join(', ');
-                                else if (parsed && typeof parsed === 'object') accText = Object.values(parsed).filter(Boolean).join(', ');
-                            } catch (_) { /* texto plano */ }
-                            accEl.value = accText;
+                                const parsed = typeof rawAcc === 'string' && rawAcc.trim().startsWith('[') ? JSON.parse(rawAcc) : JSON.parse(rawAcc || '[]');
+                                if (Array.isArray(parsed)) accList = parsed.map(String);
+                                else if (parsed && typeof parsed === 'object') accList = Object.keys(parsed).filter(k => parsed[k]).map(k => k === 'otros' ? String(parsed[k]) : k);
+                            } catch (_) { accList = String(rawAcc || '').split(',').map(x => x.trim()).filter(Boolean); }
+                            const checks = document.querySelectorAll('.rep-acc-chk');
+                            const unmatched = [];
+                            checks.forEach(chk => {
+                                const isMatch = accList.some(a => a.toLowerCase() === chk.value.toLowerCase());
+                                chk.checked = isMatch;
+                            });
+                            accList.forEach(a => {
+                                if (!Array.from(checks).some(chk => chk.value.toLowerCase() === a.toLowerCase())) unmatched.push(a);
+                            });
+                            accEl.value = unmatched.join(', ');
+                        }
                         }
                         document.getElementById('reparacion-garantia-meses').value = reparacion.garantia_meses !== undefined ? reparacion.garantia_meses : 3;
                         if (selectTecnico) selectTecnico.value = reparacion.assigned_to_id || '';
-                    }
-                } else {
+                    } else {
                     title.textContent = i18n.t('mod_repair_new');
                     document.getElementById('reparacion-garantia-meses').value = 3; // Default 3 months
                     if (this.clientSearchWidget) this.clientSearchWidget.reset();
@@ -1475,10 +1484,14 @@ class RepairsUI {
                     return Number.isFinite(n) ? n : null;
                 })(),
                 accesorios_entregados: (() => {
+                    const checked = Array.from(document.querySelectorAll('.rep-acc-chk:checked')).map(c => c.value);
                     const raw = (document.getElementById('reparacion-accesorios')?.value || '').trim();
-                    if (!raw) return null;
-                    const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
-                    return parts.length ? JSON.stringify(parts) : raw;
+                    const extra = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : [];
+                    const parts = Array.from(new Set([...checked, ...extra]));
+                    if (!parts.length) return null;
+                    const obj = {};
+                    parts.forEach(p => { obj[p.toLowerCase().replace(/\s+/g, '_')] = true; });
+                    return JSON.stringify(obj);
                 })(),
                 firmaTecnico: this.getTechSignatureData(),
                 firma_tecnico: this.getTechSignatureData(),

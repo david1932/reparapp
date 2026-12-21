@@ -277,6 +277,15 @@ class InvoicesUI {
         const ivaRate = excluidoFiscal ? 0 : (parseFloat(taxRateSelect?.value) || 0);
         const irpfRate = parseFloat(retRateSelect?.value) || 0;
         const preciosConIva = document.getElementById('factura-precio-con-iva')?.checked !== false;
+        const descInput = document.getElementById('factura-descuento');
+        let descuentoAmount = parseFloat(descInput?.value) || 0;
+        if (this._descuentoMode === 'pct') {
+            const pct = parseFloat(document.getElementById('factura-descuento-pct')?.value) || 0;
+            descuentoAmount = totalSum * pct / 100;
+            if (descInput) descInput.value = descuentoAmount.toFixed(2);
+        }
+        descuentoAmount = Math.min(Math.max(0, descuentoAmount), totalSum);
+        totalSum = Math.max(0, totalSum - descuentoAmount);
 
         // Mostrar/ocultar selector de IVA y retención según excluido fiscal
         const ivaRow = document.getElementById('factura-tax-row');
@@ -375,6 +384,26 @@ class InvoicesUI {
         // Si es efectivo, marcar por defecto "cobrado en efectivo"
         const cobradoCheck = document.getElementById('factura-cobrado-efectivo');
         if (cobradoCheck) cobradoCheck.checked = metodo === 'EFECTIVO';
+    }
+
+    /** Descuento Android: importe o porcentaje */
+    onDescuentoChange(mode) {
+        this._descuentoMode = mode;
+        const total = Array.from(document.querySelectorAll('.factura-linea')).reduce((acc, l) => {
+            const c = parseFloat(l.querySelector('.linea-cantidad').value) || 0;
+            const p = parseFloat(l.querySelector('.linea-precio').value) || 0;
+            return acc + c * p;
+        }, 0);
+        if (mode === 'pct') {
+            const pct = parseFloat(document.getElementById('factura-descuento-pct')?.value) || 0;
+            const amt = total * pct / 100;
+            const el = document.getElementById('factura-descuento'); if (el) el.value = amt.toFixed(2);
+        } else {
+            const amt = parseFloat(document.getElementById('factura-descuento')?.value) || 0;
+            const pct = total > 0 ? (amt / total) * 100 : 0;
+            const el = document.getElementById('factura-descuento-pct'); if (el) el.value = pct.toFixed(1);
+        }
+        this.updateTotales();
     }
 
     /** Botones rápidos IRPF */
@@ -530,7 +559,11 @@ class InvoicesUI {
         });
         const totalSum = lineas.reduce((a, l) => a + l.cantidad * l.precio, 0);
         const subtotal = excluidoFiscal ? totalSum : (totalSum / (1 + (ivaRate - irpfRate) / 100));
-        const tempFactura = { numero, fecha, lineas, subtotal, iva: 0, irpf: 0, impuestos: ivaRate, retencion: irpfRate, total: totalSum, notas, cliente_id: clienteId, excluido_fiscal: excluidoFiscal || false };
+        const tempFactura = { numero, fecha, lineas, subtotal, iva: 0, irpf: 0, impuestos: ivaRate,
+                retencion: irpfRate,
+                descuento_amount: descuentoAmount,
+                descuento_pct: descuentoPct,
+                descuento: descuentoAmount, total: totalSum, notas, cliente_id: clienteId, excluido_fiscal: excluidoFiscal || false };
         await this.generatePDFFromObject(tempFactura);
     }
 
@@ -1311,6 +1344,9 @@ class InvoicesUI {
 
             form.reset();
             document.getElementById('factura-id').value = '';
+            this._descuentoMode = 'amount';
+            const dAmt = document.getElementById('factura-descuento'); if (dAmt) dAmt.value = '';
+            const dPct = document.getElementById('factura-descuento-pct'); if (dPct) dPct.value = '';
             document.getElementById('factura-cliente-info').style.display = 'none';
             document.getElementById('factura-reparacion-info').style.display = 'none';
             document.getElementById('factura-tipo').value = 'factura';
@@ -1509,7 +1545,12 @@ class InvoicesUI {
             });
 
             // NEW LOGIC: Line prices are already PVP
-            const totalSum = lineas.reduce((acc, l) => acc + (l.cantidad * l.precio), 0);
+            const rawTotalSum = lineas.reduce((acc, l) => acc + (l.cantidad * l.precio), 0);
+            let descuentoAmount = parseFloat(document.getElementById('factura-descuento')?.value) || 0;
+            const descuentoPct = parseFloat(document.getElementById('factura-descuento-pct')?.value) || 0;
+            if (this._descuentoMode === 'pct') descuentoAmount = rawTotalSum * descuentoPct / 100;
+            descuentoAmount = Math.min(Math.max(0, descuentoAmount), rawTotalSum);
+            const totalSum = Math.max(0, rawTotalSum - descuentoAmount);
 
             // Obtener tasas seleccionadas
             const excluidoFiscal = document.getElementById('factura-excluido-fiscal')?.checked;

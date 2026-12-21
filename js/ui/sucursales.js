@@ -315,7 +315,7 @@ class SucursalesUI {
                 <input type="hidden" id="sucursal-edit-id" value="${sucursal ? sucursal.id : ''}">
                 <div style="display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; padding-right: 4px;">
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                        <div><label class="form-label" style="font-size:0.75rem;">Nombre de la Sucursal *</label>
+                        <div><label class="form-label" style="font-size:0.75rem;">Nombre *</label>
                         <input type="text" id="sucursal-input-nombre" class="form-input" placeholder="Ej: REPARALO" value="${this.escapeHtml(s.nombre || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;" required></div>
                         <div><label class="form-label" style="font-size:0.75rem;">Email</label>
                         <input type="email" id="sucursal-input-email" class="form-input" placeholder="taller@ejemplo.com" value="${this.escapeHtml(s.email || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
@@ -337,20 +337,20 @@ class SucursalesUI {
                         <input type="text" id="sucursal-input-cif" class="form-input" placeholder="B12345678" value="${this.escapeHtml(s.cif || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                        <div><label class="form-label" style="font-size:0.75rem;">Titular / Razón social</label>
+                        <div><label class="form-label" style="font-size:0.75rem;">Titular</label>
                         <input type="text" id="sucursal-input-titular" class="form-input" placeholder="Nombre o razón social" value="${this.escapeHtml(s.titular || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
-                        <div><label class="form-label" style="font-size:0.75rem;">Código(s) IAE</label>
+                        <div><label class="form-label" style="font-size:0.75rem;">Código IAE</label>
                         <input type="text" id="sucursal-input-iae" class="form-input" placeholder="Ej: 691.1, 845" value="${this.escapeHtml(s.iae || '')}" style="padding:6px 10px;font-size:0.85rem;width:100%;"></div>
                     </div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                        <div><label class="form-label" style="font-size:0.75rem;">Logo App</label>
+                        <div><label class="form-label" style="font-size:0.75rem;">App</label>
                             <input type="file" accept="image/*" id="sucursal-logo-app-file" style="display:none;" onchange="window.sucursalesUI.onBranchLogoSelected('app', event)">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-app-file').click()">📤 Seleccionar</button>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-app-file').click()">CAMBIAR</button>
                             <span id="sucursal-logo-app-status" style="font-size:0.72rem;color:var(--text-secondary);margin-left:6px;">${this._pendingBranchLogos.app ? 'Con logo' : 'Sin logo'}</span>
                         </div>
-                        <div><label class="form-label" style="font-size:0.75rem;">Logo Factura</label>
+                        <div><label class="form-label" style="font-size:0.75rem;">Factura</label>
                             <input type="file" accept="image/*" id="sucursal-logo-invoice-file" style="display:none;" onchange="window.sucursalesUI.onBranchLogoSelected('invoice', event)">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-invoice-file').click()">📤 Seleccionar</button>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('sucursal-logo-invoice-file').click()">CAMBIAR</button>
                             <span id="sucursal-logo-invoice-status" style="font-size:0.72rem;color:var(--text-secondary);margin-left:6px;">${this._pendingBranchLogos.invoice ? 'Con logo' : 'Sin logo'}</span>
                         </div>
                     </div>

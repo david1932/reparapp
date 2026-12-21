@@ -272,6 +272,28 @@ class ManagerUI {
         document.getElementById('ingreso-base')?.addEventListener('input', () => this.calcIngresoBreakdown());
         document.getElementById('ingreso-iva-type')?.addEventListener('change', () => this.calcIngresoBreakdown());
         document.getElementById('ingreso-irpf-type')?.addEventListener('change', () => this.calcIngresoBreakdown());
+        document.getElementById('ingreso-total')?.addEventListener('input', () => {
+            const totalEl = document.getElementById('ingreso-total');
+            const baseEl = document.getElementById('ingreso-base');
+            if (!totalEl || !baseEl) return;
+            const totalVal = parseFloat(totalEl.value) || 0;
+            const ivaRate = parseFloat(document.getElementById('ingreso-iva-type')?.value) || 0;
+            const irpfRate = parseFloat(document.getElementById('ingreso-irpf-type')?.value) || 0;
+            const divisor = 1 + (ivaRate - irpfRate) / 100;
+            if (divisor > 0) baseEl.value = (totalVal / divisor).toFixed(2);
+            this.calcIngresoBreakdown(false);
+        });
+        document.querySelectorAll('.irpf-quick-ingreso').forEach(btn => btn.addEventListener('click', () => {
+            const pct = btn.dataset.pct || '0';
+            const sel = document.getElementById('ingreso-irpf-type');
+            if (sel) sel.value = pct;
+            this.calcIngresoBreakdown();
+        }));
+        document.getElementById('btn-ingreso-attach')?.addEventListener('click', () => document.getElementById('ingreso-doc-file')?.click());
+        document.getElementById('ingreso-doc-file')?.addEventListener('change', (e) => {
+            const f = e.target.files?.[0];
+            if (f) app.showToast('Documento adjunto: ' + f.name, 'success');
+        });
 
 
         // Auto-calc Base/IVA when Total changes
@@ -789,6 +811,8 @@ class ManagerUI {
         document.getElementById('gasto-id').value = '';
         document.getElementById('gasto-proveedor').value = '';
         document.getElementById('gasto-nif').value = '';
+        const gfNum = document.getElementById('gasto-numero-factura'); if (gfNum) gfNum.value = '';
+        const gfCat = document.getElementById('gasto-categoria-personalizada'); if (gfCat) gfCat.value = '';
         document.getElementById('gasto-total').value = '';
 
         // Categoría default
@@ -873,8 +897,11 @@ class ManagerUI {
             anio: safeYear,
             proveedor: provEl ? provEl.value.toUpperCase() : i18n.t('ges_default_provider'),
             nif: document.getElementById('gasto-nif')?.value?.toUpperCase() || '',
+            nfactura: document.getElementById('gasto-numero-factura')?.value?.trim() || '',
+            numeroFactura: document.getElementById('gasto-numero-factura')?.value?.trim() || '',
+            numero_factura: document.getElementById('gasto-numero-factura')?.value?.trim() || '',
             concepto: finalConcepto,
-            categoria: catEl ? catEl.value : 'otros',
+            categoria: (document.getElementById('gasto-categoria-personalizada')?.value.trim() || (catEl ? catEl.value : 'Otros')),
             deducible_irpf: 1,
             porcentajeDeducible,
             base: base,
@@ -1079,16 +1106,14 @@ class ManagerUI {
             // Listeners for edit
             document.querySelectorAll('.btn-edit-gasto').forEach(b => {
                 b.addEventListener('click', async (e) => {
-                    const id = parseInt(e.target.dataset.id);
-                    await this.editGasto(id);
+                    const id = e.target.dataset.id; await this.editGasto(id);
                 });
             });
 
             // Listeners for delete
             document.querySelectorAll('.btn-delete-gasto').forEach(b => {
                 b.addEventListener('click', async (e) => {
-                    const id = parseInt(e.target.dataset.id);
-                    await this.deleteGasto(id);
+                    const id = e.target.dataset.id; await this.deleteGasto(id);
                 });
             });
         }
@@ -1223,7 +1248,7 @@ class ManagerUI {
                         app.showToast(i18n.t('ges_edit_auto_invoice_info'), 'info');
                         return;
                     }
-                    await this.editIngreso(parseInt(id));
+                    await this.editIngreso(id);
                 });
             });
 
@@ -1236,7 +1261,7 @@ class ManagerUI {
                     const type = btn.getAttribute('data-type');
 
                     // CRITICAL FIX: Facturas use UUID (string), Manual Incomes use AutoIncrement (int)
-                    const id = type === 'factura' ? idRaw : parseInt(idRaw);
+                    const id = idRaw;
 
                     await this.deleteIngreso(id, type);
                 });
@@ -2067,6 +2092,8 @@ class ManagerUI {
 
             const idEl = document.getElementById('ingreso-id');
             if (idEl) idEl.value = ''; // Clear ID
+            const totEl = document.getElementById('ingreso-total'); if (totEl) totEl.value = '';
+            const docEl = document.getElementById('ingreso-doc-file'); if (docEl) docEl.value = '';
 
             // Reset calculated fields
             if (document.getElementById('ingreso-calc-iva')) document.getElementById('ingreso-calc-iva').value = '0.00 €';
@@ -2110,6 +2137,8 @@ class ManagerUI {
         if (calcIvaEl) calcIvaEl.value = this.formatPrice(ivaCuota);
         if (calcIrpfEl) calcIrpfEl.value = '-' + this.formatPrice(irpfCuota);
         if (calcTotalEl) calcTotalEl.textContent = this.formatPrice(total);
+        const totalInput = document.getElementById('ingreso-total');
+        if (totalInput && arguments[0] !== false) totalInput.value = total.toFixed(2);
     }
 
     async saveIngreso() {
@@ -2146,11 +2175,12 @@ class ManagerUI {
             irpf_rate: irpfRate,
             irpf_cuota: irpfCuota,
             total: total,
+            documentoUri: document.getElementById('ingreso-doc-file')?.files?.[0]?.name || '',
             created_at: document.getElementById('ingreso-id').value ? undefined : Date.now()
         };
 
         const idVal = document.getElementById('ingreso-id').value;
-        if (idVal) income.id = parseInt(idVal);
+        if (idVal) income.id = idVal;
 
         if (base <= 0) {
             app.showInfoModal({
@@ -2216,7 +2246,7 @@ class ManagerUI {
     // --- EDIT METHODS ---
     async editGasto(id) {
         const all = await db.getAllGastos();
-        const gasto = all.find(g => g.id === id);
+        const gasto = all.find(g => String(g.id) === String(id));
         if (!gasto) return;
 
         this.openModal();
@@ -2227,7 +2257,9 @@ class ManagerUI {
         document.getElementById('gasto-trimestre').value = gasto.trimestre;
         document.getElementById('gasto-anio').value = gasto.anio;
         document.getElementById('gasto-proveedor').value = gasto.proveedor;
-        document.getElementById('gasto-nif').value = gasto.nif;
+        document.getElementById('gasto-nif').value = gasto.nif || '';
+        const geNum = document.getElementById('gasto-numero-factura'); if (geNum) geNum.value = gasto.nfactura || gasto.numero_factura || gasto.numeroFactura || '';
+        const geCat = document.getElementById('gasto-categoria-personalizada'); if (geCat) geCat.value = '';
 
         // Populate Conceptos List
         const container = document.getElementById('gasto-conceptos-container');
@@ -2260,13 +2292,14 @@ class ManagerUI {
 
     async editIngreso(id) {
         const all = await db.getAllIngresosExtra();
-        const ingreso = all.find(i => i.id === id);
+        const ingreso = all.find(i => String(i.id) === String(id));
         if (!ingreso) return;
 
         this.addManualIncome(); // Opens modal and resets
 
         // Populate
         document.getElementById('ingreso-id').value = ingreso.id;
+        const et = document.getElementById('ingreso-total'); if (et && ingreso.total !== undefined) et.value = Number(ingreso.total).toFixed(2);
         document.getElementById('ingreso-fecha').value = ingreso.fecha;
         document.getElementById('ingreso-nfactura').value = ingreso.nfactura;
         document.getElementById('ingreso-trimestre').value = ingreso.trimestre;

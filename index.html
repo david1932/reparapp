@@ -662,7 +662,7 @@
             <div class="modal-overlay" id="modal-gasto">
                 <div class="modal" style="max-width: 800px;">
                     <div class="modal-header" style="background: linear-gradient(135deg, rgba(255, 0, 85, 0.15), rgba(157, 0, 255, 0.15)); border-bottom: 1px solid var(--cyber-pink);">
-                        <h2 class="modal-title" style="color: var(--cyber-pink); text-shadow: var(--glow-pink);" data-i18n="mod_expense_title">💸 Registrar Gasto</h2>
+                        <h2 class="modal-title" style="color: var(--cyber-pink); text-shadow: var(--glow-pink);" data-i18n="mod_expense_title">💸 Nuevo Gasto</h2>
                         <button class="modal-close" data-close-modal="modal-gasto">&times;</button>
                     </div>
                     <div class="modal-body" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -671,11 +671,11 @@
                             <input type="hidden" id="gasto-id">
 
                             <div class="form-group">
-                                <label class="form-label" data-i18n="mod_expense_date">Fecha Factura</label>
+                                <label class="form-label" data-i18n="mod_expense_date">Fecha</label>
                                 <input type="date" id="gasto-fecha" class="form-input" required>
                             </div>
 
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div style="display: none; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <div class="form-group">
                                     <label class="form-label" data-i18n="mod_expense_quarter">Trimestre</label>
                                     <select id="gasto-trimestre" class="form-select">
@@ -696,17 +696,20 @@
                                 <input type="text" id="gasto-proveedor" class="form-input" placeholder="Nombre empresa"
                                     data-i18n-placeholder="mod_expense_provider_placeholder" required>
                             </div>
-                            <div class="form-group">
+                            <div class="form-group" style="display:none;">
                                 <label class="form-label" data-i18n="mod_expense_nif">NIF/CIF</label>
-                                <input type="text" id="gasto-nif" class="form-input" placeholder="B12345678"
-                                    data-i18n-placeholder="mod_expense_nif_placeholder">
+                                <input type="text" id="gasto-nif" class="form-input" placeholder="B12345678">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Nº Factura (Opcional)</label>
+                                <input type="text" id="gasto-numero-factura" class="form-input" placeholder="Nº de factura del proveedor">
                             </div>
                             <div class="form-group">
                                 <div
                                     style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
                                     <label class="form-label" style="margin:0;"
-                                        data-i18n="mod_expense_concepts">Conceptos</label>
-                                    <button type="button" id="btn-add-concepto-row" class="btn btn-secondary btn-sm" style="padding: 2px 8px; font-size: 0.8rem;">
+                                        data-i18n="mod_expense_concepts">Concepto / Artículos</label>
+                                    <button type="button" id="btn-add-concepto-row" class="btn btn-secondary btn-sm" style="display:none; padding: 2px 8px; font-size: 0.8rem;">
                                         + Añadir
                                     </button>
                                 </div>
@@ -719,7 +722,7 @@
                             </div>
 
                             <div class="form-group">
-                                <label class="form-label" data-i18n="mod_expense_total">Importe Total (con IVA)</label>
+                                <label class="form-label" data-i18n="mod_expense_total">Total (€)</label>
                                 <input type="number" step="0.01" id="gasto-total" class="form-input" placeholder="0.00"
                                     required>
                             </div>
@@ -727,7 +730,7 @@
                             <!-- Desglose IVA Cyberpunk -->
                             <div style="background: rgba(255, 0, 85, 0.04); padding: 12px; border-radius: var(--radius-sm); margin-top: 10px; border: 1px dashed rgba(255, 0, 85, 0.3);">
                                 <div class="form-group">
-                                    <label class="form-label" id="label-gasto-tax" data-i18n="mod_expense_tax_type">Tipo IVA Soportado</label>
+                                    <label class="form-label" id="label-gasto-tax" data-i18n="mod_expense_tax_type">IVA (€)</label>
                                     <select id="gasto-iva-type" class="form-select">
                                         <option value="21">21% (General)</option>
                                         <option value="10">10% (Reducido)</option>
@@ -736,33 +739,33 @@
                                     </select>
                                 </div>
                                 <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary);">
-                                    <span data-i18n="mod_expense_base_label">Base Imponible:</span> <b id="gasto-calc-base" style="color: var(--cyber-yellow);">0.00 €</b>
+                                    <span data-i18n="mod_expense_base_label">BASE:</span> <b id="gasto-calc-base" style="color: var(--cyber-yellow);">0.00 €</b>
                                     <span data-i18n="mod_expense_tax_label">Cuota IVA:</span> <b id="gasto-calc-iva" style="color: var(--cyber-cyan);">0.00 €</b>
                                 </div>
                             </div>
 
                             <!-- Categoría Gasto -->
                             <div class="form-group" style="margin-top: 10px;">
-                                <label class="form-label" data-i18n="mod_expense_category">Categoría del Gasto</label>
+                                <label class="form-label" data-i18n="mod_expense_category">Categoría</label>
                                 <select id="gasto-categoria" class="form-select">
-                                    <option value="material" data-i18n="mod_expense_cat_material">📦 Material /
-                                        Mercancías</option>
-                                    <option value="servicios" data-i18n="mod_expense_cat_services">🔧 Servicios
-                                        Profesionales</option>
-                                    <option value="suministros" data-i18n="mod_expense_cat_supplies">💡 Suministros
-                                        (luz, agua, teléfono)</option>
-                                    <option value="alquiler" data-i18n="mod_expense_cat_rent">🏠 Alquiler Local</option>
-                                    <option value="transporte" data-i18n="mod_expense_cat_transport">🚗 Transporte /
-                                        Combustible</option>
-                                    <option value="seguros" data-i18n="mod_expense_cat_insurance">🛡️ Seguros</option>
-                                    <option value="financiero" data-i18n="mod_expense_cat_financial">🏦 Gastos
-                                        Financieros</option>
-                                    <option value="otros" data-i18n="mod_expense_cat_others">📋 Otros Gastos</option>
+                                    <option value="Compras/Material">Compras/Material</option>
+                                    <option value="Alquiler">Alquiler</option>
+                                    <option value="Suministros">Suministros</option>
+                                    <option value="Reparaciones">Reparaciones</option>
+                                    <option value="Prof. Liberales">Prof. Liberales</option>
+                                    <option value="Seguros">Seguros</option>
+                                    <option value="Publicidad">Publicidad</option>
+                                    <option value="Otros">Otros</option>
                                 </select>
                             </div>
 
-                            <!-- Porcentaje Deducible (Android parity) -->
                             <div class="form-group">
+                                <label class="form-label">Categoría pers.</label>
+                                <input type="text" id="gasto-categoria-personalizada" class="form-input" placeholder="Categoría personalizada">
+                            </div>
+
+                            <!-- Porcentaje Deducible (Android parity) -->
+                            <div class="form-group" style="display:none;">
                                 <label class="form-label" data-i18n="mod_expense_deducible_pct">% Deducible</label>
                                 <div style="display:flex; align-items:center; gap:8px;">
                                     <input type="range" id="gasto-porcentaje-deducible" min="0" max="100" value="100" style="flex:1; accent-color:var(--cyber-cyan);" oninput="document.getElementById('gasto-porcentaje-deducible-val').textContent = this.value + '%'">
@@ -835,7 +838,7 @@
             <div class="modal-overlay" id="modal-ingreso">
                 <div class="modal" style="max-width: 600px;">
                     <div class="modal-header" style="background: linear-gradient(135deg, rgba(0, 240, 255, 0.15), rgba(57, 255, 20, 0.15)); border-bottom: 1px solid var(--cyber-green);">
-                        <h2 class="modal-title" style="color: var(--cyber-green); text-shadow: var(--glow-green);" data-i18n="mod_income_title">📈 Registrar Ingreso / Factura Emitida</h2>
+                        <h2 class="modal-title" style="color: var(--cyber-green); text-shadow: var(--glow-green);" data-i18n="mod_income_title">📈 Nuevo Ingreso Manual</h2>
                         <button class="modal-close" data-close-modal="modal-ingreso">&times;</button>
                     </div>
                     <div class="modal-body">
@@ -845,10 +848,10 @@
                             <!-- Fila 1: Fecha y Nº Factura -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <div class="form-group">
-                                    <label class="form-label" data-i18n="mod_income_date">Fecha Factura</label>
+                                    <label class="form-label" data-i18n="mod_income_date">Fecha</label>
                                     <input type="date" id="ingreso-fecha" class="form-input" required>
                                 </div>
-                                <div class="form-group">
+                                <div class="form-group" style="display:none;">
                                     <label class="form-label" data-i18n="mod_income_number">Nº Factura</label>
                                     <input type="text" id="ingreso-nfactura" class="form-input" placeholder="2024/001"
                                         data-i18n-placeholder="mod_income_number_placeholder">
@@ -856,7 +859,7 @@
                             </div>
 
                             <!-- Fila 2: Trimestre y Año (auto) -->
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div style="display: none; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <div class="form-group">
                                     <label class="form-label" data-i18n="mod_income_quarter">Trimestre</label>
                                     <select id="ingreso-trimestre" class="form-select">
@@ -874,14 +877,14 @@
 
                             <!-- Cliente -->
                             <div class="form-group">
-                                <label class="form-label" data-i18n="mod_income_client">Cliente</label>
+                                <label class="form-label" data-i18n="mod_income_client">Origen (Cliente/Empresa)</label>
                                 <input type="text" id="ingreso-cliente" class="form-input"
-                                    placeholder="Nombre o razón social"
+                                    placeholder="Cliente o empresa"
                                     data-i18n-placeholder="mod_income_client_placeholder" required>
                             </div>
 
                             <!-- NIF/CIF Cliente -->
-                            <div class="form-group">
+                            <div class="form-group" style="display:none;">
                                 <label class="form-label" data-i18n="mod_income_nif">NIF/CIF Cliente</label>
                                 <input type="text" id="ingreso-nif" class="form-input"
                                     placeholder="12345678A o B12345678"
@@ -890,7 +893,7 @@
 
                             <!-- Concepto -->
                             <div class="form-group">
-                                <label class="form-label" data-i18n="mod_income_concept">Concepto / Descripción</label>
+                                <label class="form-label" data-i18n="mod_income_concept">Concepto</label>
                                 <input type="text" id="ingreso-concepto" class="form-input"
                                     placeholder="Reparación móvil, Servicio técnico..."
                                     data-i18n-placeholder="mod_income_concept_placeholder" required>
@@ -903,7 +906,11 @@
 
                                 <!-- Base Imponible -->
                                 <div class="form-group">
-                                    <label class="form-label" data-i18n="mod_income_base">Base Imponible (sin IVA)</label>
+                                    <label class="form-label">Total (€) (Con IVA)</label>
+                                    <input type="number" step="0.01" id="ingreso-total" class="form-input" placeholder="0.00">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" data-i18n="mod_income_base">BASE</label>
                                     <input type="number" step="0.01" id="ingreso-base" class="form-input"
                                         placeholder="0.00" required>
                                 </div>
@@ -920,12 +927,17 @@
                                         </select>
                                     </div>
                                     <div class="form-group">
-                                        <label class="form-label" id="label-ingreso-ret" data-i18n="mod_income_ret">Retención IRPF (%)</label>
+                                        <label class="form-label" id="label-ingreso-ret" data-i18n="mod_income_ret">IRPF (Retención):</label>
                                         <select id="ingreso-irpf-type" class="form-select">
                                             <option value="0">0%</option>
                                             <option value="15">15%</option>
                                             <option value="7">7%</option>
                                         </select>
+                                        <div style="display:flex;gap:4px;margin-top:4px;">
+                                            <button type="button" class="btn btn-sm irpf-quick-ingreso" data-pct="0" style="padding:2px 7px;font-size:.7rem;">0%</button>
+                                            <button type="button" class="btn btn-sm irpf-quick-ingreso" data-pct="7" style="padding:2px 7px;font-size:.7rem;">7%</button>
+                                            <button type="button" class="btn btn-sm irpf-quick-ingreso" data-pct="15" style="padding:2px 7px;font-size:.7rem;">15%</button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary); margin-top: 8px;">
@@ -940,6 +952,10 @@
                                 </div>
                             </div>
 
+                            <div style="margin-top:12px;">
+                                <input type="file" id="ingreso-doc-file" accept="image/*,application/pdf" style="display:none;">
+                                <button type="button" class="btn btn-secondary" id="btn-ingreso-attach" style="width:100%;">📎 ADJUNTAR / ESCANEAR</button>
+                            </div>
                             <div style="margin-top: 20px; text-align: right;">
                                 <button type="submit" class="btn btn-primary" data-i18n="mod_income_btn_save">Guardar Ingreso</button>
                             </div>
@@ -1037,7 +1053,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Motivo / Servicio</label>
+                        <label class="form-label">Servicio</label>
                         <input type="text" id="cita-motivo" class="form-input"
                             placeholder="Ej: Cambio de pantalla, Revisión...">
                     </div>
@@ -1867,7 +1883,7 @@
             </div>
             <div class="modal-body">
                 <div class="form-group">
-                    <label class="form-label" data-i18n="pos_initial_cash">Fondo de Caja Inicial</label>
+                    <label class="form-label" data-i18n="pos_initial_cash">Saldo Inicial</label>
                     <div style="position: relative;">
                         <span
                             style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">€</span>
@@ -1879,13 +1895,13 @@
                         disponible en caja al comenzar.</p>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Notas de Apertura (Opcional)</label>
+                    <label class="form-label">Notas de Apertura</label>
                     <textarea id="pos-open-notes" class="form-input" style="min-height: 50px;" placeholder="Observaciones de apertura..."></textarea>
                 </div>
                 <div class="modal-buttons">
                     <button class="btn btn-secondary"
                         onclick="document.getElementById('modal-pos-open-shift').classList.remove('active')">Cancelar</button>
-                    <button class="btn btn-primary" onclick="window.posUI.openShift()">Abrir Turno</button>
+                    <button class="btn btn-primary" onclick="window.posUI.openShift()">ABRIR SESIÓN</button>
                 </div>
             </div>
         </div>
@@ -1895,7 +1911,7 @@
     <div class="modal-overlay" id="modal-pos-close-shift">
         <div class="modal" style="max-width: 500px;">
             <div class="modal-header">
-                <h2 class="modal-title" data-i18n="pos_shift_close_title">Cierre de Caja y Arqueo</h2>
+                <h2 class="modal-title" data-i18n="pos_shift_close_title">Cierre de Caja</h2>
                 <button class="modal-close" data-close-modal="modal-pos-close-shift">&times;</button>
             </div>
             <div class="modal-body">
@@ -1922,13 +1938,13 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Asistente de Arqueo (billetes y monedas)</label>
+                    <label class="form-label">Asistente de Arqueo</label>
                     <div id="pos-close-denoms" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 8px;"></div>
-                    <div style="text-align:right;font-weight:700;color:var(--electric-cyan);font-size:0.9rem;">Total contado: <span id="pos-denoms-total">0.00 €</span></div>
+                    <div style="text-align:right;font-weight:700;color:var(--electric-cyan);font-size:0.9rem;">Total Contado: <span id="pos-denoms-total">0.00 €</span></div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" data-i18n="pos_actual_cash">Efectivo Real en Caja (Contado)</label>
+                    <label class="form-label" data-i18n="pos_actual_cash">Importe Real en Caja</label>
                     <div style="position: relative;">
                         <span
                             style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">€</span>
@@ -1943,7 +1959,7 @@
                 </div>
 
                 <div class="form-group" style="margin-top: 15px;">
-                    <label class="form-label" data-i18n="pos_close_notes">Notas de Cierre (Opcional)</label>
+                    <label class="form-label" data-i18n="pos_close_notes">Notas de Cierre</label>
                     <textarea id="pos-close-notes" class="form-input" style="min-height: 60px;"
                         data-i18n-placeholder="pos_close_notes"
                         placeholder="Cualquier incidencia con el arqueo..."></textarea>
@@ -1953,7 +1969,7 @@
                     <button class="btn btn-secondary" data-i18n="dlg_cancel"
                         onclick="document.getElementById('modal-pos-close-shift').classList.remove('active')">Cancelar</button>
                     <button class="btn btn-primary" style="background: var(--danger); border-color: var(--danger);"
-                        data-i18n="pos_control_close" onclick="window.posUI.closeShift()">Cerrar Caja</button>
+                        data-i18n="pos_control_close" onclick="window.posUI.closeShift()">CONFIRMAR CIERRE</button>
                 </div>
             </div>
         </div>
@@ -1976,7 +1992,7 @@
     <div class="modal-overlay" id="modal-pos-manual-mov">
         <div class="modal" style="max-width: 400px;">
             <div class="modal-header">
-                <h2 class="modal-title" data-i18n="pos_manual_mov_title">Entrada / Salida de Efectivo</h2>
+                <h2 class="modal-title" data-i18n="pos_manual_mov_title">Nuevo Movimiento</h2>
                 <button class="modal-close" data-close-modal="modal-pos-manual-mov">&times;</button>
             </div>
             <div class="modal-body">
@@ -1992,7 +2008,7 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" data-i18n="pos_mov_amount">Importe</label>
+                    <label class="form-label" data-i18n="pos_mov_amount">Cuantía del Movimiento</label>
                     <div style="position: relative;">
                         <span
                             style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">€</span>
@@ -2001,7 +2017,7 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" data-i18n="pos_mov_concept">Concepto / Motivo</label>
+                    <label class="form-label" data-i18n="pos_mov_concept">Concepto / Descripción</label>
                     <input type="text" id="pos-mov-concept" class="form-input" data-i18n-placeholder="pos_mov_concept"
                         placeholder="Ej: Pago proveedor, Cambio, etc.">
                 </div>
@@ -2009,7 +2025,7 @@
                     <button class="btn btn-secondary" data-i18n="dlg_cancel"
                         onclick="document.getElementById('modal-pos-manual-mov').classList.remove('active')">Cancelar</button>
                     <button class="btn btn-primary" data-i18n="pos_manual_mov_btn"
-                        onclick="window.posUI.saveManualMovement()">Registrar</button>
+                        onclick="window.posUI.saveManualMovement()">GUARDAR</button>
                 </div>
             </div>
         </div>
@@ -3868,15 +3884,15 @@
                                 data-i18n-placeholder="cli_field_name_placeholder">
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="cli_field_lastname">Apellido</label>
-                            <input type="text" class="form-input" id="cliente-apellido" placeholder="Apellido"
+                            <label class="form-label" data-i18n="cli_field_lastname">Apellidos</label>
+                            <input type="text" class="form-input" id="cliente-apellido" placeholder="Apellidos"
                                 data-i18n-placeholder="cli_field_lastname_placeholder">
                         </div>
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="cli_field_dni">DNI / NIF</label>
+                            <label class="form-label" data-i18n="cli_field_dni">DNI / CIF / NIF</label>
                             <input type="text" class="form-input" id="cliente-dni" placeholder="12345678A"
                                 data-i18n-placeholder="cli_field_dni_placeholder">
                         </div>
@@ -3893,6 +3909,32 @@
                             data-i18n-placeholder="cli_field_email_placeholder">
                     </div>
 
+                    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: var(--spacing-md);">
+                        <div class="form-group">
+                            <label class="form-label">Tipo de Vía</label>
+                            <select class="form-select" id="cliente-tipo-via">
+                                <option value="">Tipo de vía...</option>
+                                <option value="CL">CL - Calle</option><option value="AV">AV - Avenida</option>
+                                <option value="CM">CM - Camino</option><option value="TR">TR - Travesía</option>
+                                <option value="PZ">PZ - Plaza</option><option value="PS">PS - Paseo</option>
+                                <option value="CR">CR - Carretera</option><option value="UR">UR - Urbanización</option>
+                                <option value="GL">GL - Glorieta</option><option value="GV">GV - Gran Vía</option>
+                                <option value="RD">RD - Ronda</option><option value="RB">RB - Rambla</option>
+                                <option value="PT">PT - Puente</option><option value="JR">JR - Jardines</option>
+                                <option value="CJ">CJ - Calleja</option><option value="BJ">BJ - Bajada</option>
+                                <option value="CT">CT - Cuesta</option><option value="SU">SU - Subida</option>
+                                <option value="SC">SC - Sector</option><option value="BO">BO - Barrio</option>
+                                <option value="EN">EN - Enlace</option><option value="PD">PD - Pasaje</option>
+                                <option value="PQ">PQ - Parque</option><option value="ML">ML - Muelle</option>
+                                <option value="RU">RU - Rústica</option><option value="OTRO">OTRO</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Código Postal</label>
+                            <input type="text" class="form-input" id="cliente-cp" placeholder="28001" maxlength="5">
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label" data-i18n="cli_field_address">Dirección</label>
                         <input type="text" class="form-input" id="cliente-direccion" placeholder="Dirección del cliente"
@@ -3905,7 +3947,7 @@
                         Notas Adicionales</h4>
 
                     <div class="form-group">
-                        <label class="form-label">Notas</label>
+                        <label class="form-label">Notas adicionales</label>
                         <textarea class="form-textarea" id="cliente-notas"
                             placeholder="Observaciones, contraseñas, información adicional..."
                             data-i18n-placeholder="cli_field_notes_placeholder"></textarea>
@@ -3942,7 +3984,7 @@
                         data-i18n="rep_section_client">Cliente</h4>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_client">Cliente *</label>
+                        <label class="form-label" data-i18n="rep_field_client">Cliente</label>
                         <select class="form-select" id="reparacion-cliente" required>
                             <option value="" data-i18n="rep_sel_client">Seleccionar cliente...</option>
                         </select>
@@ -3954,30 +3996,30 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_type">Tipo</label>
+                            <label class="form-label" data-i18n="rep_field_type">Dispositivo</label>
                             <select class="form-select" id="reparacion-dispositivo">
                                 <option value="" data-i18n="rep_type_none">Sin especificar</option>
                                 <option value="movil" data-i18n="rep_type_mobile">Móvil</option>
                                 <option value="tablet" data-i18n="rep_type_tablet">Tablet</option>
                                 <option value="ordenador" data-i18n="rep_type_pc">Ordenador</option>
-                                <option value="videoconsola" data-i18n="rep_type_console">Videoconsola</option>
+                                <option value="videoconsola" data-i18n="rep_type_console">Consola</option>
                                 <option value="otro" data-i18n="rep_type_other">Otro</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_brand">Marca</label>
+                            <label class="form-label" data-i18n="rep_field_brand">Marca *</label>
                             <input type="text" class="form-input" id="reparacion-marca" placeholder="Samsung, Apple..."
                                 data-i18n-placeholder="rep_field_brand_placeholder">
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_model">Modelo</label>
+                            <label class="form-label" data-i18n="rep_field_model">Modelo *</label>
                             <input type="text" class="form-input" id="reparacion-modelo" placeholder="iPhone 15..."
                                 data-i18n-placeholder="rep_field_model_placeholder">
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_imei">IMEI / Número de Serie</label>
+                        <label class="form-label" data-i18n="rep_field_imei">IMEI/Serie</label>
                         <div style="display:flex;gap:8px;">
                             <input type="text" class="form-input" id="reparacion-imei"
                                 placeholder="15 dígitos o ID de serie" data-i18n-placeholder="rep_field_imei_placeholder">
@@ -3987,18 +4029,35 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label">Color del dispositivo</label>
+                            <label class="form-label">Color</label>
                             <input type="text" class="form-input" id="reparacion-color" placeholder="Ej: Negro, Titanio...">
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Presupuesto máximo autorizado (€)</label>
+                            <label class="form-label">Presupuesto Máximo</label>
                             <input type="text" inputmode="decimal" class="form-input" id="reparacion-presupuesto-max" placeholder="0.00">
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Accesorios entregados</label>
-                        <input type="text" class="form-input" id="reparacion-accesorios" placeholder="Ej: Funda, Cargador, Tarjeta SIM">
+                        <label class="form-label">Accesorios</label>
+                        <div id="reparacion-accesorios-checks" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Cargador"> Cargador</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Cable USB"> Cable USB</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Auriculares"> Auriculares</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Funda"> Funda</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Protector Pantalla"> Protector Pantalla</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Adaptador"> Adaptador</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Teclado"> Teclado</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Lápiz"> Lápiz</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Cable Alimentación"> Cable Alimentación</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Ratón"> Ratón</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Cable HDMI"> Cable HDMI</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Mando"> Mando</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Cable Carga"> Cable Carga</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Base Carga"> Base Carga</label>
+                            <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="rep-acc-chk" value="Juegos"> Juegos</label>
+                        </div>
+                        <input type="text" class="form-input" id="reparacion-accesorios" placeholder="Otros accesorios...">
                     </div>
 
                     <!-- Sección: Reparación -->
@@ -4006,14 +4065,14 @@
                         data-i18n="rep_section_details">Detalles de la Reparación</h4>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_problem">Problema *</label>
+                        <label class="form-label" data-i18n="rep_field_problem">Descripción Problema *</label>
                         <textarea class="form-textarea" id="reparacion-problema" required
                             placeholder="Describe el problema del dispositivo..."
                             data-i18n-placeholder="rep_field_problem_placeholder"></textarea>
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_solution">Solución</label>
+                        <label class="form-label" data-i18n="rep_field_solution">Trabajo realizado / solución</label>
                         <textarea class="form-textarea" id="reparacion-solucion"
                             placeholder="Describe la solución aplicada..."
                             data-i18n-placeholder="rep_field_solution_placeholder"></textarea>
@@ -4051,14 +4110,14 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_pin">PIN / Patrón de Desbloqueo</label>
+                        <label class="form-label" data-i18n="rep_field_pin">PIN o Patrón</label>
                         <input type="text" class="form-input" id="reparacion-pin"
                             placeholder="PIN, patrón o contraseña del dispositivo"
                             data-i18n-placeholder="rep_field_unlock_placeholder">
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="rep_field_notes">Notas Adicionales</label>
+                        <label class="form-label" data-i18n="rep_field_notes">Notas Internas</label>
                         <textarea class="form-textarea" id="reparacion-notas"
                             placeholder="Observaciones, accesorios entregados, información extra..."
                             data-i18n-placeholder="rep_field_notes_placeholder"></textarea>
@@ -4095,12 +4154,12 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_price">Mano de Obra (€)</label>
+                            <label class="form-label" data-i18n="rep_field_price">Precio Estimado</label>
                             <input type="text" inputmode="decimal" class="form-input" id="reparacion-precio"
                                 placeholder="0.00" data-i18n-placeholder="num_placeholder">
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_price_final">Precio Total (€)</label>
+                            <label class="form-label" data-i18n="rep_field_price_final">Total</label>
                             <input type="text" class="form-input" id="reparacion-precio-final" readonly
                                 style="background: rgba(255,255,255,0.05); font-weight: bold; color: var(--status-completed);"
                                 placeholder="0.00" data-i18n-placeholder="num_placeholder">
@@ -4109,16 +4168,16 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_tech">Asignar a Técnico</label>
+                            <label class="form-label" data-i18n="rep_field_tech">Técnico asignado</label>
                             <select class="form-select" id="reparacion-tecnico">
                                 <option value="" data-i18n="rep_tech_none">Sin asignar</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="rep_field_due_date">Fecha de Entrega</label>
+                            <label class="form-label" data-i18n="rep_field_due_date">Fecha Prevista</label>
                             <input type="date" class="form-input" id="reparacion-fecha-entrega">
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" style="display:none;">
                             <label class="form-label">Fecha Estimada Finalización</label>
                             <input type="date" class="form-input" id="reparacion-fecha-estimada">
                         </div>
@@ -4130,8 +4189,7 @@
                                 <option value="3" selected>3 meses</option>
                                 <option value="6">6 meses</option>
                                 <option value="12">12 meses</option>
-                                <option value="24">24 meses</option>
-                            </select>
+                                </select>
                         </div>
                     </div>
 
@@ -4518,16 +4576,16 @@
                     <input type="hidden" id="producto-id">
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="stk_field_type">Tipo</label>
+                        <label class="form-label" data-i18n="stk_field_type">Nuevo Servicio</label>
                         <select class="form-select" id="producto-tipo"
                             onchange="window.inventoryUI.toggleStockFields()">
-                            <option value="product" data-i18n="stk_type_product">Producto Físico</option>
-                            <option value="service" data-i18n="stk_type_service">Servicio</option>
+                            <option value="product" data-i18n="stk_type_product">Producto / Artículo</option>
+                            <option value="service" data-i18n="stk_type_service">Servicio (Mano de obra, limpieza, etc.)</option>
                         </select>
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" data-i18n="stk_field_name">Nombre del Producto *</label>
+                        <label class="form-label" data-i18n="stk_field_name">Nombre / Descripción *</label>
                         <input type="text" class="form-input" id="producto-nombre" required
                             placeholder="Ej: Pantalla iPhone 11" autocomplete="off"
                             data-i18n-placeholder="stk_field_name_placeholder">
@@ -4535,7 +4593,7 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="stk_field_sku">SKU / Código</label>
+                            <label class="form-label" data-i18n="stk_field_sku">Código de Barras</label>
                             <div style="display: flex; gap: 8px;">
                                 <input type="text" class="form-input" id="producto-sku" placeholder="Código de barras"
                                     autocomplete="off" data-i18n-placeholder="stk_field_sku_placeholder">
@@ -4553,20 +4611,30 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="stk_field_cat">Categoría</label>
+                            <label class="form-label" data-i18n="stk_field_cat">Sección Principal</label>
                             <input type="text" class="form-input" id="producto-categoria" list="categorias-list"
                                 placeholder="Ej: Pantallas" autocomplete="off"
                                 data-i18n-placeholder="stk_field_cat_placeholder">
                             <datalist id="categorias-list">
-                                <option value="Pantallas">
-                                <option value="Baterías">
-                                <option value="Cables">
-                                <option value="Fundas">
-                                <option value="Protectores">
-                                <option value="Componentes">
-                                <option value="Otros">
+                                <option value="Pantallas"><option value="Baterías"><option value="Conectores Carga">
+                                <option value="Cristales / Tapas"><option value="Cámaras"><option value="Componentes Internos">
+                                <option value="Accesorios"><option value="Almacenamiento / RAM"><option value="Consumibles">
+                                <option value="Consolas"><option value="Servicios"><option value="Otros">
+                                <option value="Cables"><option value="Fundas"><option value="Protectores"><option value="Componentes">
                             </datalist>
                         </div>
+                    </div>
+
+                    <div class="form-group" id="producto-compatibilidad-group">
+                        <label class="form-label">Compatibilidad</label>
+                        <textarea class="form-textarea" id="producto-compatibilidad" placeholder="Modelos compatibles..." style="min-height:55px;"></textarea>
+                    </div>
+                    <div class="form-group" id="producto-dispositivo-group" style="display:none;">
+                        <label class="form-label">Dispositivo</label>
+                        <select class="form-select" id="producto-dispositivo">
+                            <option value="MOVIL">Móvil</option><option value="TABLET">Tablet</option>
+                            <option value="ORDENADOR">Ordenador</option><option value="CONSOLA">Consola</option><option value="OTRO">Otro</option>
+                        </select>
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
@@ -4584,13 +4652,12 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="stk_field_buy_price">Precio Compra (€)</label>
+                            <label class="form-label" data-i18n="stk_field_buy_price">P. Compra</label>
                             <input type="number" step="0.01" class="form-input" id="producto-coste" placeholder="0.00"
                                 data-i18n-placeholder="num_placeholder">
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="stk_field_sell_price">Precio Venta (€)
-                                *</label>
+                            <label class="form-label" data-i18n="stk_field_sell_price">P. Venta *</label>
                             <input type="number" step="0.01" class="form-input" id="producto-precio" required
                                 placeholder="0.00" data-i18n-placeholder="num_placeholder">
                         </div>
@@ -4598,7 +4665,7 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label" data-i18n="stk_field_stock">Stock Actual *</label>
+                            <label class="form-label" data-i18n="stk_field_stock">Stock *</label>
                             <input type="number" class="form-input" id="producto-stock" required value="0">
                         </div>
                         <div class="form-group">
@@ -4635,13 +4702,13 @@
                     <input type="hidden" id="proveedor-id">
                     
                     <div class="form-group">
-                        <label class="form-label">Nombre del Proveedor *</label>
+                        <label class="form-label">Nombre de la empresa *</label>
                         <input type="text" class="form-input" id="proveedor-nombre" required placeholder="Nombre de la empresa">
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md);">
                         <div class="form-group">
-                            <label class="form-label">Persona de Contacto</label>
+                            <label class="form-label">Persona de contacto</label>
                             <input type="text" class="form-input" id="proveedor-contacto" placeholder="Ej: Juan Pérez">
                         </div>
                         <div class="form-group">
@@ -4685,12 +4752,12 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Sitio web</label>
+                        <label class="form-label">Web</label>
                         <input type="url" class="form-input" id="proveedor-web" placeholder="https://proveedor.com">
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Notas Adicionales</label>
+                        <label class="form-label">Notas</label>
                         <textarea class="form-textarea" id="proveedor-notas" placeholder="Condiciones comerciales, horarios, etc."></textarea>
                     </div>
 
@@ -4854,7 +4921,7 @@
                         <div
                             style="display: flex; justify-content: space-between; margin-bottom: var(--spacing-sm); align-items: center;">
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span id="factura-tax-label" data-i18n="inv_tax">Impuesto:</span>
+                                <span id="factura-tax-label" data-i18n="inv_tax">% IVA:</span>
                                 <select id="factura-tax-rate" class="form-select"
                                     style="padding: 2px 6px; width: auto; font-size: 0.8rem;"
                                     onchange="window.invoicesUI.updateTotales()">
@@ -4868,7 +4935,7 @@
                         <div id="factura-retention-row"
                             style="display: flex; justify-content: space-between; margin-bottom: var(--spacing-sm); align-items: center;">
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span id="factura-ret-label" data-i18n="inv_ret">Retención:</span>
+                                <span id="factura-ret-label" data-i18n="inv_ret">% IRPF:</span>
                                 <select id="factura-ret-rate" class="form-select"
                                     style="padding: 2px 6px; width: auto; font-size: 0.8rem;"
                                     onchange="window.invoicesUI.onIrpfChange()">
@@ -4877,6 +4944,30 @@
                             </div>
                             <span id="factura-retention" style="color: var(--status-rejected);">-0.00 €</span>
                         </div>
+                        <!-- Descuento (Android) -->
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:var(--spacing-sm);">
+                            <div>
+                                <label class="form-label" style="font-size:.78rem;">Descuento (€)</label>
+                                <input type="number" step="0.01" min="0" id="factura-descuento" class="form-input" placeholder="0.00" oninput="window.invoicesUI.onDescuentoChange('amount')">
+                            </div>
+                            <div>
+                                <label class="form-label" style="font-size:.78rem;">Descuento (%)</label>
+                                <input type="number" step="0.1" min="0" max="100" id="factura-descuento-pct" class="form-input" placeholder="0.0" oninput="window.invoicesUI.onDescuentoChange('pct')">
+                            </div>
+                        </div>
+
+                        <!-- Descuento (Android) -->
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:var(--spacing-sm);">
+                            <div>
+                                <label class="form-label" style="font-size:.78rem;">Descuento (€)</label>
+                                <input type="number" step="0.01" min="0" id="factura-descuento" class="form-input" placeholder="0.00" oninput="window.invoicesUI.onDescuentoChange('amount')">
+                            </div>
+                            <div>
+                                <label class="form-label" style="font-size:.78rem;">Descuento (%)</label>
+                                <input type="number" step="0.1" min="0" max="100" id="factura-descuento-pct" class="form-input" placeholder="0.0" oninput="window.invoicesUI.onDescuentoChange('pct')">
+                            </div>
+                        </div>
+
                         <!-- IRPF Quick Buttons -->
                         <div style="display:flex; gap:4px; margin-bottom:var(--spacing-sm); flex-wrap:wrap;">
                             <button type="button" class="irpf-quick-btn btn btn-sm active" data-pct="0" onclick="window.invoicesUI.setIrpfQuick(0)" style="padding:3px 8px; font-size:0.7rem;">0%</button>
@@ -4911,8 +5002,9 @@
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
                             <button type="button" class="metodo-pago-btn btn btn-sm active" data-metodo="EFECTIVO" onclick="window.invoicesUI.setMetodoPago('EFECTIVO')" style="flex:1; padding:8px; font-size:0.8rem;">💵 Efectivo</button>
                             <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TARJETA" onclick="window.invoicesUI.setMetodoPago('TARJETA')" style="flex:1; padding:8px; font-size:0.8rem;">💳 Tarjeta</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="BIZUM" onclick="window.invoicesUI.setMetodoPago('BIZUM')" style="flex:1; padding:8px; font-size:0.8rem;">📱 Bizum</button>
                             <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="TRANSFERENCIA" onclick="window.invoicesUI.setMetodoPago('TRANSFERENCIA')" style="flex:1; padding:8px; font-size:0.8rem;">🏦 Transferencia</button>
-                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="OTRO" onclick="window.invoicesUI.setMetodoPago('OTRO')" style="flex:1; padding:8px; font-size:0.8rem;">📄 Otro</button>
+                            <button type="button" class="metodo-pago-btn btn btn-sm" data-metodo="MIXTO" onclick="window.invoicesUI.setMetodoPago('MIXTO')" style="flex:1; padding:8px; font-size:0.8rem;">💵💳 Mixto</button>
                         </div>
                         <div style="margin-top:6px; display:flex; align-items:center; gap:6px;">
                             <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer;">
@@ -5326,7 +5418,7 @@
                         </select>
                     </div>
                     <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
-                        <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_pin">PIN</label>
+                        <label class="form-label" style="font-size: 0.75rem;" data-i18n="set_sec_staff_pin">PIN (4 dígitos)</label>
                         <input type="password" id="staff-pin" class="form-input" placeholder="****" maxlength="4" style="text-align: center;">
                     </div>
                     <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 80px;">
