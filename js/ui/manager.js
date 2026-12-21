@@ -644,11 +644,72 @@ class ManagerUI {
             if (!eventos.length) { box.style.display = 'none'; return; }
             const res = await window.VerifactuHasher.validarCadenaEventos(eventos);
             if (res.valido) { box.style.display = 'none'; return; }
-            box.innerHTML = `⚠️ <strong>Cadena VeriFactu con errores</strong> (${eventos.length} eventos en la sucursal): ${this.escapeHtml(res.error || 'Integridad no válida')}`;
+            box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
+                <div>⚠️ <strong>Cadena VeriFactu con errores</strong> (${eventos.length} eventos en la sucursal): ${this.escapeHtml(res.error || 'Integridad no válida')}</div>
+                <button type="button" id="btn-repair-verifactu" class="btn btn-secondary btn-sm" style="border-color:var(--status-error,#ef4444);color:var(--status-error,#ef4444);">🛠️ Reconstruir cadena fiscal</button>
+            </div>`;
             box.style.display = 'block';
+            const btn = box.querySelector('#btn-repair-verifactu');
+            if (btn) btn.onclick = () => this.repairVerifactuChain();
         } catch (e) {
             console.warn('checkVerifactuIntegrity:', e);
             box.style.display = 'none';
+        }
+    }
+
+    /** Reconstrucción de la cadena VeriFactu (equivalente a Android VerifactuBackfillWorker + clearLocalVerifactuChain). */
+    async repairVerifactuChain() {
+        if (!await this.confirm('Se reconstruirá la cadena VeriFactu de la sucursal: se eliminarán los eventos locales y se recalcularán los hashes de las facturas. ¿Continuar?')) return;
+        try {
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            const allFacturas = this._filterBranchData(await db.getAllFacturas());
+            const eventos = await db.getVerifactuEventos();
+            const eventosSucursal = (eventos || []).filter(e => String(e.sucursalId || e.sucursal_id || 'default') === String(sid));
+            if (typeof db.deleteFromStore === 'function') {
+                for (const ev of eventosSucursal) { try { await db.deleteFromStore('verifactu_eventos', ev.id); } catch (_) {} }
+            }
+            // Limpiar hashes de facturas de la sucursal
+            const fiscal = allFacturas.filter(f => FiscalEngine.esFacturaComputable(f)).sort((a, b) => {
+                const fa = FiscalEngine.toMillis(a.fecha ?? a.fecha_creacion ?? a.created_at);
+                const fb = FiscalEngine.toMillis(b.fecha ?? b.fecha_creacion ?? b.created_at);
+                return fa - fb || String(a.id).localeCompare(String(b.id));
+            });
+            for (const f of fiscal) {
+                if (f.hashVerifactu || f.hashEventoId) {
+                    f.hashVerifactu = null;
+                    f.hashEventoId = null;
+                    f.hash_evento_id = null;
+                    f.verifactuSecuencia = null;
+                    await db.saveFactura(f);
+                }
+            }
+            let previo = await db.getLastVerifactuEvento(sid);
+            let prevHash = previo?.hashEvento || null;
+            let seq = previo ? Number(previo.secuencia || 0) : 0;
+            let first = true;
+            let count = 0;
+            for (const f of fiscal) {
+                if (f.hashVerifactu && f.hashEventoId) { prevHash = f.hashVerifactu; first = false; continue; }
+                if (window.VerifactuHasher?.generarEventoFiscalDesdeFactura) {
+                    try {
+                        const evento = await window.VerifactuHasher.generarEventoFiscalDesdeFactura(f, 'EMISION', null, previo);
+                        const saved = await db.getFactura(f.id);
+                        saved.hashVerifactu = evento.hashEvento;
+                        saved.verifactuSecuencia = evento.secuencia;
+                        saved.hashEventoId = evento.id;
+                        saved.hash_evento_id = evento.id;
+                        saved.desglose_iva = window.VerifactuHasher.serializarDesgloseIva?.(window.VerifactuHasher.calcularDesgloseIva?.(saved)) || saved.desglose_iva;
+                        await db.saveFactura(saved);
+                        await db.addVerifactuEvento(evento);
+                        previo = evento; prevHash = evento.hashEvento; seq = Number(evento.secuencia || 0); first = false; count++;
+                    } catch (e) { console.warn('reparar evento factura', f.id, e); }
+                }
+            }
+            app.showToast(`Cadena VeriFactu reconstruida: ${count} evento(s) en la sucursal`, 'success');
+            await this.renderDashboard();
+        } catch (e) {
+            console.error('repairVerifactuChain:', e);
+            app.showToast('Error reconstruyendo cadena: ' + (e.message || e), 'error');
         }
     }
 
@@ -692,9 +753,9 @@ class ManagerUI {
         let qGastos;
 
         if (isAnnual) {
-            qGastos = allGastos.filter(g => gastoYear(g) === this.currentYear);
+            qGastos = allGastos.filter(g => !FiscalEngine.isFiscalExcluded(g) && gastoYear(g) === this.currentYear);
         } else {
-            qGastos = allGastos.filter(g => gastoQuarter(g) === Number(this.currentQuarter) && gastoYear(g) === this.currentYear);
+            qGastos = allGastos.filter(g => !FiscalEngine.isFiscalExcluded(g) && gastoQuarter(g) === Number(this.currentQuarter) && gastoYear(g) === this.currentYear);
         }
 
         // Render Table
@@ -711,6 +772,7 @@ class ManagerUI {
                 const tr = document.createElement('tr');
                 const pct = g.porcentajeDeducible !== undefined ? g.porcentajeDeducible : 100;
                 tr.innerHTML = `
+                    <td style="text-align:center;"><input type="checkbox" class="chk-gasto" data-id="${g.id}" style="accent-color: var(--cyber-pink); cursor:pointer;"></td>
                     <td style="white-space: nowrap;">${new Date(g.fecha).toLocaleDateString()}</td>
                     <td style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${g.proveedor}</td>
                     <td style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${(g.concepto || '').replace(/\n/g, ', ')}</td>
@@ -743,6 +805,31 @@ class ManagerUI {
             });
         }
 
+        // Selección masiva / exclusión fiscal de gastos (paridad Android)
+        const chkAllG = document.getElementById('chk-all-gastos');
+        if (chkAllG) chkAllG.onchange = () => {
+            document.querySelectorAll('.chk-gasto').forEach(c => { c.checked = chkAllG.checked; });
+        };
+        const bulkG = document.getElementById('btn-bulk-exclude-gastos');
+        if (bulkG) bulkG.onclick = async () => {
+            const ids = Array.from(document.querySelectorAll('.chk-gasto:checked')).map(c => c.dataset.id);
+            if (!ids.length) { app.showToast('Selecciona al menos un gasto', 'warning'); return; }
+            if (!confirm(`¿Excluir ${ids.length} gasto(s) del cálculo fiscal? No se borrarán.`)) return;
+            let count = 0;
+            for (const id of ids) {
+                try {
+                    const g = await db.getRawFromStore('gastos', id);
+                    if (g) {
+                        await db.addGasto({ ...g, excluido_fiscal: true, excluidoFiscal: true, excluded_from_accounting: true });
+                        count++;
+                    }
+                } catch (e) { console.warn('exclude gasto', e); }
+            }
+            if (chkAllG) chkAllG.checked = false;
+            app.showToast(`${count} gasto(s) excluido(s) del cálculo fiscal`, 'success');
+            this.renderDashboard();
+        };
+
         // 2. Get Incomes (Invoices) for period
         const allFacturas = this._filterBranchData(await db.getAllFacturas());
         let qFacturas;
@@ -750,13 +837,13 @@ class ManagerUI {
         if (isAnnual) {
             qFacturas = allFacturas.filter(f => {
                 const d = new Date(f.fecha);
-                if (f.excluded_from_accounting) return false;
+                if (FiscalEngine.isFiscalExcluded(f)) return false;
                 return d.getFullYear() === this.currentYear;
             });
         } else {
             qFacturas = allFacturas.filter(f => {
                 const d = new Date(f.fecha);
-                if (f.excluded_from_accounting) return false;
+                if (FiscalEngine.isFiscalExcluded(f)) return false;
                 return this.getQuarter(d) === this.currentQuarter && d.getFullYear() === this.currentYear;
             });
         }
@@ -777,9 +864,9 @@ class ManagerUI {
         let qExtra;
 
         if (isAnnual) {
-            qExtra = allExtra ? allExtra.filter(i => extraYear(i) === this.currentYear) : [];
+            qExtra = allExtra ? allExtra.filter(i => !FiscalEngine.isFiscalExcluded(i) && extraYear(i) === this.currentYear) : [];
         } else {
-            qExtra = allExtra ? allExtra.filter(i => extraQuarter(i) === Number(this.currentQuarter) && extraYear(i) === this.currentYear) : [];
+            qExtra = allExtra ? allExtra.filter(i => !FiscalEngine.isFiscalExcluded(i) && extraQuarter(i) === Number(this.currentQuarter) && extraYear(i) === this.currentYear) : [];
         }
 
         // COMBINE BOTH FOR DISPLAY
@@ -822,6 +909,7 @@ class ManagerUI {
                 const editDisabledStyle = i.is_system ? 'opacity: 0.5;' : '';
 
                 tr.innerHTML = `
+                <td style="padding: 8px; text-align:center;"><input type="checkbox" class="chk-ingreso" data-id="${i.id}" data-type="${i.is_system ? 'factura' : 'manual'}" style="accent-color: var(--cyber-green); cursor:pointer;"></td>
                 <td style="padding: 12px; white-space: nowrap;">${new Date(i.fecha).toLocaleDateString()}</td>
                 <td style="padding: 12px; white-space: nowrap;">${i.nfactura || '-'}</td>
                 <td style="padding: 12px; white-space: nowrap;">${this.escapeHtml(i.cliente)} ${typeBadge}</td>
@@ -866,6 +954,44 @@ class ManagerUI {
                 });
             });
         }
+
+        // Selección masiva / exclusión fiscal de ingresos y facturas (paridad Android)
+        const chkAllI = document.getElementById('chk-all-ingresos');
+        if (chkAllI) chkAllI.onchange = () => {
+            document.querySelectorAll('.chk-ingreso').forEach(c => { c.checked = chkAllI.checked; });
+        };
+        const bulkI = document.getElementById('btn-bulk-exclude-ingresos');
+        if (bulkI) bulkI.onclick = async () => {
+            const checks = Array.from(document.querySelectorAll('.chk-ingreso:checked'));
+            if (!checks.length) { app.showToast('Selecciona al menos un ingreso', 'warning'); return; }
+            if (!confirm(`¿Excluir ${checks.length} ingreso(s) del cálculo fiscal? No se borrarán.`)) return;
+            let count = 0;
+            for (const chk of checks) {
+                const id = chk.dataset.id;
+                const type = chk.dataset.type;
+                try {
+                    if (type === 'factura') {
+                        const f = await db.getFactura(id);
+                        if (f) {
+                            f.excluded_from_accounting = true;
+                            f.excluido_fiscal = true;
+                            f.excluidoFiscal = true;
+                            await db.saveFactura(f);
+                            count++;
+                        }
+                    } else {
+                        const inc = await db.getRawFromStore('ingresos_extra', id);
+                        if (inc) {
+                            await db.addIngresoExtra({ ...inc, excluido_fiscal: true, excluidoFiscal: true, excluded_from_accounting: true });
+                            count++;
+                        }
+                    }
+                } catch (e) { console.warn('exclude ingreso', e); }
+            }
+            if (chkAllI) chkAllI.checked = false;
+            app.showToast(`${count} ingreso(s) excluido(s) del cálculo fiscal`, 'success');
+            this.renderDashboard();
+        };
 
         // Store for detail modal
         this._lastFiscalData = { gastos: qGastos, facturas: qFacturas, extra: qExtra, incomes: displayedIncomes, isAnnual, isIntl };
@@ -1030,8 +1156,9 @@ class ManagerUI {
                     </div>`;
                 } else {
                     closingHtml = `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-                        <button type="button" class="btn btn-sm btn-secondary btn-close-303" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model303Result}">🔒 Cerrar 303 (${fmt(s.model303Result)})</button>
-                        <button type="button" class="btn btn-sm btn-secondary btn-close-130" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model130Result}" ${s.modelo130Exento ? 'disabled' : ''}>🔒 Cerrar 130/IS (${fmt(s.model130Result)})</button>
+                        <button type="button" class="btn btn-sm btn-primary btn-close-period" data-year="${s.year}" data-quarter="${s.quarter}">🔒 Cerrar periodo (303 + 130)</button>
+                        <button type="button" class="btn btn-sm btn-secondary btn-close-303" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model303Result}">Cerrar solo 303 (${fmt(s.model303Result)})</button>
+                        <button type="button" class="btn btn-sm btn-secondary btn-close-130" data-year="${s.year}" data-quarter="${s.quarter}" data-importe="${s.model130Result}" ${s.modelo130Exento ? 'disabled' : ''}>Cerrar solo 130/IS (${fmt(s.model130Result)})</button>
                     </div>`;
                 }
             }
@@ -1084,6 +1211,12 @@ class ManagerUI {
         modal.querySelector('#btn-fiscal-csv')?.addEventListener('click', () => this.exportFiscalCSV(year, 0));
         modal.querySelector('#btn-fiscal-annual-csv')?.addEventListener('click', () => this.exportAnnualTaxReportCSV(year));
         modal.querySelector('#btn-fiscal-events-csv')?.addEventListener('click', () => this.exportEventosVeriFactuCSV(year, 0));
+        modal.querySelectorAll('.btn-close-period').forEach(btn => btn.onclick = () => {
+            const y = parseInt(btn.dataset.year, 10), q = parseInt(btn.dataset.quarter, 10);
+            const summary = summaries.find(s => s.quarter === q);
+            close();
+            this.openClosePeriodDialog(y, q, summary);
+        });
         overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
         modal.querySelectorAll('.btn-close-303').forEach(btn => btn.onclick = async () => {
             const y = parseInt(btn.dataset.year, 10), q = parseInt(btn.dataset.quarter, 10);
@@ -1145,6 +1278,39 @@ class ManagerUI {
             console.error('Cerrar periodo error:', e);
             app.showToast('Error guardando cierre fiscal: ' + e.message, 'error');
         }
+    }
+
+    openClosePeriodDialog(year, quarter, summary) {
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:10060;';
+        const s303 = FiscalEngine.round2(summary?.model303Result || 0);
+        const s130 = FiscalEngine.round2(summary?.model130Result || 0);
+        overlay.innerHTML = `
+            <div style="background:var(--bg-primary);border:1px solid var(--cyber-cyan);border-radius:12px;padding:20px;max-width:430px;width:92%;">
+                <h3 style="margin:0 0 8px;color:var(--cyber-cyan);">Cerrar periodo ${quarter}T ${year}</h3>
+                <p style="font-size:0.8rem;color:var(--text-secondary);margin:0 0 12px;">Registra lo que has presentado en Hacienda. El cálculo del Gestor seguirá siendo derivado y avisará de diferencias/complementarias.</p>
+                <label style="font-size:0.8rem;">Modelo 303 presentado (€)</label>
+                <input id="close-303-amount" class="form-input" type="number" step="0.01" value="${s303}" style="width:100%;margin:4px 0 10px;">
+                <label style="font-size:0.8rem;">Modelo 130/IS presentado (€) ${summary?.modelo130Exento ? '— exento' : ''}</label>
+                <input id="close-130-amount" class="form-input" type="number" step="0.01" value="${s130}" style="width:100%;margin:4px 0 10px;" ${summary?.modelo130Exento ? 'disabled' : ''}>
+                <label style="font-size:0.8rem;">Referencia / Nº justificante (opcional)</label>
+                <input id="close-reference" class="form-input" type="text" style="width:100%;margin:4px 0 14px;">
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                    <button type="button" id="close-cancel" class="btn btn-secondary">Cancelar</button>
+                    <button type="button" id="close-save" class="btn btn-primary">Guardar cierre</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        overlay.querySelector('#close-cancel').onclick = () => overlay.remove();
+        overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+        overlay.querySelector('#close-save').onclick = async () => {
+            const a303 = parseFloat(String(overlay.querySelector('#close-303-amount').value).replace(',', '.')) || 0;
+            const a130 = parseFloat(String(overlay.querySelector('#close-130-amount').value).replace(',', '.')) || 0;
+            const ref = overlay.querySelector('#close-reference').value || '';
+            overlay.remove();
+            await this._cerrarPeriodoFiscal(year, quarter, '303', a303, ref, summary);
+            if (!summary?.modelo130Exento) await this._cerrarPeriodoFiscal(year, quarter, '130', a130, ref, summary);
+        };
     }
 
     async reabrirPeriodoFiscal(closing, motivo) {

@@ -630,10 +630,16 @@
                                             IVA Soportado deducible (Mod. 303)</p>
                                     </div>
                                 </div>
-                                <button class="btn" id="btn-add-gasto" onclick="window.managerUI.openModal();"
-                                    style="background: rgba(255, 0, 85, 0.2); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.3); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); cursor: pointer; text-transform: uppercase;">
-                                    <span>➕</span> <span data-i18n="ges_btn_add_expense">Añadir Gasto</span>
-                                </button>
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <button class="btn" id="btn-bulk-exclude-gastos" title="Excluir del cálculo fiscal sin borrar"
+                                        style="background: rgba(255, 0, 85, 0.12); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">
+                                        🚫 Excluir seleccionados
+                                    </button>
+                                    <button class="btn" id="btn-add-gasto" onclick="window.managerUI.openModal();"
+                                        style="background: rgba(255, 0, 85, 0.2); border: 1px solid var(--cyber-pink); color: var(--cyber-pink); padding: 0 14px; height: 34px; font-weight: 700; font-size: 0.85rem; gap: 8px; display: flex; align-items: center; box-shadow: 0 0 10px rgba(255, 0, 85, 0.3); text-shadow: 0 0 8px rgba(255, 0, 85, 0.5); cursor: pointer; text-transform: uppercase;">
+                                        <span>➕</span> <span data-i18n="ges_btn_add_expense">Añadir Gasto</span>
+                                    </button>
+                                </div>
                             </div>
                             <!-- Contenido Gastos (scrollable) -->
                             <div style="padding: 20px; flex: 1; overflow-y: auto;">
@@ -641,6 +647,7 @@
                                     <table class="data-table" style="width: 100%; border-collapse: collapse;">
                                         <thead>
                                             <tr style="background: rgba(255, 0, 85, 0.12); border-bottom: 1px solid var(--cyber-pink);">
+                                                <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-gastos" title="Seleccionar todos" style="accent-color: var(--cyber-pink); cursor:pointer;"></th>
                                                 <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-pink); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_th_date">
                                                     Fecha</th>
@@ -695,7 +702,11 @@
                                     </div>
                                 </div>
                                 <!-- Botones Header Ingresos -->
-                                <div style="display: flex; gap: 8px;">
+                                <div style="display: flex; gap: 8px; align-items:center;">
+                                    <button class="btn" id="btn-bulk-exclude-ingresos" title="Excluir del cálculo fiscal sin borrar"
+                                        style="background: rgba(57, 255, 20, 0.12); border: 1px solid var(--cyber-green); color: var(--cyber-green); padding: 0 10px; height: 34px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">
+                                        🚫 Excluir seleccionados
+                                    </button>
                                     <button class="btn" id="btn-sync-ingresos"
                                         onclick="window.managerUI.syncIngresos();" title="Sincronizar Facturas"
                                         data-i18n-title="ges_btn_sync_income"
@@ -721,6 +732,7 @@
                                     <table class="data-table" style="width: 100%; border-collapse: collapse;">
                                         <thead>
                                             <tr style="background: rgba(57, 255, 20, 0.12); border-bottom: 1px solid var(--cyber-green);">
+                                                <th style="padding: 8px; width: 28px;"><input type="checkbox" id="chk-all-ingresos" title="Seleccionar todos" style="accent-color: var(--cyber-green); cursor:pointer;"></th>
                                                 <th style="padding: 12px; text-align: left; font-weight: 700; color: var(--cyber-green); font-size: 0.78rem; letter-spacing: 1px; text-transform: uppercase;"
                                                     data-i18n="ges_table_date">
                                                     Fecha</th>
