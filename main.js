@@ -625,6 +625,76 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9
     }
 });
 
+ipcMain.handle('printer:print-com-bytes', async (event, comPort, base64Data, baudRate = 9600) => {
+    const cleanPort = String(comPort || '').trim().toUpperCase();
+    if (!/^COM\d+$/.test(cleanPort)) return { success: false, error: 'Puerto COM no válido: ' + comPort };
+    const baud = parseInt(baudRate, 10) || 9600;
+    const tempFile = path.join(app.getPath('temp'), `print_raster_${Date.now()}.bin`);
+    const tempScript = path.join(app.getPath('temp'), `print_raster_${Date.now()}.ps1`);
+    try {
+        const data = Buffer.from(String(base64Data || ''), 'base64');
+        if (!data.length) return { success: false, error: 'Datos de impresión vacíos' };
+        fs.writeFileSync(tempFile, data);
+        const safeFile = tempFile.replace(/'/g, "''");
+        const ps = [
+            "$ErrorActionPreference='Stop'",
+            `$portName='${cleanPort}'`,
+            `$baud=${baud}`,
+            `$file='${safeFile}'`,
+            "$sp = New-Object System.IO.Ports.SerialPort $portName, $baud, ([System.IO.Ports.Parity]::None), 8, ([System.IO.Ports.StopBits]::One)",
+            "$sp.Handshake = [System.IO.Ports.Handshake]::None",
+            "$sp.ReadTimeout = 1000",
+            "$sp.WriteTimeout = 8000",
+            "$sp.DtrEnable = $true",
+            "$sp.RtsEnable = $true",
+            "$sp.Open()",
+            "Start-Sleep -Milliseconds 200",
+            "$bytes = [System.IO.File]::ReadAllBytes($file)",
+            "$chunk = 512",
+            "for ($i = 0; $i -lt $bytes.Length; $i += $chunk) {",
+            "  $len = [Math]::Min($chunk, $bytes.Length - $i)",
+            "  $sp.Write($bytes, $i, $len)",
+            "  $sp.BaseStream.Flush()",
+            "  Start-Sleep -Milliseconds 25",
+            "}",
+            "Start-Sleep -Milliseconds 600",
+            "$sp.Close()"
+        ].join('\n');
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 30000, windowsHide: true }, (error, stdout, stderr) => {
+                try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (e) {}
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                if (error) resolve({ success: false, error: (stderr && String(stderr).trim()) || error.message });
+                else resolve({ success: true });
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('printer:print-wifi-bytes', async (event, ip, port, base64Data) => {
+    const net = require('net');
+    return new Promise((resolve) => {
+        if (!ip) return resolve({ success: false, error: 'IP no configurada' });
+        const data = Buffer.from(String(base64Data || ''), 'base64');
+        if (!data.length) return resolve({ success: false, error: 'Datos de impresión vacíos' });
+        const client = new net.Socket();
+        client.setTimeout(8000);
+        client.connect(port || 9100, ip, () => {
+            client.write(data, () => {
+                client.end();
+                resolve({ success: true });
+            });
+        });
+        client.on('error', (err) => { client.destroy(); resolve({ success: false, error: err.message }); });
+        client.on('timeout', () => { client.destroy(); resolve({ success: false, error: 'Connection timeout' }); });
+    });
+});
+
 
 // --- AI Assistant (OpenAI-compatible: Ollama / llama.cpp / LM Studio / OpenAI) ---
 ipcMain.handle('ai:transcribe', async (event, payload = {}) => {

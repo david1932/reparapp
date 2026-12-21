@@ -91,6 +91,12 @@ class Printer {
 
         container.innerHTML = html;
 
+        // Plantillas Android (ap-doc): enviar como raster ESC/POS igual que Android
+        if (window.AndroidPrintTemplates && /class=["'][^"']*ap-doc/.test(String(html))) {
+            const routed = await window.AndroidPrintTemplates.directPrintViaConfig(html);
+            if (routed && routed.handled) return;
+        }
+
         try {
             const rawFormat = String(await db.getConfig('pos_printer_type') || '58mm').trim();
             const formatType = this.normalizePaperType(rawFormat);

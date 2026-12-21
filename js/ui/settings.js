@@ -1080,6 +1080,16 @@ class SettingsUI {
     async testPrinter() {
         try {
             if (!window.printer) throw new Error('Módulo de impresión no disponible');
+            if (window.AndroidPrintTemplates) {
+                const html = await window.AndroidPrintTemplates.testPage();
+                const res = await window.AndroidPrintTemplates.directPrintViaConfig(html);
+                if (res && res.handled) {
+                    if (res.success) app.showToast('Test de impresión enviado', 'success');
+                    return;
+                }
+                await window.AndroidPrintTemplates.printDirect(html);
+                return;
+            }
             await window.printer.print('<div style="text-align:center;font-family:monospace;"><h3>*** TEST DE IMPRESIÓN ***</h3><p>ReparApp Premium</p><p>Si lee esto, la impresora funciona.</p></div>');
             app.showToast('Test de impresión enviado', 'success');
         } catch (e) { app.showToast('Error de impresión: ' + e.message, 'error'); }

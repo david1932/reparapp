@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('api', {
         printRaw: (printerName, rawText) => ipcRenderer.invoke('printer:print-raw', printerName, rawText),
         printWifi: (ip, port, rawText) => ipcRenderer.invoke('printer:print-wifi', ip, port, rawText),
         printCom: (comPort, rawText, baudRate = 9600) => ipcRenderer.invoke('printer:print-com', comPort, rawText, baudRate),
+        printComBytes: (comPort, base64Data, baudRate = 9600) => ipcRenderer.invoke('printer:print-com-bytes', comPort, base64Data, baudRate),
+        printWifiBytes: (ip, port, base64Data) => ipcRenderer.invoke('printer:print-wifi-bytes', ip, port, base64Data),
         listComPorts: () => ipcRenderer.invoke('printer:list-com-ports')
     },
     security: {

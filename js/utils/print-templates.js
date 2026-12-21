@@ -1019,6 +1019,154 @@ class AndroidPrintTemplates {
         });
     }
 
+    async rasterizeToEscPos(html, opts = {}) {
+        if (typeof html2canvas === 'undefined') throw new Error('html2canvas no disponible');
+        const widthPx = opts.widthPx || 384; // 384 = 58mm, 576 = 80mm (igual que Android)
+        let host = document.getElementById('ap-raster-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ap-raster-host';
+            host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#ffffff;z-index:-1;margin:0;padding:0;';
+            document.body.appendChild(host);
+        }
+        host.innerHTML = html;
+        await new Promise(r => setTimeout(r, 120));
+        const el = host.querySelector('.ap-doc') || host.firstElementChild;
+        if (!el) throw new Error('Documento vacío');
+        const naturalW = Math.max(1, el.offsetWidth || el.scrollWidth || 300);
+        const scale = widthPx / naturalW;
+        const canvas = await html2canvas(el, {
+            scale: scale,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            allowTaint: true,
+            logging: false,
+            width: naturalW,
+            height: Math.max(1, el.scrollHeight),
+            windowWidth: Math.max(document.documentElement.clientWidth, naturalW + 50),
+            windowHeight: Math.max(document.documentElement.clientHeight, el.scrollHeight + 50)
+        });
+        const outW = canvas.width;
+        const outH = canvas.height;
+        const ctx = canvas.getContext('2d');
+        const imageData = ctx.getImageData(0, 0, outW, outH).data;
+        const bytesPerRow = Math.ceil(outW / 8);
+        const bitmap = new Uint8Array(bytesPerRow * outH);
+        for (let y = 0; y < outH; y++) {
+            for (let x = 0; x < outW; x++) {
+                const idx = (y * outW + x) * 4;
+                const r = imageData[idx], g = imageData[idx + 1], b = imageData[idx + 2], a = imageData[idx + 3];
+                const gray = (r * 0.299 + g * 0.587 + b * 0.114) * (a / 255) + 255 * (1 - a / 255);
+                if (gray < 200) {
+                    bitmap[y * bytesPerRow + (x >> 3)] |= (0x80 >> (x & 7));
+                }
+            }
+        }
+        const out = [];
+        // ESC @ (init) + ESC a 0 (left)
+        out.push(0x1B, 0x40, 0x1B, 0x61, 0x00);
+        // GS v 0 m xL xH yL yH data (raster bit image)
+        out.push(0x1D, 0x76, 0x30, 0x00,
+            bytesPerRow & 0xFF, (bytesPerRow >> 8) & 0xFF,
+            outH & 0xFF, (outH >> 8) & 0xFF);
+        for (let i = 0; i < bitmap.length; i++) out.push(bitmap[i]);
+        // Feed lines (58mm no cutter)
+        for (let i = 0; i < 5; i++) out.push(0x0A);
+        const bytes = new Uint8Array(out);
+        let binary = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length)));
+        }
+        host.innerHTML = '';
+        return { base64: btoa(binary), width: outW, height: outH, bytes: bytes.length, bytesPerRow };
+    }
+
+    async testPage() {
+        const company = await this.loadCompanyData();
+        const qrUrl = await this.qr('https://reparapp.es', 140);
+        return `
+        <style>${this.baseCss()}</style>
+        <div class="ap-doc ap-test-page android-print" style="width:80mm;padding:4mm;text-align:center;font-family:Arial;">
+            <div style="font-size:13pt;font-weight:800;">${this.esc(company.empresa || 'REPARAPP PREMIUM')}</div>
+            <div style="border-top:2px solid #111;margin:2mm 0;"></div>
+            <div style="font-size:12pt;font-weight:800;margin:2mm 0;">TEST DE IMPRESIÓN</div>
+            <div style="font-size:9pt;margin:1mm 0;">Conexión exitosa!</div>
+            <div style="font-size:8.5pt;margin:1mm 0;">Impresora: YHK-1128</div>
+            <div style="font-size:8.5pt;margin:1mm 0;">Tipo: Térmica 58mm · Ancho 32 caracteres</div>
+            <div style="font-size:8.5pt;margin:1mm 0;">ReparApp Premium · Windows</div>
+            <div style="border-top:1px solid #111;margin:2mm 0;"></div>
+            ${qrUrl ? `<img src="${qrUrl}" style="width:22mm;height:22mm;">` : ''}
+            <div style="font-size:8pt;margin-top:2mm;">¡Impresora funcionando correctamente!</div>
+        </div>`;
+    }
+
+    async directPrintViaConfig(html, opts = {}) {
+        try {
+            const rawConn = await db.getConfig('pos_connection_type') || 'system';
+            const conn = window.printer?.normalizeConnectionType ? window.printer.normalizeConnectionType(rawConn) : String(rawConn).toLowerCase();
+            const paperType = window.printer?.normalizePaperType ? window.printer.normalizePaperType(await db.getConfig('pos_printer_type') || '58mm') : '58mm';
+            const widthPx = paperType === '80mm' ? 576 : 384;
+            if (conn === 'bluetooth') {
+                let com = window.printer?.normalizeComPort ? window.printer.normalizeComPort(await db.getConfig('pos_printer_com') || '') : String(await db.getConfig('pos_printer_com') || '').toUpperCase();
+                if (!com && window.api?.printer?.listComPorts) {
+                    const det = await window.api.printer.listComPorts();
+                    const bt = (det?.ports || []).find(p => p.bluetooth && p.outgoing) || (det?.ports || []).find(p => p.bluetooth) || (det?.ports || [])[0];
+                    if (bt?.port) {
+                        com = bt.port;
+                        await db.saveConfig('pos_printer_com', com);
+                    }
+                }
+                if (!com) {
+                    app.showToast('No hay puerto COM Bluetooth. Empareja la impresora en Windows.', 'error');
+                    return { handled: true, success: false, error: 'Sin puerto COM' };
+                }
+                const baud = parseInt(await db.getConfig('pos_printer_baud') || '9600', 10) || 9600;
+                const esc = await this.rasterizeToEscPos(html, { widthPx });
+                const res = await window.api.printer.printComBytes(com, esc.base64, baud);
+                if (res.success) {
+                    console.log('Raster ESC/POS enviado:', { com, baud, width: esc.width, height: esc.height, bytes: esc.bytes });
+                    app.showToast(`Ticket enviado a impresora Bluetooth (${com})`, 'success');
+                } else {
+                    app.showToast('Error de impresión ' + com + ': ' + res.error, 'error');
+                }
+                return { handled: true, ...res, meta: esc };
+            }
+            if (conn === 'wifi') {
+                const ip = await db.getConfig('pos_printer_ip');
+                const port = parseInt(await db.getConfig('pos_printer_port') || '9100', 10) || 9100;
+                if (!ip) {
+                    app.showToast('Configura la IP de la impresora WiFi', 'error');
+                    return { handled: true, success: false, error: 'Sin IP' };
+                }
+                const esc = await this.rasterizeToEscPos(html, { widthPx });
+                const res = await window.api.printer.printWifiBytes(ip, port, esc.base64);
+                if (res.success) app.showToast('Ticket enviado a impresora WiFi', 'success');
+                else app.showToast('Error WiFi: ' + res.error, 'error');
+                return { handled: true, ...res, meta: esc };
+            }
+            return { handled: false };
+        } catch (e) {
+            console.error('directPrintViaConfig error:', e);
+            app.showToast('Error de impresión: ' + (e.message || e), 'error');
+            return { handled: true, success: false, error: e.message };
+        }
+    }
+
+    async printDirect(html) {
+        try {
+            const res = await this.directPrintViaConfig(html);
+            if (res && res.handled) return res.success;
+            // Sistema: usar impresión del navegador/Electron con vista previa
+            await this.showPreview(html, 'Vista previa de impresión', {});
+            setTimeout(() => window.print(), 300);
+            return true;
+        } catch (e) {
+            app.showToast('Error de impresión: ' + (e.message || e), 'error');
+            return false;
+        }
+    }
+
     async openStockLabelDialog(itemId) {
         const p = await db.getProduct(itemId) || await db.get('products', itemId);
         if (!p) return app.showToast('Producto no encontrado', 'error');
