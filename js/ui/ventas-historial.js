@@ -304,7 +304,22 @@ class VentasHistorialUI {
             synced: false
         };
 
-        const saved = await db.saveFactura(refund);
+        let saved = await db.saveFactura(refund);
+        try {
+            if (window.VerifactuHasher && ['FAC', 'T', 'FR'].includes(VerifactuHasher._tipoDocumento(saved))) {
+                saved.desglose_iva = VerifactuHasher.serializarDesgloseIva(VerifactuHasher.calcularDesgloseIva(saved));
+                saved.desgloseIva = saved.desglose_iva;
+                await db.saveFactura(saved);
+                saved = await db.getFactura(saved.id) || saved;
+                const prevEvento = await db.getLastVerifactuEvento(saved.sucursal_id || saved.sucursalId || null);
+                const eventoFiscal = await VerifactuHasher.generarEventoFiscalDesdeFactura(saved, 'RECTIFICACION', motivoFiscal || 'I4', prevEvento);
+                await db.addVerifactuEvento(eventoFiscal);
+                saved.hashVerifactu = eventoFiscal.hashEvento;
+                saved.verifactuSecuencia = eventoFiscal.secuencia;
+                saved.hashEventoId = eventoFiscal.id;
+                await db.saveFactura(saved);
+            }
+        } catch (vfErr) { console.warn('Refund Veri*Factu error:', vfErr); }
         original.rectificada = true;
         original.rectificada_por = saved.id;
         await db.saveFactura(original);
