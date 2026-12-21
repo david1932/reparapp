@@ -384,7 +384,7 @@ class ManagerUI {
                 const accent = isAnnual ? 'var(--cyber-pink)' : (s.netProfit >= 0 ? 'var(--cyber-green)' : 'var(--danger)');
                 const title = isAnnual ? `RESUMEN ANUAL ${s.year}` : `TRIMESTRE ${s.quarter}T ${s.year}`;
                 const taxLabel = s.modelo130Exento ? '130 exento' : `${s.mode === 'sociedad' ? 'IS' : fiscalMode === 'international' ? 'Tax2' : 'IRPF 130'} ${fmt(s.model130Result)}`;
-                return `<div class="gestor-fiscal-card" data-period="${isAnnual ? 'Anual' : s.quarter + 'T'}" style="background:#090919;border:1px solid ${accent};border-radius:10px;padding:14px;cursor:pointer;box-shadow:0 0 12px rgba(0,240,255,.08);">
+                return `<div class="gestor-fiscal-card" data-year="${s.year}" data-quarter="${isAnnual ? 0 : s.quarter}" data-period="${isAnnual ? 'Anual' : s.quarter + 'T'}" style="background:#090919;border:1px solid ${accent};border-radius:10px;padding:14px;cursor:pointer;box-shadow:0 0 12px rgba(0,240,255,.08);">
                     <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
                         <div>
                             <div style="font-size:.85rem;font-weight:800;color:var(--cyber-cyan);letter-spacing:.8px;">${title}</div>
@@ -393,20 +393,158 @@ class ManagerUI {
                         </div>
                         <div style="text-align:right;">
                             <div style="font-size:1.25rem;font-weight:900;color:${accent};">${fmt(s.netProfit)}</div>
-                            <div style="font-size:.7rem;color:var(--text-muted);">Resultado</div>
+                            <div style="font-size:.7rem;color:var(--text-muted);">Resultado · pulsar para detalle</div>
                         </div>
                     </div>
                 </div>`;
             };
-            host.innerHTML = cardHtml(annual, true) + summaries.map(s => cardHtml(s, false)).join('');
+            const selectedAnnual = !!this.isAnnualView;
+            const selectedQ = parseInt(this.currentQuarter, 10) || 1;
+            if (selectedAnnual) {
+                host.innerHTML = cardHtml(annual, true) + summaries.map(s => cardHtml(s, false)).join('');
+            } else {
+                const current = summaries.find(s => s.quarter === selectedQ);
+                host.innerHTML = current ? cardHtml(current, false) : `<div style="color:var(--text-secondary);text-align:center;padding:20px;">Sin datos para ${selectedQ}T ${year}</div>`;
+            }
             host.querySelectorAll('.gestor-fiscal-card').forEach(card => {
                 card.addEventListener('click', () => {
-                    const p = card.dataset.period || 'Anual';
-                    this.setGestorPeriod(p);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    const y = parseInt(card.dataset.year, 10) || year;
+                    const q = parseInt(card.dataset.quarter, 10) || 0;
+                    this.openPeriodDetail(y, q);
                 });
             });
         } catch (e) { console.warn('renderGestorQuarterCards', e); }
+    }
+
+    async openPeriodDetail(year, quarter = 0) {
+        try {
+            document.getElementById('modal-period-detail')?.remove();
+            const y = Number(year) || this.currentYear;
+            const qNum = Number(quarter) || 0;
+            const isAnnual = qNum === 0;
+            const isIntl = (await db.getConfig('accounting_mode') || 'spain') === 'international';
+            const taxEntity = await db.getConfig('tax_entity') || 'autonomo';
+            const fiscalMode = isIntl ? 'international' : (taxEntity === 'sociedad' ? 'sociedad' : 'autonomo');
+            const irpfCfg = parseFloat(await db.getConfig('tax_irpf'));
+            const intlYield = parseFloat(await db.getConfig('intl_yield_tax'));
+            const irpfRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (irpfCfg || 20) : 20);
+            const yieldTaxRate = fiscalMode === 'sociedad' ? (irpfCfg || 25) : (fiscalMode === 'international' ? (Number.isFinite(intlYield) ? intlYield : 20) : 20);
+            const fe = new FiscalEngine();
+            const summaries = await fe.calculateYearSummaries(y, fiscalMode, irpfRate, { yieldTaxRate });
+            const summary = isAnnual ? await fe.calculateAnnualSummary(y, fiscalMode, irpfRate, { yieldTaxRate }) : summaries.find(s => s.quarter === qNum);
+            const fmt = (n) => this.formatPrice(FiscalEngine.round2(n));
+            const title = isAnnual ? `RESUMEN ANUAL ${y}` : `${qNum}T ${y}`;
+            const [start, end] = isAnnual ? [FiscalEngine.startOfYear(y), FiscalEngine.endOfYear(y)] : [FiscalEngine.startOfQuarter(y, qNum), FiscalEngine.endOfQuarter(y, qNum)];
+            const inRange = (d) => { const ms = new Date(d).getTime(); return ms >= start && ms <= end; };
+            const allFacturas = this._filterBranchData(await db.getAllFacturas()).filter(f => FiscalEngine.esFacturaComputable(f) && inRange(f.fecha));
+            const allExtra = this._filterBranchData(await db.getAllIngresosExtra()).filter(i => !FiscalEngine.isFiscalExcluded(i) && inRange(i.fecha));
+            const allGastos = this._filterBranchData(await db.getAllGastos()).filter(g => !FiscalEngine.isFiscalExcluded(g) && inRange(g.fecha));
+            const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+            let c303 = null, c130 = null;
+            if (!isAnnual) {
+                const c3 = await db.getFiscalClosing(sid, y, qNum, '303').catch(() => null);
+                const c1 = await db.getFiscalClosing(sid, y, qNum, '130').catch(() => null);
+                c303 = c3 && (!c3.reopenedAt || Number(c3.reopenedAt) === 0) ? c3 : null;
+                c130 = c1 && (!c1.reopenedAt || Number(c1.reopenedAt) === 0) ? c1 : null;
+            }
+            const dev303 = c303 ? FiscalEngine.round2((summary?.model303Result || 0) - FiscalEngine.num(c303.importePresentado ?? c303.importe_presentado, 0)) : 0;
+            const dev130 = c130 ? FiscalEngine.round2((summary?.model130Result || 0) - FiscalEngine.num(c130.importePresentado ?? c130.importe_presentado, 0)) : 0;
+            const hasDev = Math.abs(dev303) >= 0.01 || Math.abs(dev130) >= 0.01;
+            const incomesHtml = [
+                ...allFacturas.map(f => ({ fecha: f.fecha, ref: f.numero || f.id, nombre: f.cliente_nombre || 'Factura', base: FiscalEngine.baseFactura(f), iva: FiscalEngine.ivaFactura(f), total: FiscalEngine.num(f.total, 0) })),
+                ...allExtra.map(i => ({ fecha: i.fecha, ref: i.nfactura || 'Manual', nombre: i.cliente || i.origen || 'Ingreso', base: FiscalEngine.baseIngreso(i), iva: FiscalEngine.ivaIngreso(i), total: FiscalEngine.num(i.total, 0) }))
+            ].sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+            const gastosHtml = allGastos.map(g => ({ fecha: g.fecha, nombre: g.proveedor || '', concepto: g.concepto || '', base: FiscalEngine.baseGasto(g), iva: FiscalEngine.ivaGasto(g), total: FiscalEngine.num(g.total, 0) })).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+            const listIncome = incomesHtml.length ? incomesHtml.map(i => `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 10px;border-bottom:1px solid var(--border-color);font-size:.82rem;"><div><b>${this.escapeHtml(i.ref)}</b> · ${new Date(i.fecha).toLocaleDateString('es-ES')}<div style="color:var(--text-secondary);font-size:.75rem;">${this.escapeHtml(i.nombre)}</div></div><div style="text-align:right;white-space:nowrap;"><b>${fmt(i.total)}</b><div style="color:var(--text-secondary);font-size:.72rem;">Base ${fmt(i.base)} · IVA ${fmt(i.iva)}</div></div></div>`).join('') : `<div style="padding:18px;color:var(--text-secondary);text-align:center;">Sin ingresos en el periodo</div>`;
+            const listGastos = gastosHtml.length ? gastosHtml.map(g => `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 10px;border-bottom:1px solid var(--border-color);font-size:.82rem;"><div><b>${this.escapeHtml(g.nombre)}</b> · ${new Date(g.fecha).toLocaleDateString('es-ES')}<div style="color:var(--text-secondary);font-size:.75rem;">${this.escapeHtml(String(g.concepto).slice(0, 80))}</div></div><div style="text-align:right;white-space:nowrap;"><b>${fmt(g.total)}</b><div style="color:var(--text-secondary);font-size:.72rem;">Base ${fmt(g.base)} · IVA ${fmt(g.iva)}</div></div></div>`).join('') : `<div style="padding:18px;color:var(--text-secondary);text-align:center;">Sin gastos en el periodo</div>`;
+            const overlay = document.createElement('div');
+            overlay.id = 'modal-period-detail';
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:10055;padding:14px;';
+            overlay.innerHTML = `
+                <div style="background:var(--bg-primary);border:1px solid var(--cyber-cyan);border-radius:12px;max-width:820px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-shadow:0 0 25px rgba(0,240,255,.2);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+                        <h3 style="margin:0;color:var(--cyber-cyan);font-size:1.05rem;font-weight:800;letter-spacing:.6px;">${title}</h3>
+                        <button type="button" id="detail-close" style="background:none;border:none;color:var(--text-secondary);font-size:1.6rem;line-height:1;cursor:pointer;">&times;</button>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                        <button type="button" class="btn btn-secondary btn-sm" data-detail-export="csv">📊 Exportar CSV</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-detail-export="events">🧾 CSV Eventos VeriFactu</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-detail-export="annual">📊 Informe anual 390/190 CSV</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-detail-export="pdf">📄 Exportar PDF</button>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px;">
+                        <div style="background:#090919;border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:.7rem;color:var(--text-secondary);">INGRESOS</div><div style="font-weight:800;color:var(--cyber-green);">${fmt(summary?.income || 0)}</div></div>
+                        <div style="background:#090919;border:1px solid rgba(255,0,85,.25);border-radius:8px;padding:10px;"><div style="font-size:.7rem;color:var(--text-secondary);">GASTOS</div><div style="font-weight:800;color:var(--cyber-pink);">${fmt(summary?.expenses || 0)}</div></div>
+                        <div style="background:#090919;border:1px solid rgba(57,255,20,.25);border-radius:8px;padding:10px;"><div style="font-size:.7rem;color:var(--text-secondary);">RESULTADO</div><div style="font-weight:800;color:${(summary?.netProfit || 0) >= 0 ? 'var(--cyber-green)' : 'var(--danger)'};">${fmt(summary?.netProfit || 0)}</div></div>
+                        <div style="background:#090919;border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:.7rem;color:var(--text-secondary);">IVA 303</div><div style="font-weight:800;color:var(--cyber-cyan);">${fmt(summary?.model303Result || 0)}</div></div>
+                        <div style="background:#090919;border:1px solid rgba(255,0,85,.25);border-radius:8px;padding:10px;"><div style="font-size:.7rem;color:var(--text-secondary);">${summary?.modelo130Exento ? '130 EXENTO' : (fiscalMode === 'sociedad' ? 'IS' : 'IRPF 130')}</div><div style="font-weight:800;color:var(--cyber-pink);">${fmt(summary?.model130Result || 0)}</div></div>
+                    </div>
+                    ${!isAnnual ? `
+                    <div style="border:1px solid ${(c303 || c130) ? 'var(--cyber-green)' : 'var(--border-color)'};border-radius:8px;padding:10px 12px;margin-bottom:12px;background:${(c303 || c130) ? 'rgba(57,255,20,.04)' : 'rgba(255,255,255,.02)'};font-size:.8rem;">
+                        <div style="font-weight:700;margin-bottom:6px;color:${(c303 || c130) ? 'var(--cyber-green)' : 'var(--text-secondary)'};">${(c303 || c130) ? '✅ Periodo presentado en Hacienda' : '🔒 Periodo pendiente de presentar'}</div>
+                        ${c303 ? `<div>303 presentado: <b>${fmt(c303.importePresentado)}</b></div>` : ''}
+                        ${c130 ? `<div>130 presentado: <b>${fmt(c130.importePresentado)}</b></div>` : ''}
+                        ${(c303?.referencia || c130?.referencia) ? `<div style="color:var(--text-secondary);">Ref: ${this.escapeHtml(c303?.referencia || c130?.referencia)}</div>` : ''}
+                        ${hasDev ? `<div style="color:#f59e0b;margin-top:4px;">⚠️ Posible complementaria: 303 ${fmt(dev303)} · 130 ${fmt(dev130)}</div>` : ''}
+                        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                            ${(!c303 && !c130) ? `<button type="button" id="detail-close-period" class="btn btn-sm btn-primary">🔒 Cerrar periodo (303 + 130)</button>` : ''}
+                            ${c303 ? `<button type="button" class="btn btn-sm btn-secondary detail-reopen" data-tipo="303">🔓 Reabrir 303</button>` : ''}
+                            ${c130 ? `<button type="button" class="btn btn-sm btn-secondary detail-reopen" data-tipo="130">🔓 Reabrir 130</button>` : ''}
+                        </div>
+                    </div>` : ''}
+                    <div style="display:flex;gap:8px;margin-bottom:8px;">
+                        <button type="button" id="detail-tab-income" class="btn btn-sm" style="border:1px solid var(--cyber-green);color:var(--cyber-green);background:rgba(57,255,20,.12);">Ingresos (${incomesHtml.length})</button>
+                        <button type="button" id="detail-tab-expense" class="btn btn-sm btn-secondary">Gastos (${gastosHtml.length})</button>
+                    </div>
+                    <div id="detail-income-list" style="max-height:260px;overflow:auto;border:1px solid var(--border-color);border-radius:8px;">${listIncome}</div>
+                    <div id="detail-expense-list" style="display:none;max-height:260px;overflow:auto;border:1px solid var(--border-color);border-radius:8px;">${listGastos}</div>
+                </div>`;
+            document.body.appendChild(overlay);
+            const close = () => overlay.remove();
+            overlay.querySelector('#detail-close').onclick = close;
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+            overlay.querySelector('#detail-tab-income').onclick = () => {
+                overlay.querySelector('#detail-income-list').style.display = 'block';
+                overlay.querySelector('#detail-expense-list').style.display = 'none';
+                overlay.querySelector('#detail-tab-income').style.background = 'rgba(57,255,20,.12)';
+                overlay.querySelector('#detail-tab-income').style.color = 'var(--cyber-green)';
+                overlay.querySelector('#detail-tab-expense').style.background = 'transparent';
+                overlay.querySelector('#detail-tab-expense').style.color = 'var(--text-secondary)';
+            };
+            overlay.querySelector('#detail-tab-expense').onclick = () => {
+                overlay.querySelector('#detail-income-list').style.display = 'none';
+                overlay.querySelector('#detail-expense-list').style.display = 'block';
+                overlay.querySelector('#detail-tab-expense').style.background = 'rgba(255,0,85,.12)';
+                overlay.querySelector('#detail-tab-expense').style.color = 'var(--cyber-pink)';
+                overlay.querySelector('#detail-tab-income').style.background = 'transparent';
+                overlay.querySelector('#detail-tab-income').style.color = 'var(--text-secondary)';
+            };
+            overlay.querySelectorAll('[data-detail-export]').forEach(btn => btn.onclick = async () => {
+                const type = btn.dataset.detailExport;
+                try {
+                    if (type === 'csv') await this.exportFiscalCSV(y, qNum);
+                    else if (type === 'events') await this.exportEventosVeriFactuCSV(y, qNum);
+                    else if (type === 'annual') await this.exportAnnualTaxReportCSV(y);
+                    else if (type === 'pdf') await window.ReportExporter.exportFiscalPdf(y, isAnnual ? ('Año ' + y) : (`${qNum}T ${y}`));
+                } catch (e) { app.showToast('Error exportando: ' + (e.message || e), 'error'); }
+            });
+            overlay.querySelector('#detail-close-period')?.addEventListener('click', () => {
+                close();
+                this.openClosePeriodDialog(y, qNum, summary);
+            });
+            overlay.querySelectorAll('.detail-reopen').forEach(btn => btn.onclick = async () => {
+                const tipo = btn.dataset.tipo;
+                const c = tipo === '303' ? c303 : c130;
+                if (!c) return;
+                const motivo = prompt('Motivo de reapertura (queda registrado):', 'Reapertura para corrección');
+                if (motivo === null) return;
+                await this.reabrirPeriodoFiscal(c, motivo);
+                close();
+            });
+        } catch (e) {
+            console.error('openPeriodDetail', e);
+            app.showToast('Error abriendo detalle: ' + (e.message || e), 'error');
+        }
     }
 
     async renderBienesTab() {
