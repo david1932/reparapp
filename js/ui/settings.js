@@ -285,8 +285,93 @@ class SettingsUI {
             const hint = document.getElementById('pos-printer-com-hint');
             if (hint) hint.textContent = ports.map(p => `${p.port}: ${p.name}${p.outgoing ? ' (salida)' : ''}`).join(' | ');
             app.showToast('Puerto detectado: ' + bt.port + ' (' + (bt.name || 'Bluetooth') + ')', 'success');
+            await this.refreshPrinterDiagnostics();
         } catch (e) {
             app.showToast('Error detectando puertos COM: ' + (e.message || e), 'error');
+        }
+    }
+
+    async refreshPrinterDiagnostics() {
+        if (window.universalPrinter) return await window.universalPrinter.refreshSettingsUI();
+        return null;
+    }
+
+    async openBluetoothSettings() {
+        try {
+            if (window.api?.openExternal) window.api.openExternal('ms-settings:bluetooth');
+            else window.open('ms-settings:bluetooth');
+        } catch (e) {
+            app.showToast('Abre Configuración de Windows → Bluetooth y dispositivos', 'info');
+        }
+    }
+
+    async detectSystemPrinters() {
+        const diag = await this.refreshPrinterDiagnostics();
+        if (!diag) return;
+        const el = document.getElementById('pos-printer-name');
+        if (el && !el.value) {
+            const candidate = diag.detected.thermalPrinters[0]?.name || diag.detected.defaultPrinter || diag.detected.realPrinters[0]?.name || '';
+            if (candidate) el.value = candidate;
+        }
+        if (diag.detected.windowsPrinters.length) {
+            app.showToast('Impresoras Windows detectadas: ' + diag.detected.windowsPrinters.length, 'success');
+        } else {
+            app.showToast('No se detectaron impresoras instaladas en Windows', 'warning');
+        }
+    }
+
+    async applySuggestedCom(port) {
+        const normalized = this.normalizePrinterCom(port);
+        if (!normalized) return;
+        const connEl = document.getElementById('pos-connection-type');
+        if (connEl) connEl.value = 'bluetooth';
+        const comEl = document.getElementById('pos-printer-com');
+        if (comEl) comEl.value = normalized;
+        this.togglePrinterConnectionFields();
+        await db.saveConfig('pos_connection_type', 'bluetooth');
+        await db.saveConfig('pos_printer_com', normalized);
+        app.showToast('Puerto Bluetooth configurado: ' + normalized, 'success');
+        await this.refreshPrinterDiagnostics();
+    }
+
+    async applySuggestedPrinter(name) {
+        if (!name) return;
+        const connEl = document.getElementById('pos-connection-type');
+        if (connEl) connEl.value = 'system';
+        const nameEl = document.getElementById('pos-printer-name');
+        if (nameEl) nameEl.value = name;
+        this.togglePrinterConnectionFields();
+        await db.saveConfig('pos_connection_type', 'system');
+        await db.saveConfig('pos_printer_name', name);
+        app.showToast('Impresora Windows configurada: ' + name, 'success');
+        await this.refreshPrinterDiagnostics();
+    }
+
+    async autoConfigurePrinter() {
+        if (!window.universalPrinter) return;
+        try {
+            const res = await window.universalPrinter.autoConfigure();
+            if (!res.success) {
+                app.showToast(res.error || 'No se detectaron impresoras', 'warning');
+                await this.refreshPrinterDiagnostics();
+                return;
+            }
+            const cfg = res.config;
+            const connEl = document.getElementById('pos-connection-type');
+            if (connEl) connEl.value = cfg.connectionType;
+            const comEl = document.getElementById('pos-printer-com');
+            if (comEl) comEl.value = cfg.comPort || '';
+            const nameEl = document.getElementById('pos-printer-name');
+            if (nameEl) nameEl.value = cfg.systemPrinter || '';
+            const paperEl = document.getElementById('pos-printer-type');
+            if (paperEl) paperEl.value = cfg.paperType || '58mm';
+            const baudEl = document.getElementById('pos-printer-baud');
+            if (baudEl) baudEl.value = String(cfg.baud || 9600);
+            this.togglePrinterConnectionFields();
+            app.showToast('Configurado: ' + res.routeLabel, 'success');
+            await this.refreshPrinterDiagnostics();
+        } catch (e) {
+            app.showToast('Error al configurar impresora: ' + (e.message || e), 'error');
         }
     }
 
@@ -861,6 +946,7 @@ class SettingsUI {
         if (elDrawerPin) elDrawerPin.value = String(await db.getConfig('cash_drawer_pin') || 2);
 
         this.togglePrinterConnectionFields();
+        setTimeout(() => this.refreshPrinterDiagnostics(), 100);
 
         // Cargar estado Bloqueo App
         const appLockEnabled = localStorage.getItem('app_locked_enabled') === 'true';
@@ -1079,6 +1165,11 @@ class SettingsUI {
 
     async testPrinter() {
         try {
+            if (window.universalPrinter) {
+                await window.universalPrinter.testPrint();
+                await this.refreshPrinterDiagnostics();
+                return;
+            }
             if (!window.printer) throw new Error('Módulo de impresión no disponible');
             if (window.AndroidPrintTemplates) {
                 const html = await window.AndroidPrintTemplates.testPage();

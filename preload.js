@@ -26,7 +26,12 @@ contextBridge.exposeInMainWorld('api', {
         printCom: (comPort, rawText, baudRate = 9600) => ipcRenderer.invoke('printer:print-com', comPort, rawText, baudRate),
         printComBytes: (comPort, base64Data, baudRate = 9600) => ipcRenderer.invoke('printer:print-com-bytes', comPort, base64Data, baudRate),
         printWifiBytes: (ip, port, base64Data) => ipcRenderer.invoke('printer:print-wifi-bytes', ip, port, base64Data),
-        listComPorts: () => ipcRenderer.invoke('printer:list-com-ports')
+        listComPorts: () => ipcRenderer.invoke('printer:list-com-ports'),
+        listWindowsPrinters: () => ipcRenderer.invoke('printer:list-windows-printers'),
+        getBluetoothState: () => ipcRenderer.invoke('printer:get-bluetooth-state'),
+        printSystemRaw: (printerName, base64Data, docName) => ipcRenderer.invoke('printer:print-system-raw', printerName, base64Data, docName),
+        printSystemHtml: (printerName, html, opts) => ipcRenderer.invoke('printer:print-system-html', printerName, html, opts),
+        testRoute: (payload) => ipcRenderer.invoke('printer:test-route', payload)
     },
     security: {
         checkOSSecurity: () => ipcRenderer.invoke('security:check-os')

@@ -883,20 +883,6 @@ class AndroidPrintTemplates {
         }
     }
 
-    async printDirect(html) {
-        try {
-            if (window.printer && window.printer.print) {
-                await window.printer.print(html);
-                return;
-            }
-            // Fallback: mostrar preview para imprimir por sistema
-            await this.showPreview(html, 'Vista previa de impresión', {});
-            setTimeout(() => window.print(), 250);
-        } catch (e) {
-            app.showToast('Error de impresión: ' + (e.message || e), 'error');
-        }
-    }
-
     // ============================================================
     // DIÁLOGOS DE FORMATO (equivalentes Android)
     // ============================================================
@@ -1102,6 +1088,10 @@ class AndroidPrintTemplates {
     }
 
     async directPrintViaConfig(html, opts = {}) {
+        if (window.universalPrinter) {
+            const res = await window.universalPrinter.print(html, opts);
+            return { handled: true, ...res };
+        }
         try {
             const rawConn = await db.getConfig('pos_connection_type') || 'system';
             const conn = window.printer?.normalizeConnectionType ? window.printer.normalizeConnectionType(rawConn) : String(rawConn).toLowerCase();
@@ -1153,7 +1143,11 @@ class AndroidPrintTemplates {
         }
     }
 
-    async printDirect(html) {
+    async printDirect(html, opts = {}) {
+        if (window.universalPrinter) {
+            const res = await window.universalPrinter.print(html, opts);
+            return !!res.success;
+        }
         try {
             const res = await this.directPrintViaConfig(html);
             if (res && res.handled) return res.success;

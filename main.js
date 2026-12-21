@@ -695,6 +695,269 @@ ipcMain.handle('printer:print-wifi-bytes', async (event, ip, port, base64Data) =
     });
 });
 
+ipcMain.handle('printer:list-windows-printers', async () => {
+    if (process.platform !== 'win32') return { success: false, printers: [], defaultPrinter: '', error: 'Solo Windows' };
+    const tempScript = path.join(app.getPath('temp'), `list_printers_${Date.now()}.ps1`);
+    const ps = [
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
+        "$ErrorActionPreference='SilentlyContinue'",
+        "$list = @(Get-CimInstance Win32_Printer | ForEach-Object {",
+        "  [PSCustomObject]@{ name=$_.Name; driver=$_.DriverName; port=$_.PortName; isDefault=[bool]$_.Default; shared=[bool]$_.Shared; offline=[bool]$_.WorkOffline; status=[int]$_.PrinterStatus; network=[bool]$_.Network }",
+        "})",
+        "$def = ($list | Where-Object { $_.isDefault } | Select-Object -First 1).name",
+        "[PSCustomObject]@{ printers=$list; defaultPrinter=$def } | ConvertTo-Json -Compress -Depth 4"
+    ].join('\n');
+    try {
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 10000, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                if (error) return resolve({ success: false, printers: [], defaultPrinter: '', error: error.message });
+                try {
+                    const txt = String(stdout || '').replace(/^\uFEFF/, '').trim() || '{}';
+                    const parsed = JSON.parse(txt);
+                    let printers = parsed.printers ?? parsed;
+                    if (!Array.isArray(printers)) printers = printers ? [printers] : [];
+                    resolve({ success: true, printers, defaultPrinter: parsed.defaultPrinter || (printers.find(p => p.isDefault)?.name || '') });
+                } catch (e) {
+                    resolve({ success: false, printers: [], defaultPrinter: '', error: 'Respuesta inválida: ' + e.message });
+                }
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, printers: [], defaultPrinter: '', error: e.message };
+    }
+});
+
+ipcMain.handle('printer:get-bluetooth-state', async () => {
+    if (process.platform !== 'win32') return { success: false, bluetoothOn: false, radios: [], error: 'Solo Windows' };
+    const tempScript = path.join(app.getPath('temp'), `bt_state_${Date.now()}.ps1`);
+    const ps = [
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+        "$null = [Windows.Devices.Radios.Radio, Windows.Devices.Radios, ContentType=WindowsRuntime]",
+        "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+        "$op = [Windows.Devices.Radios.Radio]::GetRadiosAsync()",
+        "$task = $asTask.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]).Invoke($null, @($op))",
+        "$task.Wait(8000) | Out-Null",
+        "$out = @()",
+        "foreach($r in $task.Result){ $out += [PSCustomObject]@{ name=$r.Name; kind=$r.Kind.ToString(); state=$r.State.ToString() } }",
+        "ConvertTo-Json -InputObject $out -Compress"
+    ].join('\n');
+    try {
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 12000, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                if (error) return resolve({ success: false, bluetoothOn: false, radios: [], error: error.message });
+                try {
+                    const txt = String(stdout || '').replace(/^\uFEFF/, '').trim() || '[]';
+                    const parsed = JSON.parse(txt);
+                    const radios = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+                    const bt = radios.find(r => (r.kind || '').toLowerCase() === 'bluetooth');
+                    resolve({ success: true, bluetoothOn: bt ? String(bt.state).toLowerCase() === 'on' : false, radios, error: null });
+                } catch (e) {
+                    resolve({ success: false, bluetoothOn: false, radios: [], error: e.message });
+                }
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, bluetoothOn: false, radios: [], error: e.message };
+    }
+});
+
+ipcMain.handle('printer:print-system-raw', async (event, printerName, base64Data, docName = 'ReparApp Premium') => {
+    if (!printerName) return { success: false, error: 'Selecciona una impresora de Windows' };
+    const tempFile = path.join(app.getPath('temp'), `system_raw_${Date.now()}.bin`);
+    const tempScript = path.join(app.getPath('temp'), `system_raw_${Date.now()}.ps1`);
+    try {
+        const data = Buffer.from(String(base64Data || ''), 'base64');
+        if (!data.length) return { success: false, error: 'Datos de impresión vacíos' };
+        fs.writeFileSync(tempFile, data);
+        const safePrinter = String(printerName).replace(/'/g, "''");
+        const safeFile = tempFile.replace(/'/g, "''");
+        const safeDoc = String(docName || 'ReparApp Premium').replace(/'/g, "''");
+        const ps = [
+            "$ErrorActionPreference='Stop'",
+            `$printer='${safePrinter}'`,
+            `$file='${safeFile}'`,
+            `$doc='${safeDoc}'`,
+            "Add-Type -TypeDefinition @\"",
+            "using System;",
+            "using System.Runtime.InteropServices;",
+            "public class RawPrinterHelper {",
+            "  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]",
+            "  public struct DOCINFOW { [MarshalAs(UnmanagedType.LPWStr)] public string pDocName; [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile; [MarshalAs(UnmanagedType.LPWStr)] public string pDataType; }",
+            "  [DllImport(\"winspool.drv\", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool OpenPrinter(string name, out IntPtr h, IntPtr pd);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true)] public static extern bool ClosePrinter(IntPtr h);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool StartDocPrinter(IntPtr h, int level, ref DOCINFOW di);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true)] public static extern bool EndDocPrinter(IntPtr h);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true)] public static extern bool StartPagePrinter(IntPtr h);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true)] public static extern bool EndPagePrinter(IntPtr h);",
+            "  [DllImport(\"winspool.drv\", SetLastError=true)] public static extern bool WritePrinter(IntPtr h, IntPtr bytes, int count, out int written);",
+            "  public static bool Send(string printerName, byte[] data, string docName) {",
+            "    IntPtr h;",
+            "    if (!OpenPrinter(printerName, out h, IntPtr.Zero)) return false;",
+            "    try {",
+            "      DOCINFOW di = new DOCINFOW(); di.pDocName = docName; di.pDataType = \"RAW\";",
+            "      if (!StartDocPrinter(h, 1, ref di)) return false;",
+            "      try {",
+            "        if (!StartPagePrinter(h)) return false;",
+            "        IntPtr p = Marshal.AllocCoTaskMem(data.Length);",
+            "        try {",
+            "          Marshal.Copy(data, 0, p, data.Length);",
+            "          int written = 0;",
+            "          bool ok = WritePrinter(h, p, data.Length, out written);",
+            "          EndPagePrinter(h);",
+            "          return ok && written == data.Length;",
+            "        } finally { Marshal.FreeCoTaskMem(p); }",
+            "      } finally { EndDocPrinter(h); }",
+            "    } finally { ClosePrinter(h); }",
+            "  }",
+            "}",
+            "\"@",
+            "$bytes=[System.IO.File]::ReadAllBytes($file)",
+            "if(-not [RawPrinterHelper]::Send($printer, $bytes, $doc)){ throw 'No se pudo enviar a la cola de impresion de Windows (impresora no disponible o sin permisos)' }"
+        ].join('\n').replace(/\u0000/g, '');
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 20000, windowsHide: true }, (error, stdout, stderr) => {
+                try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (e) {}
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                if (error) resolve({ success: false, error: (stderr && String(stderr).trim()) || error.message });
+                else resolve({ success: true });
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('printer:print-system-html', async (event, printerName, html, opts = {}) => {
+    const tempHtml = path.join(app.getPath('temp'), `system_print_${Date.now()}.html`);
+    let printWin = null;
+    try {
+        const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page { size: ${opts.cssPageSize || 'A4'}; margin: 0; } html,body{margin:0;padding:0;background:#fff;}</style></head><body>${html}</body></html>`;
+        fs.writeFileSync(tempHtml, fullHtml, 'utf8');
+        printWin = new BrowserWindow({
+            show: false, width: 900, height: 1200,
+            webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false }
+        });
+        await printWin.loadFile(tempHtml);
+        await new Promise(r => setTimeout(r, 350));
+        return await new Promise((resolve) => {
+            let done = false;
+            const finish = (res) => {
+                if (done) return; done = true;
+                try { if (printWin && !printWin.isDestroyed()) printWin.close(); } catch (_) {}
+                try { if (fs.existsSync(tempHtml)) fs.unlinkSync(tempHtml); } catch (_) {}
+                resolve(res);
+            };
+            const printOpts = {
+                silent: true,
+                printBackground: true,
+                margins: { marginType: 'none' },
+                copies: parseInt(opts.copies, 10) || 1
+            };
+            if (opts.landscape) printOpts.landscape = true;
+            if (opts.pageSize) {
+                if (typeof opts.pageSize === 'string') printOpts.pageSize = opts.pageSize;
+                else if (opts.pageSize.widthMm && opts.pageSize.heightMm) {
+                    printOpts.pageSize = { width: Math.round(opts.pageSize.widthMm * 1000), height: Math.round(opts.pageSize.heightMm * 1000) };
+                }
+            }
+            if (printerName) printOpts.deviceName = printerName;
+            try {
+                printWin.webContents.print(printOpts, (success, failureReason) => {
+                    finish({ success: !!success, error: success ? null : (failureReason || 'Error de impresión del sistema') });
+                });
+            } catch (e) { finish({ success: false, error: e.message }); }
+            setTimeout(() => finish({ success: false, error: 'Tiempo de espera agotado en impresión del sistema' }), 30000);
+        });
+    } catch (e) {
+        try { if (printWin && !printWin.isDestroyed()) printWin.close(); } catch (_) {}
+        try { if (fs.existsSync(tempHtml)) fs.unlinkSync(tempHtml); } catch (_) {}
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('printer:test-route', async (event, payload = {}) => {
+    const conn = String(payload.connectionType || '').toLowerCase();
+    if (conn === 'bluetooth') {
+        const com = String(payload.comPort || '').trim().toUpperCase();
+        if (!/^COM\d+$/.test(com)) return { success: false, error: 'Puerto COM no válido' };
+        const tempScript = path.join(app.getPath('temp'), `test_com_${Date.now()}.ps1`);
+        const ps = [
+            "$ErrorActionPreference='Stop'",
+            `$sp = New-Object System.IO.Ports.SerialPort '${com}', 9600, ([System.IO.Ports.Parity]::None), 8, ([System.IO.Ports.StopBits]::One)`,
+            "$sp.Handshake = [System.IO.Ports.Handshake]::None",
+            "$sp.DtrEnable = $true; $sp.RtsEnable = $true",
+            "$sp.Open()",
+            "Start-Sleep -Milliseconds 150",
+            "$sp.Close()"
+        ].join('\n');
+        try {
+            fs.writeFileSync(tempScript, ps, 'utf8');
+            return await new Promise((resolve) => {
+                execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 8000, windowsHide: true }, (error, stdout, stderr) => {
+                    try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                    if (error) resolve({ success: false, error: (stderr && String(stderr).trim()) || error.message });
+                    else resolve({ success: true, message: 'Puerto ' + com + ' accesible' });
+                });
+            });
+        } catch (e) {
+            try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+            return { success: false, error: e.message };
+        }
+    }
+    if (conn === 'wifi') {
+        const net = require('net');
+        const ip = String(payload.ip || '').trim();
+        const port = parseInt(payload.port || 9100, 10) || 9100;
+        if (!ip) return { success: false, error: 'IP no configurada' };
+        return new Promise((resolve) => {
+            const sock = new net.Socket();
+            sock.setTimeout(4000);
+            sock.connect(port, ip, () => { sock.destroy(); resolve({ success: true, message: `Conexión TCP correcta ${ip}:${port}` }); });
+            sock.on('error', (e) => { sock.destroy(); resolve({ success: false, error: e.message }); });
+            sock.on('timeout', () => { sock.destroy(); resolve({ success: false, error: 'Tiempo de espera agotado' }); });
+        });
+    }
+    // system
+    if (process.platform !== 'win32') return { success: false, error: 'Solo Windows' };
+    const targetName = String(payload.printerName || '').replace(/'/g, "''");
+    const tempScript = path.join(app.getPath('temp'), `test_sysprinter_${Date.now()}.ps1`);
+    const ps = [
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
+        "$ErrorActionPreference='SilentlyContinue'",
+        `$name='${targetName}'`,
+        "$found = @(Get-CimInstance Win32_Printer | Where-Object { ($name -and $_.Name -eq $name) -or (-not $name -and $_.Default) })",
+        "if ($found.Count -eq 0) { Write-Output 'NOT_FOUND'; exit 2 }",
+        "Write-Output ('OK|' + $found[0].Name + '|' + $found[0].DriverName + '|' + $found[0].PortName)"
+    ].join('\n');
+    try {
+        fs.writeFileSync(tempScript, ps, 'utf8');
+        return await new Promise((resolve) => {
+            execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tempScript], { timeout: 8000, windowsHide: true }, (error, stdout) => {
+                try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (e) {}
+                const out = String(stdout || '').trim();
+                if (error || out.startsWith('NOT_FOUND')) {
+                    resolve({ success: false, error: payload.printerName ? `La impresora "${payload.printerName}" no existe en Windows` : 'No hay impresora predeterminada en Windows' });
+                } else {
+                    resolve({ success: true, message: 'Impresora Windows lista: ' + out.replace(/^OK\|/, '') });
+                }
+            });
+        });
+    } catch (e) {
+        try { if (fs.existsSync(tempScript)) fs.unlinkSync(tempScript); } catch (_) {}
+        return { success: false, error: e.message };
+    }
+});
+
 
 // --- AI Assistant (OpenAI-compatible: Ollama / llama.cpp / LM Studio / OpenAI) ---
 ipcMain.handle('ai:transcribe', async (event, payload = {}) => {

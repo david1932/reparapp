@@ -2930,11 +2930,16 @@
                             </div>
                         </div>
                         <div class="card-body">
+                            <div id="printer-universal-status" style="margin-bottom:12px;padding:10px 12px;border:1px dashed var(--border-color,#374151);border-radius:8px;font-size:.8rem;"></div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.autoConfigurePrinter()">✨ CONFIGURAR AUTOMÁTICO</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.refreshPrinterDiagnostics()">🔍 ANALIZAR IMPRESORAS</button>
+                            </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
                                 <div>
                                     <label for="pos-connection-type" style="font-size: 0.85rem; display: block; margin-bottom: 4px;" data-i18n="settings_printer_conn_label">Tipo de Conexión</label>
                                     <select id="pos-connection-type" class="form-select" style="padding: 8px; width: 100%;" onchange="window.settingsUI.togglePrinterConnectionFields()">
-                                        <option value="system">Predeterminado Sistema (OS)</option>
+                                        <option value="system">Windows / USB (Cola del sistema)</option>
                                         <option value="wifi">Red / WiFi (TCP/IP)</option>
                                         <option value="bluetooth">Bluetooth (Puerto COM)</option>
                                     </select>
@@ -2951,9 +2956,13 @@
                                 </div>
                             </div>
                             <div id="printer-field-system" class="printer-conn-field">
-                                <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Sistema)</label>
-                                <input type="text" id="pos-printer-name" class="form-input" placeholder="Ej: POS-58, XP-80C" style="padding: 8px; width: 100%;">
-                                <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Nombre exacto en Dispositivos e Impresoras de Windows</small>
+                                <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Windows)</label>
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <input type="text" id="pos-printer-name" class="form-input" list="windows-printers-datalist" placeholder="Ej: POS-58, XP-80C (vacío = predeterminada)" style="padding: 8px; flex:1;">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.detectSystemPrinters()">🔍 DETECTAR</button>
+                                </div>
+                                <datalist id="windows-printers-datalist"></datalist>
+                                <small id="pos-printer-name-hint" style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora instalada en Windows (térmica con cola RAW o normal A4). Vacío = predeterminada.</small>
                             </div>
                             <div id="printer-field-wifi" class="printer-conn-field" style="display: none; grid-template-columns: 3fr 1fr; gap: 15px;">
                                 <div>
@@ -5555,6 +5564,7 @@
     <script src="js/utils/verifactu-hasher.js"></script>
     <script src="js/utils/verifactu-qr-builder.js"></script>
     <script src="js/utils/print-templates.js"></script>
+    <script src="js/utils/universal-printer.js"></script>
     <script src="js/ui/invoices.js"></script>
     <script src="js/ui/inventory.js"></script>
     <script src="js/ui/appointments.js"></script>

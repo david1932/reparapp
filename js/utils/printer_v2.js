@@ -58,6 +58,9 @@ class Printer {
      */
     async openDrawer() {
         try {
+            if (window.universalPrinter?.openDrawer) {
+                return await window.universalPrinter.openDrawer();
+            }
             const printerName = await db.getConfig('pos_printer_name');
             if (!printerName) {
                 console.warn('Printer name for cash drawer not configured');
