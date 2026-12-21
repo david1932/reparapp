@@ -524,6 +524,9 @@ class InventoryUI {
                     </div>
                 </div>
                 <div class="card-footer">
+                    <button class="btn-icon btn-print-product-label" data-id="${product.id}" title="Imprimir etiqueta" style="color:var(--electric-cyan);">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                    </button>
                     <button class="btn-icon btn-movements-product" data-id="${product.id}" title="Ver movimientos" style="color:var(--text-muted);">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
                     </button>
@@ -554,6 +557,18 @@ class InventoryUI {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.deleteProduct(btn.dataset.id);
+            });
+        });
+
+        // Imprimir etiqueta de producto
+        document.querySelectorAll('.btn-print-product-label').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                try {
+                    if (window.AndroidPrintTemplates) {
+                        await window.AndroidPrintTemplates.openStockLabelDialog(btn.dataset.id);
+                    }
+                } catch (err) { console.error('Error label:', err); app.showToast('Error al generar etiqueta', 'error'); }
             });
         });
 

@@ -973,19 +973,19 @@ class RepairsUI {
             });
         });
 
-        // Imprimir Ticket
+        // Imprimir: selector de formatos Android (Ticket 80, Adhesivo 60x40, Mini 58, A4, Resguardo A5)
         document.querySelectorAll('[data-action="print"]').forEach(btn => {
             btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
                 const id = btn.dataset.id;
                 try {
-                    const reparacion = await db.getReparacion(id);
-                    if (reparacion) {
-                        const cliente = await db.getCliente(reparacion.cliente_id);
-                        if (window.printer) {
-                            window.printer.printRepairTicket(reparacion, cliente);
-                        } else {
-                            app.showToast('Error: Módulo de impresión no cargado', 'error');
+                    if (window.AndroidPrintTemplates) {
+                        await window.AndroidPrintTemplates.openRepairDialog(id);
+                    } else {
+                        const reparacion = await db.getReparacion(id);
+                        if (reparacion) {
+                            const cliente = await db.getCliente(reparacion.cliente_id);
+                            if (window.printer) window.printer.printRepairTicket(reparacion, cliente);
                         }
                     }
                 } catch (error) {
@@ -995,19 +995,19 @@ class RepairsUI {
             });
         });
 
-        // Imprimir Etiqueta
+        // Imprimir Etiqueta: mismo selector de formatos Android
         document.querySelectorAll('[data-action="print-label"]').forEach(btn => {
             btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
                 const id = btn.dataset.id;
                 try {
-                    const reparacion = await db.getReparacion(id);
-                    if (reparacion) {
-                        const cliente = await db.getCliente(reparacion.cliente_id);
-                        if (window.printer && window.printer.printLabel) {
-                            window.printer.printLabel(reparacion, cliente);
-                        } else {
-                            app.showToast('Error: Módulo de etiquetas no cargado', 'error');
+                    if (window.AndroidPrintTemplates) {
+                        await window.AndroidPrintTemplates.openRepairDialog(id);
+                    } else {
+                        const reparacion = await db.getReparacion(id);
+                        if (reparacion) {
+                            const cliente = await db.getCliente(reparacion.cliente_id);
+                            if (window.printer && window.printer.printLabel) window.printer.printLabel(reparacion, cliente);
                         }
                     }
                 } catch (error) {

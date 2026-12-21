@@ -904,20 +904,18 @@ class InvoicesUI {
             });
         });
 
-        // Imprimir Ticket
+        // Imprimir: selector de formato Android (Doc A4 / Recibo) con Vista, PDF e Impresión
         document.querySelectorAll('#facturas-grid .btn-print').forEach(btn => {
             btn.addEventListener('click', async (e) => {
-                e.stopPropagation(); // Evitar abrir modal
+                e.stopPropagation();
                 const id = btn.dataset.id;
                 try {
-                    const factura = await db.getFactura(id);
-                    if (factura) {
-                        const cliente = await db.getCliente(factura.cliente_id);
-                        if (window.printer) {
-                            window.printer.printInvoiceTicket(factura, cliente);
-                        } else {
-                            app.showToast(i18n.t('toast_err_print_module'), 'error');
-                        }
+                    if (window.AndroidPrintTemplates) {
+                        await window.AndroidPrintTemplates.openInvoiceDialog(id);
+                    } else {
+                        const factura = await db.getFactura(id);
+                        const cliente = factura?.cliente_id ? await db.getCliente(factura.cliente_id) : null;
+                        if (factura && window.printer) window.printer.printInvoiceTicket(factura, cliente);
                     }
                 } catch (error) {
                     console.error('Error printing invoice ticket:', error);
@@ -987,6 +985,29 @@ class InvoicesUI {
                 console.error('Error abriendo PDF guardado:', e);
                 // Si falla, continuar con generación normal
             }
+        }
+
+        // Plantilla Android (Doc A4 con modelo visual configurado)
+        if (window.AndroidPrintTemplates) {
+            const cliente = factura.cliente_id ? await db.getCliente(factura.cliente_id) : null;
+            let items = factura.items || factura.lineas || [];
+            if ((!items || !items.length) && factura.reparacion_id) {
+                try {
+                    const rep = await db.get('reparaciones', factura.reparacion_id);
+                    if (rep) {
+                        items = [{ concepto: rep.solucion || rep.problema || 'Reparación', cantidad: 1, precio: factura.subtotal || factura.baseImponible || factura.total, total: factura.total }];
+                        factura.lineas = items;
+                    }
+                } catch (_) {}
+            }
+            const company = await window.AndroidPrintTemplates.loadCompanyData();
+            const visualModel = await db.getConfig('invoice_visual_model') || 'MODERN';
+            const html = await window.AndroidPrintTemplates.invoiceA4(factura, cliente, company, { visualModel });
+            await window.AndroidPrintTemplates.showPreview(html, 'Factura ' + (factura.numero || factura.id), {
+                filename: `Factura_${factura.numero || factura.id}.pdf`,
+                widthMm: 210, heightMm: 297, formatName: 'a4'
+            });
+            return;
         }
 
         const cliente = await db.getCliente(factura.cliente_id);

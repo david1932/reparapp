@@ -18,19 +18,39 @@ class Printer {
      * @param {Object} reparacion 
      * @param {Object} cliente 
      */
-    printRepairTicket(reparacion, cliente) {
-        const ticketHTML = this.generateRepairTemplate(reparacion, cliente);
-        this.print(ticketHTML);
+    async printRepairTicket(reparacion, cliente) {
+        try {
+            if (window.AndroidPrintTemplates) {
+                const company = await window.AndroidPrintTemplates.loadCompanyData();
+                const html = await window.AndroidPrintTemplates.repairReceipt(reparacion, cliente, company);
+                return await this.print(html);
+            }
+            const ticketHTML = this.generateRepairTemplate(reparacion, cliente);
+            this.print(ticketHTML);
+        } catch (e) {
+            console.error('printRepairTicket error:', e);
+            app.showToast('Error al imprimir: ' + (e.message || e), 'error');
+        }
     }
 
     /**
-     * Imprime un ticket de factura
+     * Imprime un ticket de factura (formato Recibo 80mm Android)
      * @param {Object} factura 
      * @param {Object} cliente 
      */
-    printInvoiceTicket(factura, cliente) {
-        const ticketHTML = this.generateInvoiceTemplate(factura, cliente);
-        this.print(ticketHTML);
+    async printInvoiceTicket(factura, cliente) {
+        try {
+            if (window.AndroidPrintTemplates) {
+                const company = await window.AndroidPrintTemplates.loadCompanyData();
+                const html = await window.AndroidPrintTemplates.invoiceReceipt(factura, cliente, company, {});
+                return await this.print(html);
+            }
+            const ticketHTML = this.generateInvoiceTemplate(factura, cliente);
+            this.print(ticketHTML);
+        } catch (e) {
+            console.error('printInvoiceTicket error:', e);
+            app.showToast('Error al imprimir: ' + (e.message || e), 'error');
+        }
     }
 
     /**
@@ -248,6 +268,12 @@ class Printer {
     convertToRawESC(html, width = 32) {
         const tempDiv = document.createElement('div');
         tempDiv.innerHTML = html;
+        
+        // Plantillas Android: texto ESC/POS pregenerado
+        const rawTicket = tempDiv.querySelector('.raw-ticket');
+        if (rawTicket) {
+            return rawTicket.textContent + '\n\n\n\x1dV\x42\x00';
+        }
         
         let out = '';
         

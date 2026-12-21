@@ -369,7 +369,8 @@ class SettingsUI {
             const invoicePrefix = document.getElementById('company-invoice-prefix')?.value || '';
             const ticketPrefix = document.getElementById('company-ticket-prefix')?.value || '';
             const budgetPrefix = document.getElementById('company-budget-prefix')?.value || '';
-            const invoiceVisualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
+            let invoiceVisualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
+            if (!['MODERN','COMPACT','MINIMAL','BAND','TECH'].includes(invoiceVisualModel)) invoiceVisualModel = 'MODERN';
             await db.saveConfig('invoice_digits', invoiceDigits);
             await db.saveConfig('numbering_model', numberingModel);
             await db.saveConfig('invoice_prefix', invoicePrefix);
@@ -900,7 +901,11 @@ class SettingsUI {
         const invoicePrefix = await db.getConfig('invoice_prefix') || '';
         const ticketPrefix = await db.getConfig('ticket_prefix') || '';
         const budgetPrefix = await db.getConfig('budget_prefix') || '';
-        const invoiceVisualModel = await db.getConfig('invoice_visual_model') || 'MODERN';
+        let invoiceVisualModel = await db.getConfig('invoice_visual_model') || 'MODERN';
+        if (!['MODERN','COMPACT','MINIMAL','BAND','TECH'].includes(invoiceVisualModel)) {
+            invoiceVisualModel = 'MODERN';
+            await db.saveConfig('invoice_visual_model', invoiceVisualModel);
+        }
         if (document.getElementById('company-invoice-digits')) document.getElementById('company-invoice-digits').value = invoiceDigits;
         if (document.getElementById('company-numbering-model')) document.getElementById('company-numbering-model').value = numberingModel;
         if (document.getElementById('company-invoice-prefix')) document.getElementById('company-invoice-prefix').value = invoicePrefix;
@@ -3924,6 +3929,7 @@ class SettingsUI {
     }
 
     previewInvoiceModel() {
+        if (window.AndroidPrintTemplates) { this._previewInvoiceModelNew(); return; }
         const visualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
         
         let primaryColor = '#192a56'; // Modern: Midnight Blue
@@ -4092,6 +4098,40 @@ class SettingsUI {
             win.document.close();
         } else {
             alert('Por favor, permite las ventanas emergentes (pop-ups) para ver la previsualización.');
+        }
+    }
+
+    async _previewInvoiceModelNew() {
+        try {
+            const visualModel = document.getElementById('company-invoice-model')?.value || 'MODERN';
+            const company = await window.AndroidPrintTemplates.loadCompanyData();
+            const today = Date.now();
+            const sampleFactura = {
+                id: 'PREVIEW-' + visualModel,
+                numero: 'F-2026-0001',
+                fecha: today,
+                baseImponible: 98.55,
+                iva: 20.70,
+                porcentajeIVA: 21,
+                total: 119.25,
+                monedaSimbolo: company.currencySymbol || '€',
+                notas: 'Pago: Tarjeta',
+                lineas: [
+                    { concepto: 'Cambio de pantalla compatible premium - iPhone 13', cantidad: 1, precio: 73.55, total: 73.55 },
+                    { concepto: 'Mano de obra técnica y calibración', cantidad: 1, precio: 25.00, total: 25.00 }
+                ]
+            };
+            const sampleCliente = {
+                nombre: 'Juan Pérez', apellidos: 'López', dni: '12345678A',
+                direccion: 'Avenida de la Constitución 45', cp: '41001', telefono: '600123456', email: 'cliente@ejemplo.com'
+            };
+            const html = await window.AndroidPrintTemplates.invoiceA4(sampleFactura, sampleCliente, company, { visualModel });
+            await window.AndroidPrintTemplates.showPreview(html, 'Vista previa Modelo ' + visualModel, {
+                filename: `Previsualizacion_${visualModel}.pdf`, widthMm: 210, heightMm: 297, formatName: 'a4'
+            });
+        } catch (e) {
+            console.error('previewInvoiceModel error:', e);
+            app.showToast('Error en vista previa: ' + (e.message || e), 'error');
         }
     }
 
