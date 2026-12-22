@@ -1059,6 +1059,44 @@ function aiOllamaRoot(baseUrl) {
     if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
     return s;
 }
+ipcMain.handle('ai:disk-free', async () => {
+    try {
+        const dir = app.getPath('userData');
+        let free = 0, total = 0;
+        if (typeof fs.statfsSync === 'function') {
+            const st = fs.statfsSync(dir);
+            free = Number(st.bavail || st.bfree || 0) * Number(st.bsize || 0);
+            total = Number(st.blocks || 0) * Number(st.bsize || 0);
+        }
+        return { success: true, freeBytes: free, totalBytes: total };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+ipcMain.handle('ai:model-import', async (event, payload = {}) => {
+    try {
+        const win = BrowserWindow.getFocusedWindow() || mainWindow;
+        const picked = await dialog.showOpenDialog(win, {
+            title: 'Importar modelo GGUF para Ollama',
+            properties: ['openFile'],
+            filters: [{ name: 'Modelo GGUF', extensions: ['gguf'] }, { name: 'Todos', extensions: ['*'] }]
+        });
+        if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { success: false, canceled: true };
+        const file = picked.filePaths[0];
+        let name = String(payload.model || '').trim();
+        if (!name) name = path.basename(file).replace(/\.gguf$/i, '').replace(/[^A-Za-z0-9._:-]+/g, '-').toLowerCase();
+        const tmpDir = path.join(app.getPath('temp'), 'reparapp_ollama_import');
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const modelfile = path.join(tmpDir, 'Modelfile_' + Date.now());
+        fs.writeFileSync(modelfile, 'FROM "' + String(file).replace(/\\/g, '/') + '"\n', 'utf8');
+        const result = await new Promise((resolve) => {
+            execFile('ollama', ['create', name, '-f', modelfile], { timeout: 15 * 60 * 1000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+                try { fs.unlinkSync(modelfile); } catch (_) {}
+                if (err) resolve({ success: false, error: (stderr || err.message || 'ollama create falló').toString().slice(0, 300) });
+                else resolve({ success: true, model: name, output: String(stdout || '').slice(0, 200) });
+            });
+        });
+        return result;
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
 ipcMain.handle('ai:models-list', async (event, payload = {}) => {
     try {
         const url = aiOllamaRoot(payload.baseUrl) + '/api/tags';

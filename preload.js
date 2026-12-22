@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('api', {
         pullModel: (payload) => ipcRenderer.invoke('ai:model-pull', payload),
         deleteModel: (payload) => ipcRenderer.invoke('ai:model-delete', payload),
         loadModel: (payload) => ipcRenderer.invoke('ai:model-load', payload),
+        importModel: (payload) => ipcRenderer.invoke('ai:model-import', payload),
+        diskFree: () => ipcRenderer.invoke('ai:disk-free'),
         transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
         speak: (text) => ipcRenderer.invoke('ai:speak', text)
     },

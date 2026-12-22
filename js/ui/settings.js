@@ -160,6 +160,7 @@ class SettingsUI {
         document.getElementById('btn-pull-model')?.addEventListener('click', () => this.pullOllamaModel());
         document.getElementById('btn-load-model')?.addEventListener('click', () => this.loadOllamaModel());
         document.getElementById('btn-delete-model')?.addEventListener('click', () => this.deleteOllamaModel());
+        document.getElementById('btn-import-model')?.addEventListener('click', () => this.importOllamaModel());
         document.getElementById('ai-available-models')?.addEventListener('change', (e) => {
             const m = e.target.value;
             if (m) { const inp = document.getElementById('ai-model'); if (inp) inp.value = m; }
