@@ -2628,14 +2628,14 @@
                                     </div>
 
                                     <div style="border-top:1px dashed var(--border-color);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
-                                        <div style="font-weight:700;color:var(--electric-cyan);font-size:0.84rem;">🔐 Certificado digital del obligado</div>
+                                        <div style="font-weight:700;color:var(--electric-cyan);font-size:0.84rem;">🔐 Certificado digital</div>
                                         <div id="verifactu-cert-status" style="font-size:0.8rem;color:var(--text-secondary);">Sin certificado seleccionado.</div>
                                         <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;">
                                             <div>
                                                 <label class="form-label" style="font-size:0.78rem;">Contraseña del archivo .pfx / .p12 (solo para importar)</label>
                                                 <input id="verifactu-pfx-password" type="password" class="form-input" style="padding:6px;" placeholder="Contraseña del certificado" autocomplete="off">
                                             </div>
-                                            <button type="button" id="btn-verifactu-import-pfx" class="btn btn-secondary btn-sm" style="white-space:nowrap;">📁 Importar certificado</button>
+                                            <button type="button" id="btn-verifactu-import-pfx" class="btn btn-secondary btn-sm" style="white-space:nowrap;">📁 Importar .pfx</button>
                                         </div>
                                         <input type="file" id="verifactu-pfx-file" accept=".pfx,.p12,application/x-pkcs12" style="display:none;">
                                         <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;">
@@ -2646,13 +2646,13 @@
                                             <button type="button" id="btn-verifactu-clear-cert" class="btn btn-secondary btn-sm" title="Quitar selección">✕</button>
                                         </div>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                            <button type="button" id="btn-verifactu-probe-cert" class="btn btn-secondary btn-sm">🔌 Probar conexión con AEAT</button>
+                                            <button type="button" id="btn-verifactu-probe-cert" class="btn btn-secondary btn-sm">🔌 Probar AEAT</button>
                                         </div>
                                         <div id="verifactu-cert-detail" style="font-size:0.76rem;color:var(--text-secondary);line-height:1.4;"></div>
                                         <div id="verifactu-cert-probe-result" style="font-size:0.78rem;color:var(--text-secondary);"></div>
                                         <div style="border-top:1px dashed var(--border-color);padding-top:8px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
                                             <div id="verifactu-queue-status" style="font-size:0.78rem;color:var(--text-secondary);">Cola AEAT: —</div>
-                                            <button type="button" id="btn-verifactu-flush" class="btn btn-secondary btn-sm">🔄 Enviar/reintentar pendientes</button>
+                                            <button type="button" id="btn-verifactu-flush" class="btn btn-secondary btn-sm">🔄 Enviar pendientes</button>
                                         </div>
                                     </div>
                                     <div style="font-size:0.74rem;color:var(--text-secondary);">El QR tributario se imprime en todas las facturas. En VERI*FACTU se añade "Factura verificable en la sede electrónica de la AEAT". Para la modalidad VERI*FACTU es obligatorio importar el certificado cualificado del obligado; la clave privada permanece en el almacén seguro del sistema operativo y nunca se guarda en la app. El Nombre/Razón y NIF del productor deben coincidir con los datos del censo de la AEAT (si el obligado es el propio productor, usa los datos exactos de tu censo).</div>
