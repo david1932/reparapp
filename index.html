@@ -3228,7 +3228,24 @@
                                     <option value="auto">Automático (Whisper si hay URL; si no, reconocimiento del sistema)</option>
                                     <option value="live">En vivo (reconocimiento del sistema)</option>
                                     <option value="whisper">Whisper (servidor configurado arriba)</option>
+                                    <option value="local">Whisper local offline (whisper.cpp en este PC)</option>
                                 </select>
+                            </div>
+                            <div style="border-top:1px dashed var(--border-color);padding-top:10px;margin-top:10px;">
+                                <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">🎙️ Whisper local offline (whisper.cpp en este PC, sin servidor ni internet)</div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+                                    <select id="ai-whisper-local-model" class="form-input" style="flex:1;min-width:160px;">
+                                        <option value="base">Base (~141 MB, rápido)</option>
+                                        <option value="small">Small (~466 MB, equilibrio)</option>
+                                        <option value="turbo">Large-v3-Turbo Q5 (~547 MB, preciso)</option>
+                                    </select>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-download">⬇️ Preparar / Descargar</button>
+                                </div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-import">📂 Importar modelo</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-delete">🗑️ Borrar Whisper local</button>
+                                </div>
+                                <div id="ai-whisper-local-status" style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             </div>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                 <button type="button" class="btn btn-primary btn-sm" id="btn-save-ai-config">💾 Guardar IA</button>

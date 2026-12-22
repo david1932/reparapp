@@ -161,11 +161,25 @@ class SettingsUI {
         document.getElementById('btn-load-model')?.addEventListener('click', () => this.loadOllamaModel());
         document.getElementById('btn-delete-model')?.addEventListener('click', () => this.deleteOllamaModel());
         document.getElementById('btn-import-model')?.addEventListener('click', () => this.importOllamaModel());
+        document.getElementById('btn-whisper-local-download')?.addEventListener('click', () => this.downloadWhisperLocal());
+        document.getElementById('btn-whisper-local-import')?.addEventListener('click', () => this.importWhisperLocal());
+        document.getElementById('btn-whisper-local-delete')?.addEventListener('click', () => this.deleteWhisperLocal());
+        if (window.api?.ai?.onWhisperLocalProgress && !this._whisperProgressBound) {
+            this._whisperProgressBound = true;
+            window.api.ai.onWhisperLocalProgress((p) => {
+                const st = document.getElementById('ai-whisper-local-status');
+                if (!st) return;
+                st.style.color = 'var(--text-secondary)';
+                const pct = p && p.percent ? ' ' + p.percent + '%' : '';
+                st.textContent = '⏳ ' + ((p && p.stage) || 'Procesando') + pct;
+            });
+        }
         document.getElementById('ai-available-models')?.addEventListener('change', (e) => {
             const m = e.target.value;
             if (m) { const inp = document.getElementById('ai-model'); if (inp) inp.value = m; }
         });
         await this._loadAIConfig();
+        this.refreshWhisperLocalStatus();
     }
 
     async _loadAIConfig() {
@@ -186,6 +200,8 @@ class SettingsUI {
             if (wModelEl) wModelEl.value = await g('ai_whisper_model', '');
             const voiceModeEl = document.getElementById('ai-voice-mode');
             if (voiceModeEl) voiceModeEl.value = await g('ai_voice_mode', 'auto');
+            const wlModel = document.getElementById('ai-whisper-local-model');
+            if (wlModel) wlModel.value = await g('ai_whisper_local_model', 'base');
         } catch (e) { /* noop */ }
     }
 
@@ -205,6 +221,8 @@ class SettingsUI {
             await db.saveConfig('ai_whisper_model', whisperModel);
             const voiceMode = document.getElementById('ai-voice-mode')?.value || 'auto';
             await db.saveConfig('ai_voice_mode', voiceMode);
+            const localWhisperModel = document.getElementById('ai-whisper-local-model')?.value || 'base';
+            await db.saveConfig('ai_whisper_local_model', localWhisperModel);
             const st = document.getElementById('ai-config-status');
             if (st) { st.style.color = 'var(--status-completed)'; st.textContent = '✅ Configuración IA guardada'; }
             if (window.app?.showToast) window.app.showToast('Configuración IA guardada', 'success');

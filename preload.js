@@ -58,6 +58,12 @@ contextBridge.exposeInMainWorld('api', {
         loadModel: (payload) => ipcRenderer.invoke('ai:model-load', payload),
         importModel: (payload) => ipcRenderer.invoke('ai:model-import', payload),
         diskFree: () => ipcRenderer.invoke('ai:disk-free'),
+        whisperLocalStatus: () => ipcRenderer.invoke('ai:whisper-local-status'),
+        whisperLocalDownload: (payload) => ipcRenderer.invoke('ai:whisper-local-download', payload),
+        whisperLocalImport: () => ipcRenderer.invoke('ai:whisper-local-import'),
+        whisperLocalDelete: (payload) => ipcRenderer.invoke('ai:whisper-local-delete', payload),
+        whisperLocalTranscribe: (payload) => ipcRenderer.invoke('ai:whisper-local-transcribe', payload),
+        onWhisperLocalProgress: (cb) => ipcRenderer.on('ai:whisper-local-progress', (_e, data) => cb(data)),
         transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
         speak: (text) => ipcRenderer.invoke('ai:speak', text)
     },

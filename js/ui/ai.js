@@ -299,9 +299,110 @@ class AiUI {
         } catch (e) { this.toast('No se pudo grabar audio: ' + (e.message || e), 'error'); }
     }
 
+    _encodeWav16k(samples, inputRate) {
+        let pcm = samples;
+        if (inputRate && Math.abs(inputRate - 16000) > 50) {
+            const ratio = inputRate / 16000;
+            const outLen = Math.max(1, Math.floor(samples.length / ratio));
+            const res = new Float32Array(outLen);
+            for (let i = 0; i < outLen; i++) {
+                const pos = i * ratio, i0 = Math.floor(pos), frac = pos - i0;
+                const a = samples[i0] || 0, b = samples[Math.min(samples.length - 1, i0 + 1)] || 0;
+                res[i] = a * (1 - frac) + b * frac;
+            }
+            pcm = res;
+        }
+        const buf = new ArrayBuffer(44 + pcm.length * 2);
+        const v = new DataView(buf);
+        const wstr = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+        wstr(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); wstr(8, 'WAVE'); wstr(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+        wstr(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+        for (let i = 0; i < pcm.length; i++) {
+            const s = Math.max(-1, Math.min(1, pcm[i]));
+            v.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true);
+        }
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+    }
+
+    async _startLocalWhisperVoice() {
+        const btn = document.getElementById('ai-mic-btn');
+        if (this._localWhisperRec && this._localWhisperRec.recording) {
+            try { this._localWhisperRec.stop(); } catch (_) {}
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AC();
+            const source = ctx.createMediaStreamSource(stream);
+            const processor = ctx.createScriptProcessor(4096, 1, 1);
+            const gain = ctx.createGain();
+            gain.gain.value = 0;
+            const chunks = [];
+            let total = 0;
+            const rec = { recording: true, streams: [stream], ctx };
+            this._localWhisperRec = rec;
+            processor.onaudioprocess = (e) => {
+                if (!rec.recording) return;
+                const data = e.inputBuffer.getChannelData(0);
+                const copy = new Float32Array(data.length);
+                copy.set(data);
+                chunks.push(copy); total += copy.length;
+            };
+            source.connect(processor); processor.connect(gain); gain.connect(ctx.destination);
+            rec.stop = () => {
+                if (!rec.recording) return;
+                rec.recording = false;
+                try { processor.disconnect(); source.disconnect(); gain.disconnect(); } catch (_) {}
+                try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                try { ctx.close(); } catch (_) {}
+                if (btn) { btn.textContent = '🎤'; btn.style.color = ''; }
+                if (total < 8000) { this.toast('Grabación demasiado corta', 'warning'); this._localWhisperRec = null; return; }
+                const all = new Float32Array(total);
+                let off = 0;
+                for (const c of chunks) { all.set(c, off); off += c.length; }
+                this._procesarWhisperLocal(all, ctx.sampleRate || 48000, btn);
+            };
+            rec.start();
+            if (btn) { btn.textContent = '⏺'; btn.style.color = '#ff5252'; }
+            this.toast('Grabando para Whisper local… pulsa de nuevo para transcribir', 'info');
+        } catch (e) {
+            this._localWhisperRec = null;
+            this.toast('No se pudo grabar audio: ' + (e.message || e), 'error');
+        }
+    }
+
+    async _procesarWhisperLocal(samples, sampleRate, btn) {
+        try {
+            if (btn) btn.textContent = '⏳';
+            this.toast('Transcribiendo con Whisper local…', 'info');
+            const wavB64 = this._encodeWav16k(samples, sampleRate);
+            const modelKey = await db.getConfig('ai_whisper_local_model').catch(() => 'base') || 'base';
+            const modelMap = { base: 'ggml-base.bin', small: 'ggml-small.bin', turbo: 'ggml-large-v3-turbo-q5_0.bin' };
+            const res = await window.api?.ai?.whisperLocalTranscribe?.({ audioBase64: wavB64, language: 'es', model: modelMap[modelKey] || modelKey });
+            if (res && res.success && res.text) {
+                const input = document.getElementById('ai-chat-input');
+                if (input) input.value = res.text;
+                this._handleUserText(res.text);
+            } else {
+                this.toast('Whisper local: ' + ((res && res.error) || 'sin transcripción'), 'error');
+            }
+        } catch (e) { this.toast('Error Whisper local: ' + (e.message || e), 'error'); }
+        finally { if (btn) { btn.textContent = '🎤'; btn.style.color = ''; } }
+    }
+
     async _startVoice() {
         try {
             const mode = (await db.getConfig('ai_voice_mode').catch(() => '') || 'auto');
+            if (mode === 'local') { return this._startLocalWhisperVoice(); }
             const wUrl = await db.getConfig('ai_whisper_url').catch(() => '');
             if (mode === 'whisper') {
                 if (!wUrl) { this.toast('Modo Whisper activado pero falta la URL del servidor Whisper en Ajustes → IA', 'warning'); return; }

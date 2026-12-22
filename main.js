@@ -1059,6 +1059,191 @@ function aiOllamaRoot(baseUrl) {
     if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
     return s;
 }
+function whisperLocalDirs() {
+    const base = path.join(app.getPath('userData'), 'whisper-local');
+    return {
+        base,
+        bin: path.join(base, 'bin'),
+        models: path.join(base, 'models')
+    };
+}
+function findWhisperExe(dir) {
+    try {
+        if (!fs.existsSync(dir)) return null;
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const e of entries) {
+            const full = path.join(dir, e.name);
+            if (e.isFile() && /^whisper-cli\.exe$/i.test(e.name)) return full;
+            if (e.isDirectory()) { const sub = findWhisperExe(full); if (sub) return sub; }
+        }
+    } catch (_) {}
+    return null;
+}
+function listWhisperLocalModels() {
+    const dirs = whisperLocalDirs();
+    try {
+        if (!fs.existsSync(dirs.models)) return [];
+        return fs.readdirSync(dirs.models, { withFileTypes: true })
+            .filter(e => e.isFile() && /\.(bin|gguf)$/i.test(e.name))
+            .map(e => { const st = fs.statSync(path.join(dirs.models, e.name)); return { name: e.name, size: st.size }; })
+            .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (_) { return []; }
+}
+async function downloadToFile(url, dest, onProgress) {
+    await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20 * 60 * 1000);
+    const res = await fetch(url, { redirect: 'follow', signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 ReparAppPremium' } });
+    if (!res.ok) { clearTimeout(timer); throw new Error('HTTP ' + res.status); }
+    const total = Number(res.headers.get('content-length') || 0);
+    const out = fs.createWriteStream(dest);
+    let done = 0;
+    try {
+        if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            while (true) {
+                const { value, done: fin } = await reader.read();
+                if (fin) break;
+                if (value && value.length) {
+                    out.write(Buffer.from(value));
+                    done += value.length;
+                    if (onProgress) onProgress(done, total);
+                }
+            }
+        } else {
+            const buf = Buffer.from(await res.arrayBuffer());
+            out.write(buf); done = buf.length; if (onProgress) onProgress(done, total);
+        }
+        await new Promise((resolve, reject) => { out.end(); out.on('finish', resolve); out.on('error', reject); });
+    } catch (e) { try { out.destroy(); } catch (_) {} throw e; } finally { clearTimeout(timer); }
+    return { done, total };
+}
+ipcMain.handle('ai:whisper-local-status', async () => {
+    const dirs = whisperLocalDirs();
+    const exe = findWhisperExe(dirs.bin);
+    try { await fs.promises.mkdir(dirs.models, { recursive: true }); } catch (_) {}
+    return { success: true, binary: !!exe, exePath: exe || '', models: listWhisperLocalModels(), baseDir: dirs.base };
+});
+ipcMain.handle('ai:whisper-local-download', async (event, payload = {}) => {
+    const dirs = whisperLocalDirs();
+    const kind = String(payload.kind || 'all');
+    const modelKey = String(payload.model || 'base');
+    const modelMap = {
+        base: { name: 'ggml-base.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin' },
+        small: { name: 'ggml-small.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin' },
+        turbo: { name: 'ggml-large-v3-turbo-q5_0.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin' }
+    };
+    const prog = (stage, done, total) => { try { event.sender.send('ai:whisper-local-progress', { stage, done, total, percent: total ? Math.round(done * 100 / total) : 0 }); } catch (_) {} };
+    try {
+        await fs.promises.mkdir(dirs.bin, { recursive: true });
+        await fs.promises.mkdir(dirs.models, { recursive: true });
+        if (kind === 'binary' || kind === 'all') {
+            let exe = findWhisperExe(dirs.bin);
+            if (!exe) {
+                const zip = path.join(dirs.base, 'whisper-bin-x64.zip');
+                prog('Descargando whisper.cpp', 0, 0);
+                await downloadToFile('https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.6/whisper-bin-x64.zip', zip, (d, t) => prog('Descargando whisper.cpp', d, t));
+                prog('Extrayendo whisper.cpp', 1, 1);
+                await fs.promises.rm(dirs.bin, { recursive: true, force: true });
+                await fs.promises.mkdir(dirs.bin, { recursive: true });
+                await new Promise((resolve, reject) => {
+                    const safeZip = zip.replace(/'/g, "''");
+                    const safeBin = dirs.bin.replace(/'/g, "''");
+                    execFile('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${safeZip}', '${safeBin}')`], { timeout: 120000, windowsHide: true }, (err, so, se) => err ? reject(new Error((se || err.message || 'Expand-Archive failed').toString().slice(0, 300))) : resolve());
+                });
+                try { fs.unlinkSync(zip); } catch (_) {}
+                exe = findWhisperExe(dirs.bin);
+                if (!exe) throw new Error('No se encontró whisper-cli.exe tras extraer');
+            }
+            if (kind === 'binary') return { success: true, binary: true, exePath: exe };
+        }
+        let modelRes = null;
+        if (kind === 'model' || kind === 'all') {
+            const def = modelMap[modelKey] || modelMap.base;
+            const dest = path.join(dirs.models, def.name);
+            if (!fs.existsSync(dest) || fs.statSync(dest).size < 1024 * 1024) {
+                prog('Descargando modelo ' + def.name, 0, 0);
+                await downloadToFile(def.url, dest, (d, t) => prog('Descargando modelo ' + def.name, d, t));
+            }
+            modelRes = { name: def.name, size: fs.statSync(dest).size };
+        }
+        return { success: true, binary: true, model: modelRes, models: listWhisperLocalModels() };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+ipcMain.handle('ai:whisper-local-import', async (event) => {
+    try {
+        const win = BrowserWindow.getFocusedWindow() || mainWindow;
+        const picked = await dialog.showOpenDialog(win, {
+            title: 'Importar modelo Whisper local (.bin / .gguf)',
+            properties: ['openFile'],
+            filters: [{ name: 'Modelo Whisper', extensions: ['bin', 'gguf'] }, { name: 'Todos', extensions: ['*'] }]
+        });
+        if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { success: false, canceled: true };
+        const dirs = whisperLocalDirs();
+        await fs.promises.mkdir(dirs.models, { recursive: true });
+        const src = picked.filePaths[0];
+        const name = path.basename(src);
+        const dest = path.join(dirs.models, name);
+        await fs.promises.copyFile(src, dest);
+        return { success: true, model: { name, size: fs.statSync(dest).size }, models: listWhisperLocalModels() };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+ipcMain.handle('ai:whisper-local-delete', async (event, payload = {}) => {
+    try {
+        const dirs = whisperLocalDirs();
+        if (payload.model) {
+            const safe = path.basename(String(payload.model));
+            const target = path.join(dirs.models, safe);
+            if (fs.existsSync(target)) fs.unlinkSync(target);
+        } else {
+            await fs.promises.rm(dirs.base, { recursive: true, force: true });
+        }
+        return { success: true, binary: !!findWhisperExe(dirs.bin), models: listWhisperLocalModels() };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+ipcMain.handle('ai:whisper-local-transcribe', async (event, payload = {}) => {
+    const dirs = whisperLocalDirs();
+    const exe = findWhisperExe(dirs.bin);
+    if (!exe) return { success: false, error: 'Whisper local no instalado. Descárgalo en Ajustes → IA.' };
+    const models = listWhisperLocalModels();
+    if (!models.length) return { success: false, error: 'No hay modelo Whisper local. Descarga o importa uno en Ajustes → IA.' };
+    let chosen = null;
+    const reqModel = String(payload.model || '').trim();
+    if (reqModel) chosen = models.find(m => m.name === reqModel || m.name.toLowerCase() === reqModel.toLowerCase());
+    if (!chosen) {
+        const pref = ['ggml-base.bin', 'ggml-small.bin', 'ggml-large-v3-turbo-q5_0.bin'];
+        for (const p of pref) { const f = models.find(m => m.name === p); if (f) { chosen = f; break; } }
+        if (!chosen) chosen = models[0];
+    }
+    try {
+        const b64 = String(payload.audioBase64 || '').replace(/^data:[^,]+,/, '');
+        if (!b64) return { success: false, error: 'Audio vacío' };
+        const wav = Buffer.from(b64, 'base64');
+        const stamp = Date.now();
+        const wavPath = path.join(app.getPath('temp'), 'reparapp_whisper_in_' + stamp + '.wav');
+        const outPrefix = path.join(app.getPath('temp'), 'reparapp_whisper_out_' + stamp);
+        await fs.promises.writeFile(wavPath, wav);
+        const modelPath = path.join(dirs.models, chosen.name);
+        const lang = String(payload.language || 'es');
+        const args = ['-m', modelPath, '-f', wavPath, '-l', lang, '-otxt', '-of', outPrefix, '-nt'];
+        const res = await new Promise((resolve) => {
+            execFile(exe, args, { cwd: path.dirname(exe), timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+                resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+            });
+        });
+        let text = '';
+        try { if (fs.existsSync(outPrefix + '.txt')) text = fs.readFileSync(outPrefix + '.txt', 'utf8'); } catch (_) {}
+        if (!text.trim() && res.stdout) text = res.stdout.split(/\r?\n/).filter(l => l.trim() && !/^\s*\[\d{2}:\d{2}/.test(l)).join(' ');
+        try { fs.unlinkSync(wavPath); } catch (_) {}
+        try { fs.unlinkSync(outPrefix + '.txt'); } catch (_) {}
+        if (!text.trim()) {
+            const msg = res.err && res.err.code === 'ENOENT' ? 'No se pudo ejecutar whisper-cli.exe' : ((res.stderr || res.err?.message || 'Sin transcripción').toString().slice(0, 200));
+            return { success: false, error: msg };
+        }
+        return { success: true, text: text.replace(/\[\d{2}:\d{2}:\d{2}[^\]]*\]/g, '').replace(/\s+/g, ' ').trim(), model: chosen.name };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+
 ipcMain.handle('ai:disk-free', async () => {
     try {
         const dir = app.getPath('userData');
