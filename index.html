@@ -3558,32 +3558,6 @@
                                 </div>
                                 <button class="btn btn-secondary btn-sm" id="btn-cleanup-photos" style="width: 100%;" onclick="window.settingsUI.handlePhotoCleanup()">🧹 Limpiar fotos tras garantía</button>
                             </div>
-                            <div style="margin-top: 12px;">
-                                <button class="btn btn-secondary" id="btn-send-error-report"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;"
-                                    onclick="window.settingsUI.sendErrorReport()">
-                                    📡 <span>Enviar Reporte Diagnóstico Manual</span>
-                                </button>
-                            </div>
-                            <div style="margin-top: 12px;">
-                                <button class="btn btn-primary" id="btn-open-setup-wizard"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: bold;"
-                                    onclick="if (window.setupWizard) { window.setupWizard.show(); } else if (typeof setupWizard !== 'undefined') { setupWizard.show(); } else { alert('El Setup Wizard no se ha cargado.'); }">
-                                    🚀 <span>Iniciar Wizard de Instalación</span>
-                                </button>
-                            </div>
-
-                            <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
-                                <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
-                                    data-i18n="set_sec_diag_help">
-                                    Herramienta de emergencia para reconectar reparaciones y facturas huérfanas.
-                                </p>
-                                <button id="btn-diagnose-data" class="btn btn-warning"
-                                    style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                                    <span style="font-size: 1.2rem;">🩺</span> <span data-i18n="set_sec_btn_diagnose">Diagnosticar y Reparar</span>
-                                </button>
-                            </div>
-
                             <div style="margin-top: 20px; padding-top: 15px; border-top: 2px solid rgba(255, 71, 87, 0.3);">
                                 <h4 style="color: var(--danger); margin: 0 0 8px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
                                 <p style="margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--text-secondary);"
