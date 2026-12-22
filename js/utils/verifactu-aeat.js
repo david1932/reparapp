@@ -358,7 +358,6 @@ class VerifactuAeat {
         return `<sf:RegistroAnulacion xmlns:sf="${this.NS_SF}">` +
             `<sf:IDVersion>1.0</sf:IDVersion>` +
             `<sf:IDFactura><sf:IDEmisorFacturaAnulada>${this.xmlEsc(d.nif)}</sf:IDEmisorFacturaAnulada><sf:NumSerieFacturaAnulada>${this.xmlEsc(d.numSerie)}</sf:NumSerieFacturaAnulada><sf:FechaExpedicionFacturaAnulada>${this.xmlEsc(d.fechaExpedicion)}</sf:FechaExpedicionFacturaAnulada></sf:IDFactura>` +
-            `<sf:GeneradoPor>E</sf:GeneradoPor>` +
             this.encadenamientoXml(reg.prev) +
             this.buildSystemXml(reg.cfg) +
             `<sf:FechaHoraHusoGenRegistro>${this.xmlEsc(d.fechaHoraHuso)}</sf:FechaHoraHusoGenRegistro>` +
