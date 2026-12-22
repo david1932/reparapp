@@ -1010,6 +1010,49 @@ ipcMain.handle('ai:speak', async (event, text) => {
     });
 });
 
+ipcMain.handle('web:search', async (event, payload = {}) => {
+    try {
+        const query = String(payload.query || '').trim();
+        if (!query) return { success: false, error: 'Consulta vacía' };
+        const maxResults = Math.max(1, Math.min(8, Number(payload.maxResults) || 5));
+        const count = String(maxResults);
+        const sources = [
+            'https://searxng.world/search?q=' + encodeURIComponent(query) + '&format=json&language=es&safesearch=0',
+            'https://searxng.world/search?q=' + encodeURIComponent(query) + '&format=json&language=es'
+        ];
+        let lastErr = 'Sin resultados';
+        for (const url of sources) {
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 15000);
+                const response = await fetch(url, {
+                    headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' },
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (!response.ok) { lastErr = 'HTTP ' + response.status; continue; }
+                const data = await response.json();
+                const list = Array.isArray(data && data.results) ? data.results : [];
+                const results = list
+                    .filter(r => r && r.title && r.url)
+                    .slice(0, maxResults)
+                    .map(r => ({
+                        title: String(r.title || '').trim(),
+                        url: String(r.url || '').trim(),
+                        snippet: String(r.content || r.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 500)
+                    }));
+                if (results.length) return { success: true, query, results };
+                lastErr = 'Sin resultados';
+            } catch (e) {
+                lastErr = e && e.name === 'AbortError' ? 'Tiempo de espera agotado' : (e.message || String(e));
+            }
+        }
+        return { success: false, error: lastErr };
+    } catch (e) {
+        return { success: false, error: e.message || String(e) };
+    }
+});
+
 ipcMain.handle('ai:chat', async (event, payload = {}) => {
     try {
         let baseInput = String(payload.baseUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '');

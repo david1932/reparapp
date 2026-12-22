@@ -25,6 +25,7 @@
 • Cambiar estado: «marca como listo el iPhone de Carlos»
 • Avisar: «avisa a Carlos de que está listo»
 • Botón + del chat: escanear ticket/factura con OCR.
+• Web: «busca cómo reparar un puerto de carga», «busca en internet cómo cambiar pantalla iPhone».
 • Migrar CSV de otra app: «migrar csv» (clientes, facturas, inventario, proveedores, reparaciones, gastos, ingresos, citas, recordatorios, presupuestos, caja, reclamaciones e inmovilizado; motor offline + LLM local opcional).
 Configura un LLM local en Ajustes → IA para respuestas libres.`;
 
@@ -474,6 +475,39 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             return { email, phone, dni };
         }
 
+        async _buscarWeb(consulta) {
+            try {
+                if (!window.api || !window.api.web || typeof window.api.web.search !== 'function') {
+                    return { type: 'answer', answer: 'La búsqueda web no está disponible en esta versión de la app.' };
+                }
+                let query = String(consulta || '').trim();
+                if (/puerto\s+de\s+carga/i.test(query) && !/(m[oó]vil|celular|tel[eé]fono|smartphone|iphone|samsung|android|tablet|port[aá]til)/i.test(query)) {
+                    query += ' móvil';
+                }
+                const res = await window.api.web.search({ query, maxResults: 8 });
+                if (!res || !res.success || !Array.isArray(res.results) || !res.results.length) {
+                    return { type: 'answer', answer: 'No pude buscar en internet ahora mismo' + ((res && res.error) ? ': ' + res.error : '.') + ' Prueba de nuevo en unos segundos.' };
+                }
+                const stop = new Set(['como','para','cual','donde','cuando','sobre','desde','hasta','entre','pero','mas','porque','esta','este','estos','estas','todo','todos','hacer','tiene','tener','puede','puedo']);
+                const terms = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stop.has(t));
+                const scored = res.results.map(r => {
+                    const hay = ((r.title || '') + ' ' + (r.snippet || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+                    const score = terms.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
+                    return { r, score };
+                }).sort((a, b) => b.score - a.score);
+                const strong = scored.filter(x => x.score >= Math.min(2, Math.max(1, terms.length - 1)));
+                const withScore = strong.length ? strong : scored.filter(x => x.score > 0);
+                const results = (withScore.length ? withScore : scored).slice(0, 5).map(x => x.r);
+                const direct = results.map((r, i) => {
+                    const snippet = String(r.snippet || '').replace(/\s+/g, ' ').trim();
+                    return `${i + 1}. ${r.title}` + (snippet ? `\n${snippet}` : '') + `\n${r.url}`;
+                }).join('\n\n');
+                return { type: 'answer', answer: `🌐 Resultados de búsqueda para «${query}»:\n\n${direct}` };
+            } catch (e) {
+                return { type: 'answer', answer: 'No pude completar la búsqueda web: ' + (e.message || e) };
+            }
+        }
+
         async parseCommand(text) {
             const raw = String(text || '').trim();
             const n = norm(raw);
@@ -490,6 +524,23 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             }
             if (/^(hola|buenos dias|buenas tardes|buenas noches|briefing|resumen del dia)/.test(n)) return { type: 'answer', answer: await this.briefing() };
             if (/^(nueva conversacion|nueva conversación|limpiar)/.test(n)) return { type: 'clear' };
+
+            // Búsqueda en internet (el modelo local no navega; la app hace la búsqueda y le pasa los resultados)
+            const pideWeb = /^(?:busca(?:me|r)?|b[uú]scame|investiga(?:me)?|consulta(?:me)?|mira(?:me)?)\b/i.test(raw) && (
+                /\b(?:internet|web|google|online|en la red|tutorial|gu[ií]a|pasos|c[oó]mo)\b/i.test(raw) ||
+                /^(?:busca(?:me|r)?|b[uú]scame|investiga(?:me)?|consulta(?:me)?|mira(?:me)?)\s+(?:c[oó]mo|qu[eé]|cu[aá]l|d[oó]nde|por qu[eé]|reparar|arreglar|cambiar|solucionar)/i.test(raw)
+            ) || /^(?:c[oó]mo\s+)?(?:se\s+)?(?:repara|reparar|arregla|arreglar|cambia|cambiar|soluciona|solucionar)\b/i.test(raw);
+            const pideCsv = /(migrar|migraci[oó]n|importar|transformar|convertir).*(csv|clientes|facturaci[oó]n|facturas|datos)/i.test(raw) || /^csv\b/i.test(raw);
+            if (pideWeb && !pideCsv) {
+                let consulta = raw
+                    .replace(/^(?:busca(?:me|r)?|b[uú]scame|investiga(?:me)?|consulta(?:me)?|mira(?:me)?)\s+/i, '')
+                    .replace(/^(?:en\s+)?(?:internet|la web|web|google|online|la red)\s+/i, '')
+                    .replace(/^(?:en\s+)?(?:internet|la web|web|google|online|la red)\s*[:,-]?\s*/i, '')
+                    .trim();
+                if (!consulta) consulta = raw;
+                const resWeb = await this._buscarWeb(consulta);
+                if (resWeb) return resWeb;
+            }
 
             // Consultas concretas antes de creación
             const fichaMatch = raw.match(/(?:datos de|ficha de|informacion de|información de|busca a|busca al|buscar a)\s+(.+)/i);

@@ -47,6 +47,9 @@ contextBridge.exposeInMainWorld('api', {
         selectFile: () => ipcRenderer.invoke('sound:select-file'),
         readFile: (filePath) => ipcRenderer.invoke('sound:read-file', filePath)
     },
+    web: {
+        search: (payload) => ipcRenderer.invoke('web:search', payload)
+    },
     ai: {
         chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
         transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
