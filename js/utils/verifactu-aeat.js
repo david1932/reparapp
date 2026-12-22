@@ -141,7 +141,8 @@ class VerifactuAeat {
         let cuota = this.num(f.iva ?? 0);
         const pct = this.num(f.porcentaje_iva ?? f.porcentajeIVA ?? f.impuestos ?? 21);
         // Rectificativas: se conservan los signos (base y cuota negativas)
-        const exento = Math.abs(cuota) < 0.005;
+        // Exento solo si el tipo es 0 (no por cuota redondeada a 0,00 en importes de céntimos)
+        const exento = pct === 0 && Math.abs(cuota) < 0.005;
         const tipo = exento ? 'EX' : String(Number(pct.toFixed(2)));
         return [{ tipo, base: this.money(base), cuota: this.money(cuota) }];
     }
@@ -300,7 +301,7 @@ class VerifactuAeat {
     static buildAltaXml(reg) {
         const d = reg.data;
         const entries = d.entries.map(e => {
-            const exento = String(e.tipo).toUpperCase() === 'EX' || Math.abs(this.num(e.cuota)) < 0.005;
+            const exento = String(e.tipo).toUpperCase() === 'EX';
             const base = this.money(e.base);
             const cuota = this.money(e.cuota);
             const tipoImp = exento ? '' : `<sf:TipoImpositivo>${this.xmlEsc(String(e.tipo).replace(',', '.'))}</sf:TipoImpositivo>`;
