@@ -1053,6 +1053,79 @@ ipcMain.handle('web:search', async (event, payload = {}) => {
     }
 });
 
+function aiOllamaRoot(baseUrl) {
+    let s = String(baseUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '').replace('://localhost', '://127.0.0.1');
+    s = s.replace(/\/chat\/completions$/i, '').replace(/\/v1$/i, '').replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    return s;
+}
+ipcMain.handle('ai:models-list', async (event, payload = {}) => {
+    try {
+        const url = aiOllamaRoot(payload.baseUrl) + '/api/tags';
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const r = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!r.ok) return { success: false, error: 'HTTP ' + r.status };
+        const data = await r.json();
+        const models = (Array.isArray(data.models) ? data.models : []).map(m => ({
+            name: String(m.name || m.model || ''),
+            size: Number(m.size || 0),
+            modified_at: m.modified_at || '',
+            family: m.details?.family || '',
+            parameter_size: m.details?.parameter_size || '',
+            quantization: m.details?.quantization_level || ''
+        })).filter(m => m.name);
+        return { success: true, models };
+    } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Tiempo de espera agotado' : (e.message || String(e)) }; }
+});
+ipcMain.handle('ai:model-pull', async (event, payload = {}) => {
+    try {
+        const model = String(payload.model || '').trim();
+        if (!model) return { success: false, error: 'Indica el nombre del modelo' };
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15 * 60 * 1000);
+        const r = await fetch(aiOllamaRoot(payload.baseUrl) + '/api/pull', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: model, stream: false }), signal: controller.signal
+        });
+        clearTimeout(timer);
+        const raw = await r.text();
+        let data = null; try { data = JSON.parse(raw); } catch (_) {}
+        if (!r.ok) return { success: false, error: 'HTTP ' + r.status + ': ' + String(data?.error || raw.slice(0, 200)) };
+        return { success: true, model, status: data?.status || 'success' };
+    } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Descarga cancelada por tiempo' : (e.message || String(e)) }; }
+});
+ipcMain.handle('ai:model-delete', async (event, payload = {}) => {
+    try {
+        const model = String(payload.model || '').trim();
+        if (!model) return { success: false, error: 'Indica el nombre del modelo' };
+        const r = await fetch(aiOllamaRoot(payload.baseUrl) + '/api/delete', {
+            method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: model })
+        });
+        const raw = await r.text();
+        if (!r.ok) return { success: false, error: 'HTTP ' + r.status + ': ' + raw.slice(0, 200) };
+        return { success: true, model };
+    } catch (e) { return { success: false, error: e.message || String(e) }; }
+});
+ipcMain.handle('ai:model-load', async (event, payload = {}) => {
+    try {
+        const model = String(payload.model || '').trim();
+        if (!model) return { success: false, error: 'Indica el nombre del modelo' };
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 90000);
+        const r = await fetch(aiOllamaRoot(payload.baseUrl) + '/api/generate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model, prompt: '', keep_alive: '30m', stream: false }), signal: controller.signal
+        });
+        clearTimeout(timer);
+        const raw = await r.text();
+        if (!r.ok) return { success: false, error: 'HTTP ' + r.status + ': ' + raw.slice(0, 200) };
+        return { success: true, model };
+    } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Tiempo de espera agotado' : (e.message || String(e)) }; }
+});
+
 ipcMain.handle('ai:chat', async (event, payload = {}) => {
     try {
         let baseInput = String(payload.baseUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '');

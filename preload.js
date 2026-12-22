@@ -52,6 +52,10 @@ contextBridge.exposeInMainWorld('api', {
     },
     ai: {
         chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
+        listModels: (payload) => ipcRenderer.invoke('ai:models-list', payload),
+        pullModel: (payload) => ipcRenderer.invoke('ai:model-pull', payload),
+        deleteModel: (payload) => ipcRenderer.invoke('ai:model-delete', payload),
+        loadModel: (payload) => ipcRenderer.invoke('ai:model-load', payload),
         transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
         speak: (text) => ipcRenderer.invoke('ai:speak', text)
     },

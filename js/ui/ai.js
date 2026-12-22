@@ -301,8 +301,13 @@ class AiUI {
 
     async _startVoice() {
         try {
+            const mode = (await db.getConfig('ai_voice_mode').catch(() => '') || 'auto');
             const wUrl = await db.getConfig('ai_whisper_url').catch(() => '');
-            if (wUrl) { return this._startWhisperVoice(wUrl); }
+            if (mode === 'whisper') {
+                if (!wUrl) { this.toast('Modo Whisper activado pero falta la URL del servidor Whisper en Ajustes → IA', 'warning'); return; }
+                return this._startWhisperVoice(wUrl);
+            }
+            if (mode !== 'live' && wUrl) { return this._startWhisperVoice(wUrl); }
         } catch (_) {}
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {

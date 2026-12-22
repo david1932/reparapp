@@ -156,6 +156,14 @@ class SettingsUI {
         this._aiUIInited = true;
         document.getElementById('btn-save-ai-config')?.addEventListener('click', () => this.saveAIConfig());
         document.getElementById('btn-test-ai')?.addEventListener('click', () => this.testAIConfig());
+        document.getElementById('btn-refresh-models')?.addEventListener('click', () => this.refreshOllamaModels());
+        document.getElementById('btn-pull-model')?.addEventListener('click', () => this.pullOllamaModel());
+        document.getElementById('btn-load-model')?.addEventListener('click', () => this.loadOllamaModel());
+        document.getElementById('btn-delete-model')?.addEventListener('click', () => this.deleteOllamaModel());
+        document.getElementById('ai-available-models')?.addEventListener('change', (e) => {
+            const m = e.target.value;
+            if (m) { const inp = document.getElementById('ai-model'); if (inp) inp.value = m; }
+        });
         await this._loadAIConfig();
     }
 
@@ -175,6 +183,8 @@ class SettingsUI {
             if (wUrlEl) wUrlEl.value = await g('ai_whisper_url', '');
             const wModelEl = document.getElementById('ai-whisper-model');
             if (wModelEl) wModelEl.value = await g('ai_whisper_model', '');
+            const voiceModeEl = document.getElementById('ai-voice-mode');
+            if (voiceModeEl) voiceModeEl.value = await g('ai_voice_mode', 'auto');
         } catch (e) { /* noop */ }
     }
 
@@ -192,6 +202,8 @@ class SettingsUI {
             const whisperModel = (document.getElementById('ai-whisper-model')?.value || '').trim();
             await db.saveConfig('ai_whisper_url', whisperUrl);
             await db.saveConfig('ai_whisper_model', whisperModel);
+            const voiceMode = document.getElementById('ai-voice-mode')?.value || 'auto';
+            await db.saveConfig('ai_voice_mode', voiceMode);
             const st = document.getElementById('ai-config-status');
             if (st) { st.style.color = 'var(--status-completed)'; st.textContent = '✅ Configuración IA guardada'; }
             if (window.app?.showToast) window.app.showToast('Configuración IA guardada', 'success');
