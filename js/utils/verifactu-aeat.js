@@ -22,7 +22,7 @@ class VerifactuAeat {
 
     static get DEFAULT_CONFIG() {
         return {
-            modo: 'NO_VERIFACTU',
+            modo: 'VERIFACTU',
             entorno: 'produccion',
             productorNombre: '',
             productorNif: '',
@@ -30,7 +30,7 @@ class VerifactuAeat {
             sistemaId: 'RP',
             sistemaVersion: '1.1.0',
             numeroInstalacion: 'REPARAPP',
-            tipoUsoSoloVerifactu: 'N',
+            tipoUsoSoloVerifactu: 'S',
             tipoUsoMultiOT: 'N',
             indicadorMultiplesOT: 'N'
         };
@@ -195,10 +195,8 @@ class VerifactuAeat {
             const empresa = await g('company_name') || 'ReparApp Premium';
             const titular = await g('company_legal_name') || empresa;
             const cif = await g('company_dni') || await g('company_tax_id') || '';
-            const modoRaw = this.trim(await g('verifactu_mode')).toUpperCase();
-            const enabled = await g('verifactu_enabled');
-            const mode = modoRaw === 'VERIFACTU' ? 'VERIFACTU' : (modoRaw === 'NO_VERIFACTU' ? 'NO_VERIFACTU' : ((enabled === true || enabled === 'true') ? 'VERIFACTU' : 'NO_VERIFACTU'));
-            cfg.modo = mode;
+            // Aplicación SOLO VERI*FACTU (sin modo NO VERI*FACTU): remisión obligatoria
+            cfg.modo = 'VERIFACTU';
             cfg.entorno = (this.trim(await g('verifactu_environment')).toLowerCase() === 'pruebas') ? 'pruebas' : 'produccion';
             cfg.emisorNombre = titular || empresa;
             cfg.emisorNif = this.trim(cif).toUpperCase();
@@ -208,8 +206,7 @@ class VerifactuAeat {
             cfg.sistemaId = (this.trim(await g('verifactu_sistema_id')) || 'RP').slice(0, 2);
             cfg.sistemaVersion = this.trim(await g('verifactu_sistema_version')) || '1.1.0';
             cfg.numeroInstalacion = this.trim(await g('verifactu_numero_instalacion')) || ('REPARAPP-' + (sucursalId || 'default')).slice(0, 100);
-            // El sistema es DUAL (puede emitir VERI*FACTU o NO VERI*FACTU): no es "SOLO VERI*FACTU".
-            cfg.tipoUsoSoloVerifactu = 'N';
+            cfg.tipoUsoSoloVerifactu = 'S';
         } catch (e) { /* usa defaults */ }
         return cfg;
     }

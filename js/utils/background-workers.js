@@ -331,19 +331,9 @@
             try {
                 const sucursales = await db.getAllSucursales().catch(() => []);
                 let facturas = await db.getAllFacturas().catch(() => []);
+                // SOLO VERI*FACTU: todas las sucursales deben tener sus registros AEAT
                 const enabledBranches = new Set();
-                for (const s of sucursales) {
-                    if (s.verifactu_enabled === true || s.verifactuEnabled === true || String(s.verifactu_enabled) === 'true') {
-                        enabledBranches.add(String(s.id));
-                    }
-                }
-                // Si existe configuración global verifactu_enabled y no hay flags por sucursal
-                if (enabledBranches.size === 0) {
-                    const global = await db.getConfig('verifactu_enabled').catch(() => null);
-                    if (global === true || global === 'true') {
-                        for (const s of sucursales) enabledBranches.add(String(s.id));
-                    }
-                }
+                for (const s of sucursales) enabledBranches.add(String(s.id));
                 if (enabledBranches.size === 0) { await db.saveConfig(lastKey, today).catch(() => {}); return 0; }
 
                 for (const sid of enabledBranches) {

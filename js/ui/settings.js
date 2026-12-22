@@ -399,8 +399,8 @@ class SettingsUI {
         const posPrinterBaud = parseInt(document.getElementById('pos-printer-baud')?.value || '9600', 10) || 9600;
         const cashDrawerPin = parseInt(document.getElementById('pos-drawer-pin')?.value || '2', 10) || 2;
         const priceIncludesVat = document.getElementById('company-price-includes-vat')?.checked !== false;
-        const verifactuMode = (document.getElementById('verifactu-mode')?.value || 'NO_VERIFACTU').toUpperCase() === 'VERIFACTU' ? 'VERIFACTU' : 'NO_VERIFACTU';
-        const verifactuEnabled = verifactuMode === 'VERIFACTU';
+        const verifactuMode = 'VERIFACTU'; // SOLO VERI*FACTU
+        const verifactuEnabled = true;
         const verifactuEnvironment = (document.getElementById('verifactu-environment')?.value || 'produccion').toLowerCase() === 'pruebas' ? 'pruebas' : 'produccion';
         const verifactuProducerName = (document.getElementById('verifactu-producer-name')?.value || '').trim();
         const verifactuProducerNif = (document.getElementById('verifactu-producer-nif')?.value || '').trim().toUpperCase();
@@ -906,6 +906,7 @@ class SettingsUI {
             app.showToast('Certificado seleccionado', 'success');
         }
         await this.refreshVerifactuCertificateUI(cert.thumbprint);
+        try { if (window.VerifactuRemittance) window.VerifactuRemittance.retryAll().catch(() => {}); } catch (_) {}
     }
 
     async importVerifactuPfxFile(file) {
@@ -937,6 +938,7 @@ class SettingsUI {
         await db.saveConfig('verifactu_cert_not_after', cert.notAfter || '');
         app.showToast('Certificado importado y seleccionado', 'success');
         await this.refreshVerifactuCertificateUI(cert.thumbprint);
+        try { if (window.VerifactuRemittance) window.VerifactuRemittance.retryAll().catch(() => {}); } catch (_) {}
     }
 
     showVerifactuCertBusy(text) {
@@ -1055,7 +1057,7 @@ class SettingsUI {
         // Cargar configuración VeriFactu AEAT
         const vfModeCfg = await db.getConfig('verifactu_mode');
         const vfEnabledCfg = await db.getConfig('verifactu_enabled');
-        const vfMode = (vfModeCfg === 'VERIFACTU' || vfModeCfg === 'NO_VERIFACTU') ? vfModeCfg : ((vfEnabledCfg === true || vfEnabledCfg === 'true') ? 'VERIFACTU' : 'NO_VERIFACTU');
+        const vfMode = 'VERIFACTU'; // SOLO VERI*FACTU
         window.app_verifactu_mode = vfMode;
         window.app_verifactu_environment = (await db.getConfig('verifactu_environment')) || 'produccion';
         if (document.getElementById('verifactu-mode')) document.getElementById('verifactu-mode').value = vfMode;
