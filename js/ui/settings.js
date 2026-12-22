@@ -1698,6 +1698,22 @@ class SettingsUI {
             const blob = await window.googleDriveManager.downloadFileAsBlob(fileId);
             console.log('[DRIVE RESTORE] Step 2: Downloaded blob size:', blob.size, 'type:', blob.type);
 
+            // Comprobar sucursal del backup ANTES de borrar nada
+            try {
+                const backupData = await window.backupManager.inspectBackupBlob(blob, fileName);
+                if (backupData) {
+                    const mismatch = await window.backupManager.getBackupBranchMismatch(backupData);
+                    if (mismatch) {
+                        app.showInfoModal({ type: 'warning', title: 'Copia de otra sucursal', message: mismatch });
+                        return;
+                    }
+                }
+            } catch (inspectErr) {
+                console.warn('[DRIVE RESTORE] No se pudo inspeccionar la copia:', inspectErr);
+                app.showInfoModal({ type: 'error', title: 'Copia no válida', message: 'No se pudo leer la copia de seguridad: ' + inspectErr.message });
+                return;
+            }
+
             app.showToast('Borrando datos actuales...', 'info');
             console.log('[DRIVE RESTORE] Step 3: Wiping database...');
             await db.wipeDatabase();

@@ -451,6 +451,21 @@ class BackupManager {
         }));
 
         let fotosEmbedded = {};
+        let originSucursalId = options.originSucursalId;
+        if (originSucursalId === undefined) {
+            let candidate = (window.sucursalesUI && window.sucursalesUI.selectedSucursalId) || '';
+            if (!candidate || candidate === 'default' || candidate === 'all') {
+                candidate = await db.getConfig('selected_sucursal_id').catch(() => null) || '';
+            }
+            if (!candidate || candidate === 'default' || candidate === 'all') {
+                candidate = await db.getConfig('sucursal_id').catch(() => null) || '';
+            }
+            originSucursalId = candidate;
+        }
+        originSucursalId = (originSucursalId && originSucursalId !== 'all' && originSucursalId !== 'default') ? String(originSucursalId) : null;
+        const originSucursalNombre = originSucursalId
+            ? ((sucursales || []).find(s => String(s.id) === String(originSucursalId))?.nombre || originSucursalId)
+            : null;
         if (options.embedPhotos) {
             try {
                 const rawReps = await db.getAllReparaciones().catch(() => []);
@@ -502,8 +517,104 @@ class BackupManager {
             reclamaciones,
             fixedAssets,
             fiscalClosings,
+            originSucursalId,
+            originSucursalNombre,
             backupTimestamp: Date.now()
         };
+    }
+
+    async _getActiveBranchInfo() {
+        let id = (window.sucursalesUI && window.sucursalesUI.selectedSucursalId) || '';
+        if (!id) {
+            try { id = await db.getConfig('selected_sucursal_id'); } catch (_) {}
+        }
+        if (!id) id = 'default';
+        let nombre = '';
+        try {
+            const sucursales = await db.getAllSucursales();
+            const s = (sucursales || []).find(x => String(x.id) === String(id));
+            if (s) nombre = s.nombre || id;
+        } catch (_) {}
+        return { id: String(id), nombre: nombre || String(id), isAll: String(id) === 'all', isDefault: !id || String(id) === 'default' };
+    }
+
+    resolveBackupBranch(data) {
+        if (!data || typeof data !== 'object') return { id: null, nombre: null };
+        const explicitIdRaw = data.originSucursalId || data.origin_sucursal_id || null;
+        const explicitId = explicitIdRaw && explicitIdRaw !== 'all' && explicitIdRaw !== 'default' ? String(explicitIdRaw) : null;
+        if (explicitId) {
+            const explicitName = data.originSucursalNombre || data.origin_sucursal_nombre
+                || (data.sucursales || []).find(s => String(s.id) === explicitId)?.nombre || explicitId;
+            return { id: explicitId, nombre: String(explicitName) };
+        }
+        const scores = {};
+        const bump = (arr, weight) => {
+            for (const x of (arr || [])) {
+                const sid = x && (x.sucursalId || x.sucursal_id);
+                if (sid && sid !== 'default' && sid !== 'all') scores[sid] = (scores[sid] || 0) + weight;
+            }
+        };
+        bump(data.reparaciones, 5);
+        bump(data.facturas, 3);
+        bump(data.clientes, 1);
+        bump(data.stockItems, 1);
+        bump(data.gastos, 1);
+        bump(data.ingresos, 1);
+        bump(data.cajaSessions, 1);
+        bump(data.citas, 1);
+        bump(data.fixedAssets, 1);
+        bump(data.fiscalClosings, 1);
+        let best = null, bestScore = 0;
+        for (const [sid, score] of Object.entries(scores)) {
+            if (score > bestScore) { bestScore = score; best = sid; }
+        }
+        if (!best) return { id: null, nombre: null };
+        const nombre = (data.sucursales || []).find(s => String(s.id) === String(best))?.nombre || best;
+        return { id: String(best), nombre: String(nombre) };
+    }
+
+    async getBackupBranchMismatch(data, activeInfo = null) {
+        const active = activeInfo || await this._getActiveBranchInfo();
+        if (!active || !active.id || active.isAll || active.isDefault) return null;
+        const backup = this.resolveBackupBranch(data);
+        if (!backup.id || backup.id === active.id) return null;
+        const backupName = backup.nombre || backup.id;
+        const activeName = active.nombre || active.id;
+        return `Esta copia de seguridad pertenece a la sucursal "${backupName}". Estás en la sucursal "${activeName}". Cambia a la sucursal "${backupName}" antes de restaurar esta copia.`;
+    }
+
+    async showBranchMismatchIfAny(data) {
+        const mismatch = await this.getBackupBranchMismatch(data);
+        if (!mismatch) return false;
+        app.showInfoModal({ type: 'warning', title: 'Copia de otra sucursal', message: mismatch });
+        return true;
+    }
+
+    async inspectBackupBlob(blob, fileName) {
+        if (String(fileName || '').toLowerCase().endsWith('.zip')) {
+            const zip = await JSZip.loadAsync(blob);
+            const jsonFile = zip.file('backup_data.json');
+            if (!jsonFile) return null;
+            const jsonStr = await jsonFile.async('string');
+            let integritySha = null;
+            try {
+                const integrityFile = zip.file('integrity.json');
+                if (integrityFile) {
+                    const obj = JSON.parse(await integrityFile.async('string'));
+                    integritySha = obj && obj.sha256 ? String(obj.sha256) : null;
+                }
+            } catch (_) {}
+            let json;
+            if (window.BackupCrypto && typeof window.BackupCrypto.decryptAndVerify === 'function') {
+                const res = await window.BackupCrypto.decryptAndVerify(jsonStr, { expectedSha256: integritySha });
+                json = res.data;
+            } else {
+                json = JSON.parse(jsonStr);
+            }
+            if (json && json.data && !json.clientes) json = json.data;
+            return json;
+        }
+        return await this._parseJsonBackupPayload(await blob.text());
     }
 
     async getAndroidPreferencesMap() {
@@ -1486,8 +1597,12 @@ class BackupManager {
     }
 
     // ===== IMPORT BACKUP DATA (Android / Windows canonical) =====
-    async importBackupData(data) {
+    async importBackupData(data, opts = {}) {
         if (!data || typeof data !== 'object') throw new Error('Backup sin datos');
+        if (!opts.skipBranchCheck) {
+            const blocked = await this.showBranchMismatchIfAny(data);
+            if (blocked) return false;
+        }
         app.progress.show('Restaurando datos...');
 
         const backupTs = Number(data.backupTimestamp) || Date.now();
@@ -2660,11 +2775,17 @@ class BackupManager {
                 }
             }
 
-            // 23b. Si no hay sucursal seleccionada válida (p.ej. tras wipe 1:1), elegir la sucursal con más datos del backup.
+            // 23b. Si no hay sucursal seleccionada válida (p.ej. tras wipe 1:1), elegir la sucursal de origen
+            // del backup o, si no viene, la sucursal con más datos.
             try {
                 const branchIds = new Set((data.sucursales || []).map(s => s && s.id).filter(Boolean));
                 const currentSel = await db.getConfig('selected_sucursal_id').catch(() => null);
                 if (branchIds.size > 0 && (!currentSel || !branchIds.has(currentSel))) {
+                    const explicitOrigin = data.originSucursalId || data.origin_sucursal_id || null;
+                    if (explicitOrigin && branchIds.has(String(explicitOrigin))) {
+                        await db.setSelectedSucursalId(String(explicitOrigin));
+                        await db.setConfig('sucursal_id', String(explicitOrigin));
+                    } else {
                     const scores = {};
                     for (const sid of branchIds) scores[sid] = 0;
                     const bump = (arr, weight) => {
@@ -2686,7 +2807,7 @@ class BackupManager {
                     if (best) {
                         await db.setSelectedSucursalId(best);
                         await db.setConfig('sucursal_id', best);
-                        // Si la sucursal elegida tiene datos de empresa, aplicar empresa de esa sucursal si el backup no trae prefs.
+                    }
                     }
                 }
             } catch (e) { console.warn('Selección sucursal post-import:', e.message); }
@@ -2913,6 +3034,8 @@ class BackupManager {
 
         let data = json;
         if (json && json.data) data = json.data;
+
+        if (await this.showBranchMismatchIfAny(data)) return;
 
         app.showConfirm(
             '⚠️ Restauración 1:1 (Fidelidad Absoluta)',
