@@ -42,7 +42,7 @@ class AiUI {
                     <button type="button" class="btn btn-sm ${!isA ? 'btn-primary' : 'btn-secondary'}" id="ai-tab-scanner">📷 Escáner de Tickets</button>
                 </div>
             </header>
-            <div class="content-body" style="padding:var(--spacing-lg); height:calc(100% - 70px); overflow:hidden;">
+            <div class="content-body" style="padding:10px; height:calc(100% - 62px); overflow:hidden;">
                 ${isA ? this._renderAssistantPane() : this._renderScannerPane()}
             </div>`;
         document.getElementById('ai-tab-assistant')?.addEventListener('click', () => { this.tab = 'assistant'; this.render(); });
@@ -58,26 +58,30 @@ class AiUI {
             ['recordatorios','⏰ Recordatorios'],['iva','📊 IVA'],['briefing','☀️ Briefing'],['sugerencias','💡 Sugerencias'],['migrar','📥 Migrar CSV']
         ];
         return `
-            <div style="display:flex;flex-direction:column;height:100%;max-width:980px;margin:0 auto;background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;overflow:hidden;">
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border-color);gap:8px;flex-wrap:wrap;">
-                    <div style="font-weight:700;font-size:0.95rem;color:var(--electric-cyan);">🤖 IASISTENTE del taller</div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <label style="font-size:0.78rem;color:var(--text-secondary);display:flex;align-items:center;gap:4px;cursor:pointer;">
-                            <input type="checkbox" id="ai-tts-toggle" ${this.ttsEnabled ? 'checked' : ''}> 🔊 Leer respuestas
-                        </label>
-                        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear-chat" title="Nueva conversación">🆕 Nueva</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="ai-open-help" title="Ayuda">❓</button>
+            <div style="display:flex;flex-direction:column;height:100%;max-width:1100px;margin:0 auto;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:16px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,0.18);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border-color);background:var(--card-bg);gap:8px;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <span style="font-size:1.15rem;">🤖</span>
+                        <div style="min-width:0;">
+                            <div style="font-weight:700;font-size:0.9rem;color:var(--text-primary);line-height:1.15;">IASISTENTE</div>
+                            <div style="font-size:0.68rem;color:var(--text-muted);">Asistente del taller</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-tts-toggle" title="Leer respuestas en voz alta" style="padding:4px 8px;font-size:0.78rem;">${this.ttsEnabled ? '🔊' : '🔇'}</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-open-help" title="Ayuda" style="padding:4px 8px;font-size:0.78rem;">❓</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear-chat" title="Nueva conversación" style="padding:4px 8px;font-size:0.78rem;">🆕</button>
                     </div>
                 </div>
-                <div id="ai-chat-messages" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg-primary);"></div>
-                <div id="ai-chat-chips" style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--border-color);">
-                    ${chips.map(([k,label]) => `<button type="button" class="btn btn-secondary btn-sm ai-chip" data-ai-chip="${k}" style="font-size:0.75rem;padding:4px 8px;">${label}</button>`).join('')}
+                <div id="ai-chat-messages" style="flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg-primary);"></div>
+                <div id="ai-chat-chips" style="display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:7px 10px;border-top:1px solid var(--border-color);background:var(--card-bg);scrollbar-width:none;">
+                    ${chips.map(([k,label]) => `<button type="button" class="btn btn-secondary btn-sm ai-chip" data-ai-chip="${k}" style="flex:0 0 auto;font-size:0.73rem;padding:4px 10px;border-radius:999px;">${label}</button>`).join('')}
                 </div>
-                <div style="display:flex;gap:8px;padding:10px;border-top:1px solid var(--border-color);align-items:flex-end;">
-                    <button type="button" class="btn btn-secondary btn-sm" id="ai-plus-btn" title="Escanear ticket/factura">＋</button>
-                    <textarea id="ai-chat-input" class="form-input" rows="1" placeholder="Escribe o dicta una consulta…" style="flex:1;resize:none;min-height:38px;max-height:110px;"></textarea>
-                    <button type="button" class="btn btn-secondary btn-sm" id="ai-mic-btn" title="Dictar por voz">🎤</button>
-                    <button type="button" class="btn btn-primary btn-sm" id="ai-send-btn">Enviar</button>
+                <div style="display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--border-color);align-items:flex-end;background:var(--card-bg);">
+                    <button type="button" class="btn btn-secondary btn-sm" id="ai-plus-btn" title="Escanear ticket/factura" style="border-radius:999px;padding:6px 10px;">＋</button>
+                    <textarea id="ai-chat-input" class="form-input" rows="1" placeholder="Escribe un mensaje…" style="flex:1;resize:none;min-height:38px;max-height:110px;border-radius:20px;padding:8px 12px;"></textarea>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ai-mic-btn" title="Dictar por voz" style="border-radius:999px;padding:6px 10px;">🎤</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="ai-send-btn" style="border-radius:999px;padding:8px 14px;">➤</button>
                 </div>
             </div>`;
     }
@@ -85,7 +89,7 @@ class AiUI {
     _bindAssistant() {
         const box = document.getElementById('ai-chat-messages');
         if (box) this._renderMessages();
-        document.getElementById('ai-tts-toggle')?.addEventListener('change', (e) => { this.ttsEnabled = e.target.checked; });
+        document.getElementById('ai-tts-toggle')?.addEventListener('click', (e) => { this.ttsEnabled = !this.ttsEnabled; if (e.currentTarget) e.currentTarget.textContent = this.ttsEnabled ? '🔊' : '🔇'; });
         document.getElementById('ai-clear-chat')?.addEventListener('click', () => {
             this.messages = []; this.history = []; this._renderMessages();
         });
@@ -113,35 +117,30 @@ class AiUI {
         const box = document.getElementById('ai-chat-messages');
         if (!box) return;
         if (this.messages.length === 0) {
-            box.innerHTML = `<div style="margin:auto;max-width:560px;text-align:center;color:var(--text-muted);font-size:0.88rem;line-height:1.5;padding:20px;">
-                <div style="font-size:2.2rem;margin-bottom:8px;">🤖</div>
-                <div>${this.esc(window.AiAssistant ? 'Hola, soy tu asistente de taller. Puedo consultar tus datos, crear clientes/reparaciones/recordatorios y escanear tickets.' : 'Cargando asistente...')}</div>
+            box.innerHTML = `<div style="margin:auto;max-width:460px;text-align:center;color:var(--text-muted);font-size:0.85rem;line-height:1.5;padding:24px 12px;">
+                <div style="font-size:2rem;margin-bottom:6px;">🤖</div>
+                <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">¿En qué te ayudo?</div>
+                <div>Escribe o dicta una pregunta, un comando o pídeme migrar un CSV.</div>
             </div>`;
             return;
         }
         box.innerHTML = this.messages.map((m, idx) => {
             if (m.role === 'user') {
-                return `<div style="align-self:flex-end;max-width:82%;background:var(--primary,#2563eb);color:#fff;padding:8px 12px;border-radius:12px 12px 4px 12px;white-space:pre-wrap;font-size:0.88rem;">${this.esc(m.text)}</div>`;
+                return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:0.86rem;line-height:1.4;word-break:break-word;">${this.esc(m.text)}</div>`;
             }
             if (m.pending) {
-                return `<div style="align-self:flex-start;max-width:82%;background:var(--bg-secondary);border:1px solid var(--border-color);padding:10px 12px;border-radius:12px 12px 12px 4px;font-size:0.86rem;">
+                return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
                     <div style="white-space:pre-wrap;">${this.esc(m.text)}</div>
-                    ${m.action ? `<div style="margin-top:8px;display:flex;gap:8px;">
+                    ${m.action ? `<div style="margin-top:8px;display:flex;gap:6px;">
                         <button type="button" class="btn btn-primary btn-sm" data-ai-confirm="${idx}">✅ Confirmar</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-ai-cancel="${idx}">Cancelar</button>
                     </div>` : ''}
                 </div>`;
             }
-            return `<div style="align-self:flex-start;max-width:86%;background:var(--bg-secondary);border:1px solid var(--border-color);padding:8px 12px;border-radius:12px 12px 12px 4px;white-space:pre-wrap;font-size:0.88rem;line-height:1.45;">${this.esc(m.text)}
-                <div style="margin-top:4px;text-align:right;"><button type="button" class="btn btn-secondary btn-sm ai-speak-btn" data-speak-idx="${idx}" style="font-size:0.65rem;padding:1px 6px;" title="Leer en voz alta">🔊</button></div>
-            </div>`;
+            return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:7px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;font-size:0.86rem;line-height:1.45;word-break:break-word;">${this.esc(m.text)}</div>`;
         }).join('');
         box.querySelectorAll('[data-ai-confirm]').forEach(btn => btn.addEventListener('click', () => this._confirmAction(parseInt(btn.dataset.aiConfirm, 10))));
         box.querySelectorAll('[data-ai-cancel]').forEach(btn => btn.addEventListener('click', () => this._cancelAction(parseInt(btn.dataset.aiCancel, 10))));
-        box.querySelectorAll('.ai-speak-btn').forEach(btn => btn.addEventListener('click', () => {
-            const m = this.messages[parseInt(btn.dataset.speakIdx, 10)];
-            if (m) this._speak(m.text);
-        }));
         box.scrollTop = box.scrollHeight;
     }
 

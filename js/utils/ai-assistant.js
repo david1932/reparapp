@@ -479,6 +479,14 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const n = norm(raw);
             if (!n) return null;
             if (/^(ayuda|help|que puedes hacer|qué puedes hacer)/.test(n)) return { type: 'info', text: HELP };
+            // Identidad: responder siempre desde IASISTENTE/ReparApp (evita que el LLM local invente otra identidad).
+            if (/^(quien eres|quién eres|que eres|qué eres|que modelo (de ia )?(eres|usas|tienes)|qué modelo (de ia )?(eres|usas|tienes)|cual es tu modelo|cuál es tu modelo|eres (claude|chatgpt|gpt|openai)|que ia eres|qué ia eres)/.test(n) || /(claude|chatgpt|anthropic|openai).*(eres|usas)|(eres|usas).*(claude|chatgpt|anthropic|openai)/.test(n)) {
+                const cfg = await this.getConfig();
+                const modelo = (cfg.enabled && cfg.model)
+                    ? `Modelo configurado: ${cfg.model} (motor local/OpenAI-compatible en ${cfg.baseUrl}).`
+                    : 'Ahora mismo uso el motor local de ReparApp sin modelo LLM conectado.';
+                return { type: 'answer', answer: `Soy IASISTENTE, el asistente de ReparApp. ${modelo} No soy Claude ni uso Anthropic.` };
+            }
             if (/^(hola|buenos dias|buenas tardes|buenas noches|briefing|resumen del dia)/.test(n)) return { type: 'answer', answer: await this.briefing() };
             if (/^(nueva conversacion|nueva conversación|limpiar)/.test(n)) return { type: 'clear' };
 
@@ -700,7 +708,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             if (!cfg.enabled || !cfg.model) return { success: false, error: 'IA no configurada (Ajustes → IA)' };
             if (!window.api || !window.api.ai || !window.api.ai.chat) return { success: false, error: 'API IA no disponible' };
             const context = opts.context || await this.buildContext();
-            const system = opts.system || ('Eres el asistente de un taller de reparación. Responde en español, en 1-3 frases, usando SOLO los datos reales que te doy. No inventes cifras, nombres ni fechas. Responde SOLO a lo que se pregunta, sin añadir datos que no se han pedido. Si la respuesta incluye varios datos, preséntalos en una lista con guiones.\nDATOS DEL TALLER:\n' + context);
+            const system = opts.system || ('Eres IASISTENTE, el asistente de ReparApp para un taller de reparación. Nunca digas que eres Claude, ChatGPT, OpenAI, Anthropic ni otro asistente; si te preguntan quién eres o qué modelo usas, responde que eres IASISTENTE de ReparApp' + ((cfg.model) ? (' y que el modelo configurado es ' + cfg.model) : '') + '. Responde en español, en 1-3 frases, usando SOLO los datos reales que te doy. No inventes cifras, nombres ni fechas. Responde SOLO a lo que se pregunta, sin añadir datos que no se han pedido. Si la respuesta incluye varios datos, preséntalos en una lista con guiones.\nDATOS DEL TALLER:\n' + context);
             const messages = [{ role: 'system', content: system }];
             for (const h of (opts.history || []).slice(-8)) {
                 if (h.user) messages.push({ role: 'user', content: h.user });
