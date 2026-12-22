@@ -1568,8 +1568,18 @@ class SettingsUI {
     async _doDriveUploadJson() {
         try {
             app.showToast('Generando copia JSON...', 'info');
-            const data = await this.generateBackupData();
-            const jsonString = JSON.stringify(data, null, 2);
+            if (!window.backupManager || typeof window.backupManager.getBackupData !== 'function') {
+                throw new Error('BackupManager no disponible');
+            }
+            const backupData = await window.backupManager.getBackupData({ embedPhotos: true });
+            let jsonString;
+            if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function') {
+                jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
+            } else if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
+                jsonString = window.BackupCrypto.buildPortablePlainWrapper(backupData);
+            } else {
+                jsonString = JSON.stringify({ data: backupData });
+            }
             const fileName = `reparapp_backup_${new Date().toISOString().slice(0, 10)}.json`;
             app.showToast('Subiendo a Google Drive...', 'info');
             await window.googleDriveManager.uploadFile(jsonString, fileName);
@@ -1870,37 +1880,10 @@ class SettingsUI {
      * Helper para generar datos de backup (extraído de exportBackup para reutilizar)
      */
     async generateBackupData() {
-        const clientes = await db.getAllClientes();
-        const reparaciones = await db.getAllReparaciones();
-        const config = await db.getAllConfig();
-        const facturas = await db.getAllFacturas();
-        const inventory = await db.getAllProducts().catch(() => []);
-        const gastos = await db.getAllGastos().catch(() => []);
-        const ingresos = await db.getAllIngresosExtra().catch(() => []);
-        const proveedores = await db.getAllProveedores().catch(() => []);
-        const stockMovements = await db.getAllStockMovements().catch(() => []);
-        const recordatorios = await db.getAllRecordatorios().catch(() => []);
-        const presupuestos = await db.getAllPresupuestos().catch(() => []);
-        const citas = await db.getAllCitas().catch(() => []);
-
-        return {
-            version: '1.0',
-            timestamp: Date.now(),
-            data: {
-                clientes,
-                reparaciones,
-                config,
-                facturas,
-                inventory,
-                gastos,
-                ingresos,
-                proveedores,
-                stockMovements,
-                recordatorios,
-                presupuestos,
-                citas
-            }
-        };
+        if (window.backupManager && typeof window.backupManager.getBackupData === 'function') {
+            return await window.backupManager.getBackupData({ embedPhotos: true });
+        }
+        throw new Error('BackupManager no disponible');
     }
 
     async initBiometric() {
@@ -2320,11 +2303,19 @@ class SettingsUI {
             if (handle) {
                 const permission = await handle.queryPermission({ mode: 'readwrite' });
                 if (permission === 'granted') {
-                    const exportData = await db.exportData();
+                    const backupData = await window.backupManager.getBackupData({ embedPhotos: true });
+                    let jsonString;
+                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function') {
+                        jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
+                    } else if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
+                        jsonString = window.BackupCrypto.buildPortablePlainWrapper(backupData);
+                    } else {
+                        jsonString = JSON.stringify({ data: backupData });
+                    }
                     const fileName = `reparapp_autobackup_${dateStr}.json`;
                     const fileHandle = await handle.getFileHandle(fileName, { create: true });
                     const writable = await fileHandle.createWritable();
-                    await writable.write(JSON.stringify(exportData, null, 2));
+                    await writable.write(jsonString);
                     await writable.close();
                     if (!silent) app.showToast('Copia local completada', 'success');
                 }
@@ -2341,28 +2332,35 @@ class SettingsUI {
                 let jsonString;
                 let fileName;
                 try {
-                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function' && window.backupManager && typeof window.backupManager.getBackupData === 'function') {
-                        const backupData = await window.backupManager.getBackupData();
+                    const backupData = await window.backupManager.getBackupData({ embedPhotos: true });
+                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function') {
                         jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
-                        const sucInfo = await window.googleDriveManager._getCurrentBranchInfo ? await window.googleDriveManager._getCurrentBranchInfo() : { sucursalId: 'default' };
-                        const sucursales = await db.getAllSucursales().catch(() => []);
-                        const sucNum = Math.max(1, sucursales.findIndex(s => String(s.id) === String(sucInfo.sucursalId)) + 1);
-                        const d = new Date();
-                        const pad = n => String(n).padStart(2, '0');
-                        const nice = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
-                        fileName = `RP_${nice}_S${sucNum}_auto.json`;
+                    } else if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
+                        jsonString = window.BackupCrypto.buildPortablePlainWrapper(backupData);
                     } else {
-                        const data = await this.generateBackupData();
-                        jsonString = JSON.stringify(data, null, 2);
-                        fileName = `reparapp_auto_drive_${dateStr}.json`;
+                        jsonString = JSON.stringify({ data: backupData });
                     }
+                    const sucInfo = await window.googleDriveManager._getCurrentBranchInfo ? await window.googleDriveManager._getCurrentBranchInfo() : { sucursalId: 'default' };
+                    const sucursales = await db.getAllSucursales().catch(() => []);
+                    const sucNum = Math.max(1, sucursales.findIndex(s => String(s.id) === String(sucInfo.sucursalId)) + 1);
+                    const d = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const nice = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+                    fileName = `RP_${nice}_S${sucNum}_auto.json`;
                 } catch (encErr) {
-                    console.warn('AutoBackup cifrado falló, usando JSON plano:', encErr);
-                    const data = await this.generateBackupData();
-                    jsonString = JSON.stringify(data, null, 2);
+                    console.warn('AutoBackup cifrado falló, usando JSON plano portable:', encErr);
+                    try {
+                        const data = await window.backupManager.getBackupData({ embedPhotos: true });
+                        jsonString = window.BackupCrypto && window.BackupCrypto.buildPortablePlainWrapper
+                            ? window.BackupCrypto.buildPortablePlainWrapper(data)
+                            : JSON.stringify({ data });
+                    } catch (fallbackErr) {
+                        console.warn('AutoBackup portable fallback falló:', fallbackErr);
+                        jsonString = null;
+                    }
                     fileName = `reparapp_auto_drive_${dateStr}.json`;
                 }
-                await window.googleDriveManager.uploadFile(jsonString, fileName);
+                if (jsonString) await window.googleDriveManager.uploadFile(jsonString, fileName);
                 if (!silent) app.showToast('Copia subida a Drive', 'success');
             }
         } catch (error) {

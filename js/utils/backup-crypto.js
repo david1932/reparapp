@@ -392,18 +392,25 @@
     }
 
     /**
-     * Wrapper JSON de auto-backup Android (executeAutoBackup):
-     * {encrypted:true, ciphertext: base64(AES-GCM(plainWrapper)), integrity:{sha256, timestamp, version:2, encrypted:true}}
-     * donde plainWrapper = {data: BackupData, integrity:{sha256(dataJson), timestamp, version:1}}
+     * Wrapper JSON portable Windows ↔ Android SIN checksum interno basado en serialización:
+     * Android re-serializa con Gson (escapando HTML/XML), por lo que un checksum calculado
+     * sobre JSON.stringify de JS no coincidiría al validar en Android. El contenido viaja
+     * como {data: BackupData}; la integridad byte a byte se protege con el wrapper cifrado
+     * externo (integrity.sha256 sobre los bytes del plaintext).
+     */
+    function buildPortablePlainWrapper(backupData) {
+        const dataJson = JSON.stringify(backupData);
+        return '{"data":' + dataJson + '}';
+    }
+
+    /**
+     * Wrapper JSON cifrado portable Windows ↔ Android:
+     * {encrypted:true, ciphertext: AES-GCM("{\"data\":...}"), integrity:{sha256(plaintext), ...}}
+     * Android decryptJsonIfEncrypted lo descifra y verifyPlainJsonIntegrity lo acepta (sin
+     * integrity interno); Windows decryptAndVerify verifica el sha256 externo byte a byte.
      */
     async function buildEncryptedAutoBackup(backupData) {
-        const dataJson = JSON.stringify(backupData);
-        const innerIntegrity = {
-            sha256: await checksum(dataJson),
-            timestamp: Date.now(),
-            version: 1
-        };
-        const plainJson = '{"data":' + dataJson + ',"integrity":' + JSON.stringify(innerIntegrity) + '}';
+        const plainJson = buildPortablePlainWrapper(backupData);
         const ciphertext = await encrypt(enc.encode(plainJson));
         return JSON.stringify({
             encrypted: true,
@@ -430,6 +437,7 @@
         decryptAndVerify,
         buildHybridFiles,
         buildPerfectWrapper,
+        buildPortablePlainWrapper,
         buildEncryptedAutoBackup,
         extractJsonPropertyRaw
     };

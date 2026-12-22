@@ -64,8 +64,14 @@ class BackupManager {
         return map[type?.toLowerCase()] || 'OTROS';
     }
 
+    androidClientId(id) {
+        const s = String(id ?? '');
+        if (s === 'CLIENTE_GENERAL' || s === '00000000-0000-0000-0000-000000000000') return 'public_client';
+        return s;
+    }
+
     // ===== BACKUP DATA (raw BackupData — no wrapper, no version/timestamp) =====
-    async getBackupData() {
+    async getBackupData(options = {}) {
         const sucursales = await db.getAllSucursales().catch(() => []);
         const clientes = await db.getAllClientes().catch(() => []);
         this._reparacionItems = [];
@@ -124,23 +130,30 @@ class BackupManager {
             synced: !!e.synced,
             syncedAt: Number(e.syncedAt || 0)
         }));
-        const reclamaciones = (reclamacionesRma || []).map(c => ({
-            id: c.id,
-            reparacionOriginalId: c.reparacion_original_id || c.reparacionOriginalId || '',
-            tipoOrigen: String(c.tipo_origen || c.tipoOrigen || 'REPARACION').toUpperCase(),
-            estado: String(c.estado || 'ABIERTA').toUpperCase(),
-            motivo: c.motivo || null,
-            fechaApertura: Number(c.fecha_apertura ?? c.fechaApertura ?? Date.now()),
-            tecnicoId: c.tecnico_id ?? c.tecnicoId ?? null,
-            adminAprobacion: c.admin_aprobacion ?? c.adminAprobacion ?? null,
-            descripcion: c.descripcion || null,
-            fechaResolucion: (c.fecha_resolucion ?? c.fechaResolucion) ?? null,
-            nuevaReparacionId: c.nueva_reparacion_id || c.nuevaReparacionId || null,
-            pdfPath: c.pdf_path || c.pdfPath || null,
-            sucursalId: c.sucursal_id || c.sucursalId || 'default',
-            synced: false,
-            syncedAt: 0
-        }));
+        const reclamaciones = (reclamacionesRma || []).map(c => {
+            const numId = (v) => {
+                if (v === null || v === undefined || v === '') return null;
+                const s = String(v).trim();
+                return /^\d+$/.test(s) ? Number(s) : null;
+            };
+            return {
+                id: c.id,
+                reparacionOriginalId: c.reparacion_original_id || c.reparacionOriginalId || '',
+                tipoOrigen: String(c.tipo_origen || c.tipoOrigen || 'REPARACION').toUpperCase(),
+                estado: String(c.estado || 'ABIERTA').toUpperCase(),
+                motivo: c.motivo || null,
+                fechaApertura: Number(c.fecha_apertura ?? c.fechaApertura ?? Date.now()),
+                tecnicoId: numId(c.tecnico_id ?? c.tecnicoId),
+                adminAprobacion: numId(c.admin_aprobacion ?? c.adminAprobacion),
+                descripcion: c.descripcion || null,
+                fechaResolucion: (c.fecha_resolucion ?? c.fechaResolucion) ?? null,
+                nuevaReparacionId: c.nueva_reparacion_id || c.nuevaReparacionId || null,
+                pdfPath: c.pdf_path || c.pdfPath || null,
+                sucursalId: c.sucursal_id || c.sucursalId || 'default',
+                synced: false,
+                syncedAt: 0
+            };
+        });
         const fixedAssets = (fixedAssetsRaw || []).map(a => ({
             id: a.id,
             sucursalId: a.sucursalId || a.sucursal_id || 'default',
@@ -215,9 +228,17 @@ class BackupManager {
             const n = Number(String(v).trim().replace(',', '.'));
             return Number.isFinite(n) ? n : fb;
         };
-        const clientesAndroid = (clientes || []).map(c => ({
+        const idLong = (v) => {
+            if (v === null || v === undefined || v === '') return null;
+            const s = String(v).trim();
+            return /^\d+$/.test(s) ? Number(s) : null;
+        };
+        const mapClient = (id) => this.androidClientId(id);
+        const validReminderTypes = new Set(['FOLLOWUP_REPAIR', 'WARRANTY_EXPIRY', 'MAINTENANCE', 'CUSTOM', 'REVIEW_REQUEST']);
+        const validCitaEstados = new Set(['PENDIENTE', 'CONFIRMADA', 'COMPLETADA', 'CANCELADA']);
+        const baseClientesAndroid = (clientes || []).map(c => ({
             ...c,
-            id: c.id,
+            id: mapClient(c.id),
             nombre: c.nombre || c.name || '',
             apellidos: c.apellidos || c.apellido || '',
             dni: c.dni || c.nif || '',
@@ -232,6 +253,19 @@ class BackupManager {
             synced: !!c.synced,
             syncedAt: Number(c.syncedAt || 0)
         }));
+        if (!baseClientesAndroid.some(c => c.id === 'public_client')) {
+            const usesTpv = [...(reparaciones || []), ...(facturas || []), ...(citas || []), ...(recordatorios || [])]
+                .some(x => x && ['CLIENTE_GENERAL', 'public_client', '00000000-0000-0000-0000-000000000000'].includes(String(x.clienteId || x.cliente_id || x.cliente_id || '')));
+            if (usesTpv) {
+                baseClientesAndroid.push({
+                    id: 'public_client', nombre: 'Cliente', apellidos: 'TPV', dni: 'TPV',
+                    direccion: 'Venta en Mostrador', telefono: '', email: '', notas: '',
+                    tipoVia: '', cp: '', sucursalId: (facturas || [])[0]?.sucursalId || '',
+                    fechaRegistro: Date.now(), synced: false, syncedAt: 0
+                });
+            }
+        }
+        const clientesAndroid = baseClientesAndroid;
         const sucursalesAndroid = (sucursales || []).map(s => ({
             ...s,
             id: s.id,
@@ -319,7 +353,7 @@ class BackupManager {
             saldoFinalEsperado: numVal(s.saldoFinalEsperado ?? s.saldo_final_esperado, 0),
             saldoFinalReal: (s.saldoFinalReal ?? s.saldo_final_real) != null ? numVal(s.saldoFinalReal ?? s.saldo_final_real, 0) : null,
             diferencia: s.diferencia != null ? numVal(s.diferencia, 0) : null,
-            usuarioId: s.usuarioId ?? s.usuario_id ?? null,
+            usuarioId: idLong(s.usuarioId ?? s.usuario_id),
             estado: String(s.estado || 'ABIERTA').toUpperCase(),
             notas: s.notas || '',
             sucursalId: s.sucursalId || s.sucursal_id || '',
@@ -335,27 +369,30 @@ class BackupManager {
             cantidad: numVal(m.cantidad, 0),
             concepto: m.concepto || '',
             referenciaId: m.referenciaId || m.referencia_id || null,
-            usuarioId: m.usuarioId ?? m.usuario_id ?? null,
+            usuarioId: idLong(m.usuarioId ?? m.usuario_id),
             sucursalId: m.sucursalId || m.sucursal_id || '',
             synced: !!m.synced,
             syncedAt: Number(m.syncedAt || 0)
         }));
-        const recordatoriosAndroid = (recordatorios || []).map(r => ({
-            ...r,
-            id: r.id,
-            clienteId: r.clienteId || r.cliente_id || '',
-            reparacionId: r.reparacionId || r.reparacion_id || null,
-            type: r.type || r.tipo || 'CUSTOM',
-            title: r.title || r.titulo || 'Recordatorio',
-            message: r.message || r.descripcion || '',
-            triggerDate: Number(r.triggerDate ?? r.trigger_date ?? r.fecha ?? Date.now()),
-            sentDate: r.sentDate ?? r.sent_date ?? null,
-            completed: !!(r.completed ?? r.completado),
-            dismissed: !!r.dismissed,
-            sucursalId: r.sucursalId || r.sucursal_id || '',
-            synced: !!r.synced,
-            syncedAt: Number(r.syncedAt || 0)
-        }));
+        const recordatoriosAndroid = (recordatorios || []).map(r => {
+            const rawType = String(r.type || r.tipo || 'CUSTOM').trim().toUpperCase();
+            return {
+                ...r,
+                id: r.id,
+                clienteId: mapClient(r.clienteId || r.cliente_id || ''),
+                reparacionId: r.reparacionId || r.reparacion_id || null,
+                type: validReminderTypes.has(rawType) ? rawType : 'CUSTOM',
+                title: r.title || r.titulo || 'Recordatorio',
+                message: r.message || r.descripcion || '',
+                triggerDate: Number(r.triggerDate ?? r.trigger_date ?? r.fecha ?? Date.now()),
+                sentDate: r.sentDate ?? r.sent_date ?? null,
+                completed: !!(r.completed ?? r.completado),
+                dismissed: !!r.dismissed,
+                sucursalId: r.sucursalId || r.sucursal_id || '',
+                synced: !!r.synced,
+                syncedAt: Number(r.syncedAt || 0)
+            };
+        });
         const stockMovementsAndroid = (stockMovements || []).map(m => {
             const tipoRaw = String(m.tipo || 'ADJUSTMENT').trim().toUpperCase();
             const tipoMap = { ENTRADA: 'IN', IN: 'IN', COMPRA: 'IN', DEVOLUCION: 'IN', SALIDA: 'OUT', OUT: 'OUT', VENTA: 'OUT', PERDIDA: 'OUT', TRASPASO: 'OUT', AJUSTE: 'ADJUSTMENT', ADJUSTMENT: 'ADJUSTMENT', REPARACION: 'REPAIR', REPARACIÓN: 'REPAIR', REPAIR: 'REPAIR' };
@@ -385,12 +422,12 @@ class BackupManager {
             return {
                 ...c,
                 id: c.id,
-                clienteId: c.clienteId || c.cliente_id || '',
+                clienteId: mapClient(c.clienteId || c.cliente_id || ''),
                 clienteNombre: c.clienteNombre || c.cliente_nombre || '',
                 fechaInicio: inicio,
                 fechaFin: Number(c.fechaFin ?? c.fecha_fin ?? (inicio + dur * 60000)),
                 duracionMinutos: dur,
-                estado: estadoRaw,
+                estado: validCitaEstados.has(estadoRaw) ? estadoRaw : 'PENDIENTE',
                 servicio: c.servicio || c.motivo || '',
                 notas: c.notas || '',
                 telefono: c.telefono || '',
@@ -401,18 +438,42 @@ class BackupManager {
                 syncedAt: Number(c.syncedAt || 0)
             };
         });
-        const usuarios = (users || []).map(u => ({
+        const usuarios = (users || []).filter(u => /^\d+$/.test(String(u.cloud_id ?? u.id ?? '').trim())).map(u => ({
             ...u,
+            id: Number(String(u.cloud_id ?? u.id).trim()),
             nombre: u.nombre || 'Usuario',
             pin: String(u.pin || '0000'),
-            rol: String(u.rol || u.role || 'TECHNICIAN').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'TECHNICIAN',
+            role: String(u.role || u.rol || 'TECHNICIAN').toUpperCase() === 'ADMIN' ? 'ADMIN' : (String(u.role || u.rol || '').toUpperCase() === 'GLOBAL_TECHNICIAN' ? 'GLOBAL_TECHNICIAN' : 'TECHNICIAN'),
             activo: u.activo !== false,
             sucursalId: u.sucursalId || u.sucursal_id || 'default',
             synced: !!u.synced,
             syncedAt: Number(u.syncedAt || 0)
         }));
 
+        let fotosEmbedded = {};
+        if (options.embedPhotos) {
+            try {
+                const rawReps = await db.getAllReparaciones().catch(() => []);
+                let totalBytes = 0;
+                const MAX_EMBEDDED = 20 * 1024 * 1024;
+                for (const rr of rawReps) {
+                    const arr = [];
+                    for (const ph of (rr.photos || [])) {
+                        if (typeof ph !== 'string' || !ph.startsWith('data:image/')) continue;
+                        const b64 = ph.slice(ph.indexOf(',') + 1);
+                        const approx = Math.floor(b64.length * 0.75);
+                        if (totalBytes + approx > MAX_EMBEDDED) break;
+                        totalBytes += approx;
+                        arr.push(b64);
+                    }
+                    if (arr.length) fotosEmbedded[rr.id] = arr;
+                }
+            } catch (e) { console.warn('getBackupData fotosEmbedded:', e.message); }
+        }
+
         return {
+            fotosEmbedded,
+            logosEmbedded: {},
             sucursales: sucursalesAndroid,
             clientes: clientesAndroid,
             reparaciones,
@@ -582,6 +643,11 @@ class BackupManager {
             const n = Number(String(v).trim().replace(',', '.'));
             return Number.isFinite(n) ? n : fb;
         };
+        const idLong = (v) => {
+            if (v === null || v === undefined || v === '') return null;
+            const s = String(v).trim();
+            return /^\d+$/.test(s) ? Number(s) : null;
+        };
         return reparaciones.map(r => {
             const items = r.items || r.componentes || r.piezas || [];
             if (Array.isArray(items)) {
@@ -600,7 +666,7 @@ class BackupManager {
             }
             return {
                 id: r.id,
-                clienteId: r.cliente_id || r.clienteId || '',
+                clienteId: this.androidClientId(r.cliente_id || r.clienteId || ''),
                 tipoDispositivo: r.tipoDispositivo || this.deviceTypeToAndroid(r.dispositivo),
                 marca: r.marca || '',
                 modelo: r.modelo || '',
@@ -618,7 +684,7 @@ class BackupManager {
                 firmaRecogida: r.firmaRecogida || r.firma_recogida || null,
                 firmaEntrada: r.firmaEntrada || r.firma_entrada || null,
                 diagnosticoHw: r.diagnostico_hw || r.diagnosticoHw || (r.checklist ? JSON.stringify(r.checklist) : null),
-                tecnicoId: r.tecnico_id ?? r.tecnicoId ?? null,
+                tecnicoId: idLong(r.tecnico_id ?? r.tecnicoId),
                 sucursalId: r.sucursal_id || r.sucursalId || '',
                 garantiaMeses: r.garantia_meses ?? r.garantiaMeses ?? null,
                 fechaFinGarantia: r.fecha_fin_garantia ?? r.fechaFinGarantia ?? null,
@@ -649,6 +715,11 @@ class BackupManager {
             const n = Number(String(v).trim().replace(',', '.'));
             return Number.isFinite(n) ? n : fb;
         };
+        const idLong = (v) => {
+            if (v === null || v === undefined || v === '') return null;
+            const s = String(v).trim();
+            return /^\d+$/.test(s) ? Number(s) : null;
+        };
         return facturas.map(f => {
             const lineas = f.lineas || f.items || [];
             let desglose = f.desgloseIva ?? f.desglose_iva ?? null;
@@ -658,7 +729,7 @@ class BackupManager {
             const tipoDoc = f.tipoDocumento || f.tipo_documento || (f.tipo === 'presupuesto' ? 'PRE' : 'FAC');
             return {
                 id: f.id,
-                clienteId: f.cliente_id || f.clienteId || 'CLIENTE_GENERAL',
+                clienteId: this.androidClientId(f.cliente_id || f.clienteId || 'CLIENTE_GENERAL'),
                 reparacionId: f.reparacion_id || f.reparacionId || null,
                 numeroFactura: f.numero || f.numeroFactura || '',
                 fecha: Number(f.fecha || f.fecha_creacion || Date.now()),
@@ -681,7 +752,7 @@ class BackupManager {
                 hashVerifactu: f.hashVerifactu || f.hash_verifactu || null,
                 hashEventoId: f.hashEventoId || f.hash_evento_id || null,
                 desgloseIva: desglose,
-                vendedorId: f.vendedorId ?? f.vendedor_id ?? null,
+                vendedorId: idLong(f.vendedorId ?? f.vendedor_id),
                 sucursalId: f.sucursal_id || f.sucursalId || '',
                 itemsJson: JSON.stringify((lineas || []).map(l => ({
                     description: l.concepto || l.descripcion || '',
@@ -703,30 +774,36 @@ class BackupManager {
             const n = Number(String(v).trim().replace(',', '.'));
             return Number.isFinite(n) ? n : fb;
         };
-        return products.map(p => ({
-            id: p.id,
-            nombre: p.name || p.nombre || '',
-            descripcion: p.descripcion || p.description || '',
-            cantidad: Math.round(numOr(p.cantidad ?? p.stock, 0)),
-            precioCompra: numOr(p.precioCompra ?? p.precio_compra ?? p.cost ?? p.purchase_price, 0),
-            precioVenta: numOr(p.precioVenta ?? p.precio_venta ?? p.precio ?? p.price, 0),
-            stockMinimo: Math.round(numOr(p.stockMinimo ?? p.stock_minimo ?? p.minStock, 0)),
-            categoria: p.categoria || p.category || '',
-            subcategoria: p.subcategoria || p.subCategory || '',
-            dispositivo: p.dispositivo || null,
-            barcode: p.barcode || p.codigo_barras || p.sku || '',
-            fotoUri: p.fotoUri || p.foto_uri || '',
-            sucursalId: p.sucursal_id || p.sucursalId || '',
-            esServicio: !!(p.esServicio ?? p.es_servicio ?? p.type === 'service'),
-            tipo: p.tipo || (String(p.type || '').toLowerCase() === 'service' ? 'SERVICIO' : 'PRODUCTO'),
-            marca: p.marca || null,
-            modelo: p.modelo || null,
-            compatibilidad: p.compatibilidad || '',
-            proveedorId: p.proveedorId || p.proveedor_id || '',
-            tiempoEntregaDias: Math.round(numOr(p.tiempoEntregaDias ?? p.tiempo_entrega_dias, 0)),
-            synced: !!p.synced,
-            syncedAt: Number(p.syncedAt || 0)
-        }));
+        return products.map(p => {
+            const rawTipo = String(p.tipo || '').trim().toUpperCase();
+            const validTipos = ['PRODUCTO', 'REPUESTO', 'SERVICIO', 'HERRAMIENTA', 'CONSUMIBLE'];
+            const esServicio = !!(p.esServicio ?? p.es_servicio ?? p.type === 'service');
+            const tipo = validTipos.includes(rawTipo) ? rawTipo : (esServicio ? 'SERVICIO' : 'PRODUCTO');
+            return {
+                id: p.id,
+                nombre: p.name || p.nombre || '',
+                descripcion: p.descripcion || p.description || '',
+                cantidad: Math.round(numOr(p.cantidad ?? p.stock, 0)),
+                precioCompra: numOr(p.precioCompra ?? p.precio_compra ?? p.cost ?? p.purchase_price, 0),
+                precioVenta: numOr(p.precioVenta ?? p.precio_venta ?? p.precio ?? p.price, 0),
+                stockMinimo: Math.round(numOr(p.stockMinimo ?? p.stock_minimo ?? p.minStock, 0)),
+                categoria: p.categoria || p.category || '',
+                subcategoria: p.subcategoria || p.subCategory || '',
+                dispositivo: p.dispositivo || null,
+                barcode: p.barcode || p.codigo_barras || p.sku || '',
+                fotoUri: p.fotoUri || p.foto_uri || '',
+                sucursalId: p.sucursal_id || p.sucursalId || '',
+                esServicio,
+                tipo,
+                marca: p.marca || null,
+                modelo: p.modelo || null,
+                compatibilidad: p.compatibilidad || '',
+                proveedorId: p.proveedorId || p.proveedor_id || '',
+                tiempoEntregaDias: Math.round(numOr(p.tiempoEntregaDias ?? p.tiempo_entrega_dias, 0)),
+                synced: !!p.synced,
+                syncedAt: Number(p.syncedAt || 0)
+            };
+        });
     }
 
     async getAllFacturaItems(androidFacturas) {
@@ -994,14 +1071,14 @@ class BackupManager {
         app.progress.show('Exportando 1:1 (Fidelidad Absoluta)');
         try {
             app.progress.update(10, 'Recopilando datos completos...');
-            const data = await this.getBackupData();
+            const data = await this.getBackupData({ embedPhotos: true });
             app.progress.update(50, 'Generando JSON...');
             let json;
             try {
-                if (window.BackupCrypto && typeof window.BackupCrypto.buildPerfectWrapper === 'function') {
-                    json = await window.BackupCrypto.buildPerfectWrapper(data);
-                } else json = JSON.stringify(data, null, 2);
-            } catch (e) { json = JSON.stringify(data, null, 2); }
+                if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
+                    json = window.BackupCrypto.buildPortablePlainWrapper(data);
+                } else json = JSON.stringify({ data });
+            } catch (e) { json = JSON.stringify({ data }); }
             app.progress.update(80, 'Preparando descarga...');
             this.downloadFile(json, `reparapp_full_1_1_${Date.now()}.json`, 'application/json');
             app.progress.update(100, 'Completado');
@@ -1325,20 +1402,35 @@ class BackupManager {
         return this.importJsonFile(file);
     }
 
+    async _parseJsonBackupPayload(text) {
+        const trimmed = String(text || '').trim();
+        let parsed;
+        try { parsed = JSON.parse(trimmed); } catch (e) { throw new Error('JSON inválido: ' + e.message); }
+        const cryptoApi = window.BackupCrypto || (typeof BackupCrypto !== 'undefined' ? BackupCrypto : null);
+        const needsVerify = parsed && (parsed.encrypted === true || (parsed.integrity && parsed.data));
+        if (needsVerify) {
+            if (!cryptoApi || typeof cryptoApi.decryptAndVerify !== 'function') {
+                throw new Error('Backup cifrado/firmado pero BackupCrypto no está disponible');
+            }
+            const res = await cryptoApi.decryptAndVerify(trimmed);
+            parsed = res.data;
+        }
+        if (parsed && parsed.data && !parsed.clientes && !parsed.reparaciones) parsed = parsed.data;
+        return parsed;
+    }
+
     async importFromBlob(blob, fileName) {
         if (fileName.endsWith('.zip')) {
             return this.importZipFile(blob);
         }
         const text = await blob.text();
-        let json;
-        try { json = JSON.parse(text); } catch (e) { throw new Error('JSON inválido: ' + e.message); }
+        const json = await this._parseJsonBackupPayload(text);
         return this.importJson(json);
     }
 
     async importJsonFile(file) {
         const text = await file.text();
-        let json;
-        try { json = JSON.parse(text); } catch (e) { throw new Error('JSON inválido: ' + e.message); }
+        const json = await this._parseJsonBackupPayload(text);
         return this.importJson(json);
     }
 
@@ -1440,6 +1532,11 @@ class BackupManager {
             if (v.startsWith('data:') || v.startsWith('http') || v.startsWith('blob:')) return v;
             return 'data:image/jpeg;base64,' + v;
         };
+        const localClientId = (id) => {
+            const s = String(id ?? '');
+            if (s === 'public_client' || s === '00000000-0000-0000-0000-000000000000') return 'CLIENTE_GENERAL';
+            return s;
+        };
 
         const counts = {
             sucursales: 0, clientes: 0, reparaciones: 0, facturas: 0, stockItems: 0,
@@ -1490,7 +1587,7 @@ class BackupManager {
                 for (const c of data.clientes) {
                     try {
                         const oldId = c.id || c._id || c.clienteId;
-                        const id = oldId || db.generateUUID();
+                        const id = oldId ? localClientId(oldId) : db.generateUUID();
                         const apellidos = c.apellidos ?? c.apellido ?? '';
                         const rec = {
                             ...c,
@@ -1516,6 +1613,7 @@ class BackupManager {
                         };
                         await db.addToStore('clientes', rec);
                         if (oldId) clientMap.set(oldId, id);
+                        clientMap.set(id, id);
                         counts.clientes++;
                     } catch (e) { console.warn('Cliente skip:', e.message); }
                 }
@@ -1530,7 +1628,7 @@ class BackupManager {
                         const oldId = r.id || r._id;
                         const id = oldId || db.generateUUID();
                         const oldCliente = r.clienteId || r.cliente_id || '';
-                        const clienteId = clientMap.get(oldCliente) || oldCliente || null;
+                        const clienteId = clientMap.get(oldCliente) || localClientId(oldCliente) || null;
                         const fe = this._ensureDataUrl(r.firmaEntrada || r.firma_entrada || '');
                         const fr = this._ensureDataUrl(r.firmaRecogida || r.firma_recogida || '');
                         const fs = this._ensureDataUrl(r.signature || '');
@@ -1699,7 +1797,7 @@ class BackupManager {
                         const oldId = f.id || f._id;
                         const id = oldId || db.generateUUID();
                         const oldCliente = f.clienteId || f.cliente_id || '';
-                        const clienteId = clientMap.get(oldCliente) || oldCliente || 'CLIENTE_GENERAL';
+                        const clienteId = clientMap.get(oldCliente) || localClientId(oldCliente) || 'CLIENTE_GENERAL';
                         const oldRep = f.reparacionId || f.reparacion_id || null;
                         const reparacionId = oldRep ? (repairMap.get(oldRep) || oldRep) : null;
                         const rawItems = itemsByFactura.get(oldId) || itemsByFactura.get(id) || [];
@@ -2048,8 +2146,8 @@ class BackupManager {
                         const rec = {
                             ...r,
                             id: r.id || db.generateUUID(),
-                            clienteId: r.clienteId || r.cliente_id || '',
-                            cliente_id: r.clienteId || r.cliente_id || '',
+                            clienteId: (() => { const oc = r.clienteId || r.cliente_id || ''; return clientMap.get(oc) || localClientId(oc) || ''; })(),
+                            cliente_id: (() => { const oc = r.clienteId || r.cliente_id || ''; return clientMap.get(oc) || localClientId(oc) || ''; })(),
                             reparacionId: r.reparacionId || r.reparacion_id || null,
                             reparacion_id: r.reparacionId || r.reparacion_id || null,
                             type: r.type || r.tipo || 'CUSTOM',
@@ -2209,7 +2307,7 @@ class BackupManager {
                         const finRaw = c.fechaFin ?? c.fecha_fin;
                         const fin = finRaw ? dateMs(finRaw, inicio + dur * 60000) : inicio + dur * 60000;
                         const oldCliente = c.clienteId || c.cliente_id || '';
-                        const clienteId = clientMap.get(oldCliente) || oldCliente || '';
+                        const clienteId = clientMap.get(oldCliente) || localClientId(oldCliente) || '';
                         const estadoRaw = String(c.estado || 'pendiente').toUpperCase();
                         const rec = {
                             ...c,
