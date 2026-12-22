@@ -25,6 +25,7 @@
 • Cambiar estado: «marca como listo el iPhone de Carlos»
 • Avisar: «avisa a Carlos de que está listo»
 • Botón + del chat: escanear ticket/factura con OCR.
+• Migrar CSV de otra app: «migrar csv» (clientes + facturación; motor offline + LLM local opcional).
 Configura un LLM local en Ajustes → IA para respuestas libres.`;
 
     const WELCOME = 'Hola, soy tu asistente de taller. Puedo consultar tus datos, crear clientes/reparaciones/recordatorios y escanear tickets. Pulsa + para ver la ayuda.';

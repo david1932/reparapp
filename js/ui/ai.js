@@ -55,7 +55,7 @@ class AiUI {
         const chips = [
             ['ventas','💰 Ventas'],['stock','📦 Stock bajo'],['pendientes','🔧 Pendientes'],['listas','✅ Listas'],
             ['caja','🧾 Caja'],['repuestos','🧩 Repuestos'],['pedidos','🚚 Pedidos'],['garantias','🛡️ Garantías'],
-            ['recordatorios','⏰ Recordatorios'],['iva','📊 IVA'],['briefing','☀️ Briefing'],['sugerencias','💡 Sugerencias']
+            ['recordatorios','⏰ Recordatorios'],['iva','📊 IVA'],['briefing','☀️ Briefing'],['sugerencias','💡 Sugerencias'],['migrar','📥 Migrar CSV']
         ];
         return `
             <div style="display:flex;flex-direction:column;height:100%;max-width:980px;margin:0 auto;background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;overflow:hidden;">
@@ -163,6 +163,13 @@ class AiUI {
 
     async _sendChip(tool) {
         if (this.busy || !window.AiAssistant) return;
+        if (tool === 'migrar') {
+            this.messages.push({ role: 'user', text: 'Migrar CSV' });
+            this._renderMessages();
+            if (window.universalImportUI && window.universalImportUI.openMigrationWizard) window.universalImportUI.openMigrationWizard();
+            this._pushAssistant('He abierto el asistente de migración CSV con IA local. Selecciona los CSV de clientes y/o facturación de la otra app; revisa la vista previa y genera la copia compatible para restaurarla en Ajustes → Importar.');
+            return;
+        }
         const labels = { ventas: 'Ventas de hoy', stock: 'Stock bajo', pendientes: 'Reparaciones pendientes', listas: 'Listas para entregar', caja: 'Caja', repuestos: 'Repuestos que faltan', pedidos: 'Pedidos a proveedor', garantias: 'Garantías abiertas', recordatorios: 'Recordatorios', iva: 'IVA del trimestre', briefing: 'Briefing del día', sugerencias: 'Sugerencias' };
         this.messages.push({ role: 'user', text: labels[tool] || tool });
         this._renderMessages();
@@ -185,6 +192,13 @@ class AiUI {
         if (this.busy || !window.AiAssistant) return;
         const raw = String(text || '').trim();
         if (!raw) return;
+        if (/(migrar|migraci[oó]n|importar|transformar|convertir).*(csv|clientes|facturaci[oó]n|facturas|datos)/i.test(raw) || /^csv\b/i.test(raw)) {
+            this.messages.push({ role: 'user', text: raw });
+            this._renderMessages();
+            if (window.universalImportUI && window.universalImportUI.openMigrationWizard) window.universalImportUI.openMigrationWizard();
+            this._pushAssistant('Modo migración CSV activado. Selecciona los CSV de la app anterior (clientes y/o facturación). Puedo reconstruir el mapeo automáticamente; si tienes LLM local configurado, pulsa «Reanalizar con IA local». Después genera la copia compatible y restáurala en Ajustes → Importar.');
+            return;
+        }
         this.messages.push({ role: 'user', text: raw });
         this._renderMessages();
         this.busy = true;

@@ -661,6 +661,10 @@ class SettingsUI {
         const fileInput = document.getElementById('backup-input-file');
         document.getElementById('btn-execute-import')?.addEventListener('click', () => {
             const val = importSelect?.value;
+            if (val === 'ai-csv') {
+                window.universalImportUI?.openMigrationWizard();
+                return;
+            }
             if (val === 'csv') {
                 document.getElementById('btn-trigger-import-csv')?.click();
                 return;

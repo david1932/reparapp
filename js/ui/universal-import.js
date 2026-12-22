@@ -10,6 +10,9 @@ class UniversalImportUI {
         this.importType = ''; // 'clients' or 'stock'
         this.mapping = {};
         this.fileInput = null;
+        this.migrationFiles = [];
+        this.migrationDatasets = [];
+        this.migrationBuilt = null;
     }
 
     init() {
@@ -35,6 +38,15 @@ class UniversalImportUI {
         document.getElementById('btn-import-type-stock')?.addEventListener('click', () => {
             this.setImportType('stock');
         });
+        document.getElementById('btn-import-type-migration')?.addEventListener('click', () => {
+            this.openMigrationWizard();
+        });
+        document.getElementById('ai-csv-files')?.addEventListener('change', (e) => {
+            this.handleMigrationFiles(e.target.files);
+        });
+        document.getElementById('ai-csv-ai-btn')?.addEventListener('click', () => this.runMigrationAI());
+        document.getElementById('ai-csv-download-btn')?.addEventListener('click', () => this.downloadMigrationBackup());
+        document.getElementById('ai-csv-back-btn')?.addEventListener('click', () => this.showStep(1));
 
         // Prev button on step 2
         document.getElementById('btn-import-prev')?.addEventListener('click', () => {
@@ -59,6 +71,146 @@ class UniversalImportUI {
         document.getElementById('import-step-1').style.display = stepNum === 1 ? 'block' : 'none';
         document.getElementById('import-step-2').style.display = stepNum === 2 ? 'block' : 'none';
         document.getElementById('import-step-3').style.display = stepNum === 3 ? 'block' : 'none';
+        const mig = document.getElementById('import-step-migration');
+        if (mig) mig.style.display = stepNum === 'migration' ? 'block' : 'none';
+    }
+
+    openMigrationWizard() {
+        this.importType = 'migration';
+        this.migrationFiles = [];
+        this.migrationDatasets = [];
+        this.migrationBuilt = null;
+        const fi = document.getElementById('ai-csv-files');
+        if (fi) fi.value = '';
+        const inst = document.getElementById('ai-csv-instructions');
+        if (inst) inst.value = '';
+        const status = document.getElementById('ai-csv-status');
+        if (status) status.textContent = 'Selecciona uno o varios CSV de clientes y/o facturación de la app anterior.';
+        const prev = document.getElementById('ai-csv-preview');
+        if (prev) prev.innerHTML = '';
+        const actions = document.getElementById('ai-csv-actions');
+        if (actions) actions.style.display = 'none';
+        this.showStep('migration');
+        document.getElementById('modal-universal-import')?.classList.add('active');
+    }
+
+    _migrationStatus(msg) {
+        const el = document.getElementById('ai-csv-status');
+        if (el) el.innerHTML = msg || '';
+    }
+
+    async handleMigrationFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        this.migrationFiles = files;
+        this.migrationBuilt = null;
+        this._migrationStatus('⏳ Analizando archivos CSV…');
+        try {
+            const res = await window.AiCsvConverter.analyzeFiles(files, { useAI: false });
+            this.migrationDatasets = res.datasets || [];
+            const kinds = this.migrationDatasets.map(d => `${d.fileName}: ${d.kind === 'clients' ? 'Clientes' : 'Facturación'} (${d.rows.length} filas)`).join(' · ');
+            this._migrationStatus(`✅ Analizado con motor offline: ${kinds}`);
+            this.renderMigrationPreview();
+            await this.refreshMigrationBuilt();
+        } catch (e) {
+            this._migrationStatus('❌ Error leyendo CSV: ' + this.escapeHtml(e.message || e));
+        }
+    }
+
+    _migrationMappedSummary(ds) {
+        const defs = ds.kind === 'clients' ? window.AiCsvConverter.CLIENT_FIELDS : window.AiCsvConverter.INVOICE_FIELDS;
+        const mapped = [];
+        for (const f of defs) {
+            const h = ds.mapping && ds.mapping[f.key];
+            if (h) mapped.push(`${this.escapeHtml(f.label)} ← <b>${this.escapeHtml(h)}</b>`);
+        }
+        return mapped.length ? mapped.join(' · ') : '<span style="color:var(--text-secondary);">Sin columnas mapeadas</span>';
+    }
+
+    renderMigrationPreview() {
+        const container = document.getElementById('ai-csv-preview');
+        if (!container) return;
+        if (!this.migrationDatasets.length) { container.innerHTML = ''; return; }
+        container.innerHTML = this.migrationDatasets.map((ds, idx) => `
+            <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:8px;padding:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <div style="font-weight:700;font-size:0.86rem;">📄 ${this.escapeHtml(ds.fileName)} <span style="font-weight:400;color:var(--text-secondary);">· ${ds.rows.length} filas · ${ds.headers.length} columnas · ${ds.source === 'ai' ? '🤖 IA local' : '⚙️ motor offline'}</span></div>
+                    <select class="form-input ai-csv-kind" data-index="${idx}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+                        <option value="clients" ${ds.kind === 'clients' ? 'selected' : ''}>Clientes</option>
+                        <option value="invoices" ${ds.kind === 'invoices' ? 'selected' : ''}>Facturación</option>
+                    </select>
+                </div>
+                <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:6px;line-height:1.45;">${this._migrationMappedSummary(ds)}</div>
+                ${ds.aiNotes ? `<div style="font-size:0.72rem;color:var(--accent-color);margin-top:4px;">🤖 ${this.escapeHtml(ds.aiNotes)}</div>` : ''}
+            </div>
+        `).join('');
+        container.querySelectorAll('.ai-csv-kind').forEach(sel => {
+            sel.addEventListener('change', async () => {
+                const idx = parseInt(sel.dataset.index, 10);
+                const ds = this.migrationDatasets[idx];
+                if (!ds) return;
+                ds.kind = sel.value === 'invoices' ? 'invoices' : 'clients';
+                ds.mapping = window.AiCsvConverter.autoMap(ds.kind, ds.headers, ds.rows);
+                ds.source = 'manual';
+                this.migrationBuilt = null;
+                this.renderMigrationPreview();
+                await this.refreshMigrationBuilt();
+            });
+        });
+    }
+
+    async refreshMigrationBuilt() {
+        if (!this.migrationDatasets.length) return;
+        try {
+            const built = await window.AiCsvConverter.buildBackup(this.migrationDatasets);
+            this.migrationBuilt = built;
+            const actions = document.getElementById('ai-csv-actions');
+            const sum = document.getElementById('ai-csv-summary');
+            const warn = document.getElementById('ai-csv-warnings');
+            const btn = document.getElementById('ai-csv-download-btn');
+            if (actions) actions.style.display = 'block';
+            if (sum) sum.innerHTML = `<b>Vista previa:</b> ${built.summary.clientes} clientes · ${built.summary.facturas} facturas · ${built.summary.lineas} líneas de factura <br><span style="color:var(--text-secondary);font-size:0.78rem;">Sucursal destino: ${this.escapeHtml(built.data.originSucursalNombre || built.data.originSucursalId || 'actual')}</span>`;
+            if (warn) warn.innerHTML = (built.warnings || []).map(w => '⚠️ ' + this.escapeHtml(w)).join('<br>');
+            if (btn) btn.disabled = built.summary.clientes === 0 && built.summary.facturas === 0;
+        } catch (e) {
+            this._migrationStatus('❌ Error construyendo la vista previa: ' + this.escapeHtml(e.message || e));
+        }
+    }
+
+    async runMigrationAI() {
+        if (!this.migrationDatasets.length) { app.showToast('Selecciona primero uno o varios CSV', 'warning'); return; }
+        const inst = document.getElementById('ai-csv-instructions')?.value || '';
+        this._migrationStatus('🤖 Consultando IA local para entender cabeceras y valores…');
+        try {
+            const res = await window.AiCsvConverter.reanalyzeWithAI(this.migrationDatasets, inst);
+            if (!res.usedAI) throw new Error(res.error || 'IA local no configurada');
+            this.migrationBuilt = null;
+            this._migrationStatus('✅ La IA local ha refinado el mapeo de columnas. Revisa la vista previa.');
+            this.renderMigrationPreview();
+            await this.refreshMigrationBuilt();
+        } catch (e) {
+            this._migrationStatus('⚠️ IA local no disponible: ' + this.escapeHtml(e.message || e) + '. Se mantiene el mapeo del motor offline; puedes editar los tipos de archivo o configurar el LLM en Ajustes → IA.');
+        }
+    }
+
+    async downloadMigrationBackup() {
+        if (!this.migrationDatasets.length) return;
+        try {
+            this._migrationStatus('⏳ Generando copia compatible…');
+            const res = await window.AiCsvConverter.buildAndDownload(this.migrationDatasets);
+            this.migrationBuilt = res;
+            this._migrationStatus(`✅ Copia generada: ${this.escapeHtml(res.fileName)} (${res.summary.clientes} clientes, ${res.summary.facturas} facturas). Restáurala en Ajustes → Importar → Restauración 1:1.`);
+            if (window.app && app.showInfoModal) {
+                app.showInfoModal({
+                    type: 'success',
+                    title: 'Copia compatible generada',
+                    message: `Archivo: ${res.fileName}\nClientes: ${res.summary.clientes} · Facturas: ${res.summary.facturas} · Líneas: ${res.summary.lineas}\nSucursal: ${res.data.originSucursalNombre || res.data.originSucursalId}.\n\nRestáurala desde Ajustes → Importar → Restauración 1:1.`
+                });
+            }
+        } catch (e) {
+            this._migrationStatus('❌ Error generando la copia: ' + this.escapeHtml(e.message || e));
+            app.showToast('Error generando copia: ' + (e.message || e), 'error');
+        }
     }
 
     /**
@@ -143,6 +295,7 @@ class UniversalImportUI {
     }
 
     setImportType(type) {
+        if (type === 'migration') { this.openMigrationWizard(); return; }
         this.importType = type;
         this.fileInput.value = '';
         this.fileInput.click();
