@@ -71,19 +71,207 @@
         { key: 'monedaCodigo', label: 'Código moneda', required: false, aliases: ['monedacodigo', 'moneda_codigo', 'monedacode', 'currencycode', 'currency', 'moneda'] }
     ];
 
+    const F = (key, label, aliases, opts = {}) => ({ key, label, required: !!opts.required, sample: opts.sample, aliases });
+    const EXTRA_FIELDS = {
+        inventory: [
+            F('sourceId','ID / Referencia artículo',['id','referencia','ref','codigo','codigoarticulo','codarticulo','sku','referenciaproveedor','codproveedor','numeroarticulo'],{sample:'id'}),
+            F('nombre','Nombre / Descripción artículo',['nombre','articulo','artículo','producto','product','descripcion','descripción','concepto','item','pieza','recambio'],{required:true}),
+            F('descripcion','Descripción larga',['descripcionlarga','detalle','observaciones','notas']),
+            F('precioVenta','Precio venta / PVP',['precioventa','precio_venta','pvp','precio','price','preciotarifa','tarifa'],{sample:'money'}),
+            F('precioCompra','Precio compra / Coste',['preciocompra','precio_compra','coste','costo','cost','preciocoste','preciocosto'],{sample:'money'}),
+            F('cantidad','Stock / Existencias',['stock','existencias','cantidad','qty','quantity','uds','unidades','stockactual','stock_actual'],{sample:'number'}),
+            F('stockMinimo','Stock mínimo',['stockminimo','stock_minimo','minimo','minstock','stockmin','puntopedido']),
+            F('barcode','Código de barras',['barcode','codigobarras','codigo_barras','ean','ean13','sku']),
+            F('categoria','Categoría',['categoria','categoría','familia','grupo','rubro','category']),
+            F('marca','Marca',['marca','brand','fabricante']),
+            F('modelo','Modelo / Compatibilidad',['modelo','model','compatibilidad','dispositivo']),
+            F('proveedor','Proveedor',['proveedor','proveedorid','proveedor_id','supplier','fabricante']),
+            F('esServicio','Es servicio / Mano de obra',['esservicio','es_servicio','servicio','tiposervicio','manodeobra'],{sample:'bool'}),
+            F('ubicacion','Ubicación',['ubicacion','ubicación','estanteria','localizacion','almacen','location']),
+            F('activo','Activo',['activo','active','estado'],{sample:'bool'}),
+            F('notas','Notas',['notas','observaciones','comentarios'])
+        ],
+        stockMovements: [
+            F('itemId','Artículo / Referencia',['itemid','item_id','productid','producto','referencia','sku','codigo','codigoarticulo','articulo','nombre','barcode']),
+            F('fecha','Fecha movimiento',['fecha','fechamovimiento','fechamov','date','fecha_creacion'],{sample:'date'}),
+            F('tipo','Tipo movimiento',['tipo','tipomovimiento','movimiento','operation','entrada','salida']),
+            F('cantidad','Cantidad',['cantidad','qty','quantity','unidades','uds'],{sample:'number',required:true}),
+            F('motivo','Motivo / Notas',['motivo','concepto','descripcion','notas','observaciones','referencia']),
+            F('proveedor','Proveedor',['proveedor','supplier']),
+            F('precioCompra','Coste unitario',['preciocompra','precio_compra','coste','costeunitario','precio','cost'],{sample:'money'}),
+            F('desde','Desde almacén',['desde','origen','from']),
+            F('hacia','Hacia almacén',['hacia','destino','to'])
+        ],
+        repairs: [
+            F('numeroReparacion','Nº Reparación / Orden',['numeroreparacion','numero_reparacion','nreparacion','nreparacion','norden','ordentrabajo','ordentrabajo','orden','ticket','numero','nº','referencia','id'],{sample:'id'}),
+            F('fechaEntrada','Fecha entrada',['fechaentrada','fecha_entrada','fecharecepcion','fecharecepcion','fecha','fechaingreso','fecha_ingreso','date'],{sample:'date'}),
+            F('fechaEntrega','Fecha entrega / estimada',['fechaentrega','fecha_entrega','fechasalida','fecha_salida','fechaestimada','fecha_estimada','fecharecogida'],{sample:'date'}),
+            F('clienteId','ID/Código cliente',['clienteid','cliente_id','idcliente','codcliente','codigocliente']),
+            F('clienteNombre','Cliente / Nombre',['clientenombre','cliente_nombre','cliente','nombrecliente','client','customer','nombre','nombreyapellidos'],{required:false}),
+            F('clienteApellidos','Apellidos cliente',['clienteapellidos','cliente_apellidos','apellidoscliente']),
+            F('clienteDni','DNI/NIF cliente',['clientedni','cliente_dni','dncliente','nif','dni','documento','cif'],{sample:'dni'}),
+            F('clienteTelefono','Teléfono cliente',['clientetelefono','telefono_cliente','telefono','telefono','tel','movil','móvil','phone'],{sample:'phone'}),
+            F('clienteEmail','Email cliente',['clienteemail','email_cliente','email','correo','e-mail'],{sample:'email'}),
+            F('clienteDireccion','Dirección cliente',['clientedireccion','direccioncliente','direccion','dirección','domicilio']),
+            F('dispositivo','Tipo dispositivo',['dispositivo','tipodispositivo','tipo_dispositivo','tipo','tipoequipo','equipo','device','tipoarticulo']),
+            F('marca','Marca',['marca','brand','fabricante']),
+            F('modelo','Modelo',['modelo','model','referencia']),
+            F('imei','IMEI / Nº Serie',['imei','imeiserial','imei_serial','numeroserie','nserie','serie','serial']),
+            F('contrasena','Patrón / Contraseña',['contrasena','contraseña','pin','patron','codigopin','password','clave']),
+            F('problema','Avería / Problema',['problema','descripcionproblema','descripcion_problema','averia','avería','descripcion','descripción','motivo','defecto','fallo']),
+            F('solucion','Solución / Trabajo realizado',['solucion','solución','descripcionsolucion','trabajorealizado','reparacion','reparación','notas']),
+            F('estado','Estado',['estado','status','situacion','situación','estadoreparacion']),
+            F('tecnico','Técnico',['tecnico','técnico','tecnicoId','tecnico_id','asignado','empleado']),
+            F('manoObra','Mano de obra / Precio',['manoobra','mano_obra','precio','presupuesto','costoestimado','importemanoobra'],{sample:'money'}),
+            F('precioTotal','Total reparación / Final',['preciototal','precio_total','preciofinal','precio_final','costefinal','coste_final','total','importetotal'],{sample:'money'}),
+            F('porcentajeIVA','Tipo IVA %',['porcentajeiva','porcentaje_iva','tipoiva','iva%','iva'],{sample:'percent'}),
+            F('porcentajeIRPF','Tipo IRPF %',['porcentajeirpf','tipo_irpf','irpf'],{sample:'percent'}),
+            F('garantiaMeses','Garantía (meses)',['garantia','garantía','garantíameses','garantia_meses','mesesgarantia']),
+            F('accesorios','Accesorios entregados',['accesorios','accesoriosentregados','accesorios_entregados']),
+            F('presupuestoMaximo','Presupuesto máximo',['presupuestomaximo','presupuesto_maximo','presupuestoautorizado','limite'],{sample:'money'}),
+            F('notas','Notas / Observaciones',['notas','observaciones','comentarios','detalles']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda','local'])
+        ],
+        expenses: [
+            F('proveedor','Proveedor',['proveedor','proveedor_nombre','nombreproveedor','supplier','vendor','comercio','empresa','acreedor'],{required:true}),
+            F('numeroFactura','Nº Factura / Ticket',['numerofactura','numero_factura','nfactura','nfac','factura','ticket','numero','documento','referencia']),
+            F('fecha','Fecha',['fecha','fechafactura','fecha_factura','fechaemision','date','fecha_gasto'],{sample:'date',required:true}),
+            F('concepto','Concepto / Descripción',['concepto','descripcion','descripción','detalle','motivo','notas']),
+            F('categoria','Categoría / Tipo gasto',['categoria','categoría','tipogasto','tipo_gasto','grupo','cuenta','tipo']),
+            F('baseImponible','Base imponible',['baseimponible','base_imponible','base','subtotal','importebase'],{sample:'money'}),
+            F('porcentajeIVA','Tipo IVA %',['porcentajeiva','tipoiva','iva%','iva_rate','tipodeiva'],{sample:'percent'}),
+            F('iva','Cuota IVA',['iva','cuotaiva','cuota_iva','importeiva','ivaimporte'],{sample:'money'}),
+            F('total','Total',['total','importetotal','importe','totalgasto','total_factura'],{sample:'money'}),
+            F('porcentajeDeducible','% Deducible',['porcentajededucible','porcentaje_deducible','deducible','porcentajededuccion','deducibleirpf'],{sample:'percent'}),
+            F('notas','Notas',['notas','observaciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        incomes: [
+            F('origen','Origen / Cliente',['origen','cliente','cliente_nombre','nombrecliente','proveedor','fuente','nombre','tercero','pagador']),
+            F('numeroFactura','Nº Recibo / Factura',['numerofactura','numero_factura','nfactura','factura','recibo','numero','documento','referencia']),
+            F('fecha','Fecha',['fecha','fecha_ingreso','fecha_emision','date','fecha_cobro'],{sample:'date',required:true}),
+            F('concepto','Concepto / Descripción',['concepto','descripcion','descripción','detalle','motivo','notas']),
+            F('baseImponible','Base imponible',['baseimponible','base_imponible','base','subtotal','importebase'],{sample:'money'}),
+            F('porcentajeIVA','Tipo IVA %',['porcentajeiva','tipoiva','iva%','iva_rate'],{sample:'percent'}),
+            F('iva','Cuota IVA',['iva','cuotaiva','cuota_iva','importeiva','ivaimporte'],{sample:'money'}),
+            F('porcentajeIRPF','Tipo IRPF %',['porcentajeirpf','tipo_irpf','irpf%','retencion'],{sample:'percent'}),
+            F('irpf','Cuota IRPF',['irpf','cuotairpf','importeirpf','retencion','retención'],{sample:'money'}),
+            F('total','Total',['total','importetotal','importe','totalingreso'],{sample:'money'}),
+            F('notas','Notas',['notas','observaciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        appointments: [
+            F('clienteNombre','Cliente',['clientenombre','cliente','nombrecliente','nombre','customer'],{required:true}),
+            F('clienteTelefono','Teléfono',['telefono','teléfono','movil','móvil','phone','tel'],{sample:'phone'}),
+            F('clienteEmail','Email',['email','correo','e-mail'],{sample:'email'}),
+            F('fecha','Fecha',['fecha','fecha_cita','fechacita','date','dia','día'],{sample:'date',required:true}),
+            F('hora','Hora',['hora','horacita','hora_cita','inicio','hora_inicio','time']),
+            F('fechaInicio','Fecha y hora inicio',['fechainicio','fecha_inicio','inicio','start','fecha_hora']),
+            F('duracionMinutos','Duración (min)',['duracion','duración','duracionminutos','duracion_minutos','minutos','duration']),
+            F('servicio','Servicio / Motivo',['servicio','motivo','concepto','descripcion','descripción','asunto','tipo','reparacion']),
+            F('estado','Estado',['estado','status','situacion']),
+            F('notas','Notas',['notas','observaciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        reminders: [
+            F('clienteNombre','Cliente',['clientenombre','cliente','nombrecliente','nombre','customer']),
+            F('clienteTelefono','Teléfono',['telefono','teléfono','movil','phone','tel'],{sample:'phone'}),
+            F('clienteEmail','Email',['email','correo','e-mail'],{sample:'email'}),
+            F('titulo','Título',['titulo','título','title','asunto','nombre']),
+            F('mensaje','Mensaje / Descripción',['mensaje','message','descripcion','descripción','detalle','texto','notas']),
+            F('tipo','Tipo',['tipo','type','categoria']),
+            F('fecha','Fecha / Recordar el',['fecha','fecharecordatorio','fecha_recordatorio','triggerdate','fecha_aviso','fechaavisar','date'],{sample:'date',required:true}),
+            F('completado','Completado',['completado','completed','hecho','realizado'],{sample:'bool'}),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        budgets: [
+            F('numero','Nº Presupuesto',['numero','numeroPresupuesto','numeropresupuesto','presupuesto','referencia','ref','codigo','nº','id'],{required:true}),
+            F('clienteNombre','Cliente',['clientenombre','cliente','nombrecliente','nombre','customer'],{required:true}),
+            F('clienteApellidos','Apellidos cliente',['clienteapellidos','apellidoscliente']),
+            F('clienteDni','DNI/NIF cliente',['clientedni','dncliente','nif','dni','documento'],{sample:'dni'}),
+            F('clienteTelefono','Teléfono cliente',['clientetelefono','telefono','teléfono','tel','movil','phone'],{sample:'phone'}),
+            F('clienteEmail','Email cliente',['clienteemail','email','correo','e-mail'],{sample:'email'}),
+            F('fecha','Fecha',['fecha','fechapresupuesto','fecha_presupuesto','fechaemision','date'],{sample:'date'}),
+            F('fechaValidez','Válido hasta',['fechavalidez','fecha_validez','validez','caduca','vencimiento','fechavencimiento'],{sample:'date'}),
+            F('estado','Estado',['estado','status','situacion']),
+            F('concepto','Concepto / Partida',['concepto','descripcion','descripción','partida','trabajo','servicio','producto','articulo']),
+            F('cantidad','Cantidad',['cantidad','uds','unidades','qty'],{sample:'number'}),
+            F('precioUnitario','Precio unitario',['preciounitario','precio_unitario','precio','pvp','precio_venta'],{sample:'money'}),
+            F('descuento','Descuento %',['descuento','descuento%','dto','porcentajedescuento'],{sample:'percent'}),
+            F('baseImponible','Base imponible',['baseimponible','base_imponible','base','subtotal'],{sample:'money'}),
+            F('porcentajeIVA','Tipo IVA %',['porcentajeiva','tipoiva','iva%','iva'],{sample:'percent'}),
+            F('iva','Cuota IVA',['iva','cuotaiva','cuota_iva','importeiva'],{sample:'money'}),
+            F('total','Total',['total','importetotal','importe'],{sample:'money'}),
+            F('notas','Notas / Condiciones',['notas','observaciones','condiciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        cashSessions: [
+            F('fechaApertura','Fecha apertura',['fechaapertura','fecha_apertura','apertura','fechainicio','inicio','fecha'],{sample:'date',required:true}),
+            F('fechaCierre','Fecha cierre',['fechacierre','fecha_cierre','cierre','fechafin','fin'],{sample:'date'}),
+            F('saldoInicial','Saldo inicial',['saldoinicial','saldo_inicial','inicial','fondo','fondoinicial','aperturaimporte'],{sample:'money'}),
+            F('saldoFinalEsperado','Saldo esperado',['saldofinalesperado','saldo_final_esperado','esperado','teorico','saldoesperado'],{sample:'money'}),
+            F('saldoFinalReal','Saldo final real',['saldofinalreal','saldo_final_real','realsaldo','contado','saldofinal','final'],{sample:'money'}),
+            F('diferencia','Diferencia',['diferencia','descuadre','diferencia']),
+            F('usuario','Usuario / Cajero',['usuario','cajero','empleado','user','tecnico']),
+            F('estado','Estado',['estado','status','situacion']),
+            F('notas','Notas',['notas','observaciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        cashMovements: [
+            F('fecha','Fecha',['fecha','fechamovimiento','fecha_movimiento','date'],{sample:'date',required:true}),
+            F('tipo','Tipo movimiento',['tipo','tipomovimiento','movimiento','concepto_tipo','operacion'],{required:true}),
+            F('cantidad','Importe / Cantidad',['cantidad','importe','monto','total','valor','amount'],{sample:'money',required:true}),
+            F('concepto','Concepto / Descripción',['concepto','descripcion','descripción','detalle','motivo','notas']),
+            F('sesionId','ID / Nº Sesión caja',['sesionid','sesion_id','sesion','caja','turno','idcaja','numerocaja']),
+            F('usuario','Usuario / Cajero',['usuario','cajero','empleado','user','tecnico']),
+            F('referencia','Referencia',['referencia','referenciaId','documento','factura','recibo']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        claims: [
+            F('fechaApertura','Fecha apertura',['fechaapertura','fecha_apertura','fecha','fecha_reclamacion','fechaalta'],{sample:'date',required:true}),
+            F('reparacionReferencia','Reparación / Nº orden',['reparacion','reparacionid','reparacion_id','numeroreparacion','orden','ticket','referencia','reparacionreferencia']),
+            F('clienteNombre','Cliente',['clientenombre','cliente','nombrecliente','nombre','customer']),
+            F('clienteTelefono','Teléfono',['telefono','teléfono','movil','phone','tel'],{sample:'phone'}),
+            F('clienteEmail','Email',['email','correo','e-mail'],{sample:'email'}),
+            F('motivo','Motivo',['motivo','razon','razón','causa','concepto']),
+            F('descripcion','Descripción',['descripcion','descripción','detalle','observaciones','notas']),
+            F('estado','Estado',['estado','status','situacion']),
+            F('tipoOrigen','Tipo origen',['tipoorigen','tipo_origen','origen','tipo']),
+            F('tecnico','Técnico',['tecnico','técnico','empleado','asignado']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ],
+        assets: [
+            F('nombre','Nombre del bien / Inmovilizado',['nombre','bien','descripcion','descripción','concepto','equipo','inmovilizado','activo'],{required:true}),
+            F('categoria','Categoría',['categoria','categoría','tipo','familia','grupo']),
+            F('fechaAdquisicion','Fecha adquisición',['fechaalta','fecha_adquisicion','fechacompra','fecha_compra','fecha','fechaadquisicion'],{sample:'date',required:true}),
+            F('valorAdquisicion','Valor adquisición',['valoradquisicion','valor_adquisicion','valor','importe','coste','precio','costeadquisicion'],{sample:'money',required:true}),
+            F('ivaSoportado','IVA soportado',['ivasoportado','iva_soportado','iva','cuotaiva'],{sample:'money'}),
+            F('valorResidual','Valor residual',['valorresidual','valor_residual','residual','valorrecuperable'],{sample:'money'}),
+            F('porcentajeAnual','Amortización anual %',['porcentajeanual','porcentaje_anual','amortizacion','amortización','porcentaje','coeficiente'],{sample:'percent'}),
+            F('activo','Activo / En uso',['activo','active','estado'],{sample:'bool'}),
+            F('notas','Notas',['notas','observaciones','comentarios']),
+            F('sucursal','Sucursal',['sucursal','sucursalid','tienda'])
+        ]
+    };
+    const KIND_LABELS = { clients:'Clientes', suppliers:'Proveedores', invoices:'Facturación', inventory:'Inventario / Stock', stockMovements:'Movimientos de stock', repairs:'Reparaciones / Órdenes', expenses:'Gastos', incomes:'Ingresos extra', appointments:'Citas', reminders:'Recordatorios', budgets:'Presupuestos', cashSessions:'Sesiones de caja', cashMovements:'Movimientos de caja', claims:'Reclamaciones / RMA', assets:'Inmovilizado / Amortizaciones' };
+    const ALL_KINDS = Object.keys(KIND_LABELS);
+    function fieldsForKind(kind) { return kind === 'clients' ? CLIENT_FIELDS : kind === 'suppliers' ? PROVIDER_FIELDS : kind === 'invoices' ? INVOICE_FIELDS : (EXTRA_FIELDS[kind] || INVOICE_FIELDS); }
+    function kindLabel(kind) { return KIND_LABELS[kind] || kind; }
+
     const MIGRATION_SYSTEM_PROMPT = `Eres un experto senior en migración de datos de software de taller/facturación.
 Recibes cabeceras y hasta 5 filas de ejemplo de uno o varios CSV de otra aplicación. Debes decidir:
-1) si el archivo es "clients" (clientes), "invoices" (facturación, cabecera y/o líneas) o "suppliers" (proveedores).
+1) si el archivo es uno de: clients (clientes), suppliers (proveedores), invoices (facturación), inventory (inventario/stock), stockMovements (movimientos stock), repairs (reparaciones/órdenes de taller), expenses (gastos), incomes (ingresos extra), appointments (citas), reminders (recordatorios), budgets (presupuestos), cashSessions (sesiones caja), cashMovements (movimientos caja), claims (reclamaciones/RMA), assets (inmovilizado/amortizaciones).
 2) el mapeo de columnas hacia los campos canónicos exactos de ReparApp.
 Reglas obligatorias:
 - Responde SOLO JSON válido, sin markdown ni texto adicional.
 - No inventes columnas que no existan en las cabeceras; cada valor del mapping debe ser una cabecera exacta del archivo (preferiblemente tal cual aparece).
 - No pierdas información: prioriza campos de nombre completo/razón social, NIF/DNI, teléfono, email, dirección, notas; en facturas: número, fecha, cliente/ID/NIF/email, base, IVA %, cuota IVA, total, IRPF, tipo documento, concepto, cantidad, precio unitario, total línea.
 - Si un archivo de facturación trae cliente y datos fiscales, mapéalos también; si no, se resolverán contra el CSV de clientes.
-- Para cada archivo devuelve: index (número de archivo 0-based), kind ("clients"|"invoices"|"suppliers"), mapping (objeto campoCanonico -> cabeceraOriginal), confidence (0-1), notes.
+- Para cada archivo devuelve: index (número de archivo 0-based), kind (uno de los tipos anteriores), mapping (objeto campoCanonico -> cabeceraOriginal), confidence (0-1), notes.
 - Campos cliente válidos: sourceId, nombreCompleto, nombre, apellidos, dni, telefono, email, direccion, tipoVia, cp, notas.
 - Campos factura válidos: numeroFactura, fecha, clienteId, clienteNombre, clienteApellidos, clienteDni, clienteEmail, clienteTelefono, baseImponible, porcentajeIVA, iva, ivaIncluido, total, irpf, porcentajeIRPF, tipoDocumento, excluidoFiscal, anulada, notas, concepto, cantidad, precioUnitario, totalLinea, monedaSimbolo, monedaCodigo.
 - Campos proveedor válidos: sourceId, nombre, contacto, cif, telefono, email, direccion, web, formaPago, plazoPagoDias, notas, activo.
+- Para inventario, reparaciones, gastos, ingresos, citas, recordatorios, presupuestos, caja, reclamaciones e inmovilizado usa los campos canónicos habituales en español (nombre, descripcion, precioVenta, precioCompra, cantidad, stockMinimo, barcode, categoria, marca, modelo, proveedor, numeroReparacion, fechaEntrada, fechaEntrega, clienteNombre, dispositivo, marca, modelo, imei, problema, estado, manoObra, precioTotal; proveedor, fecha, concepto, baseImponible, porcentajeIVA, iva, total; origen, baseImponible, porcentajeIVA, iva, porcentajeIRPF, irpf, total; clienteNombre, fecha, hora, duracionMinutos, servicio, estado; titulo, mensaje, fecha; numero, clienteNombre, concepto, cantidad, precioUnitario, baseImponible, porcentajeIVA, total; fechaApertura, saldoInicial, saldoFinalReal; fecha, tipo, cantidad, concepto; fechaApertura, descripcion, motivo, estado; nombre, categoria, fechaAdquisicion, valorAdquisicion, valorResidual, porcentajeAnual).
 Formato de respuesta:
 {"files":[{"index":0,"kind":"clients","mapping":{"nombreCompleto":"Customer Name","dni":"Tax ID","telefono":"Phone","email":"Email"},"confidence":0.95,"notes":""}]}`;
 
@@ -172,18 +360,47 @@ Formato de respuesta:
     function detectKind(headers, filename, rows) {
         const hs = headers.map(compact);
         const fname = compact(filename || '');
-        const hasInvoice = hs.some(h => /(numerofactura|numfactura|nfactura|invoice|factura|totalfactura|baseimponible|cuotaiva|porcentajeiva|tipofactura|documenttype)/.test(h));
-        const hasClient = hs.some(h => /(dni|nif|cif|cliente|client|customer|telefono|phone|email|correo|apellidos|lastname|surname)/.test(h));
-        const hasLine = hs.some(h => /(preciounitario|unitprice|cantidad|quantity|totallinea|line_total)/.test(h));
-        const fileHintInvoice = /(factur|invoice|venta|sale|ticket|albaran)/.test(fname);
-        const fileHintClient = /(client|customer|cliente|contacto)/.test(fname);
-        if (hasInvoice || (fileHintInvoice && !fileHintClient)) return 'invoices';
-        const hasSupplier = hs.some(h => /(proveedor|supplier|vendor|formapago|plazopago|contacto|website|web)/.test(h));
-        const fileHintSupplier = /(proveedor|supplier|vendor)/.test(fname);
-        if (hasSupplier || fileHintSupplier) return 'suppliers';
-        if (fileHintClient) return 'clients';
-        if (hasClient) return 'clients';
-        if (hasLine) return 'invoices';
+        const has = (re) => hs.some(h => re.test(h));
+        const fileHint = (re) => re.test(fname);
+        if (fileHint(/(proveedor|supplier|vendor)/)) return 'suppliers';
+        if (fileHint(/(presupuesto|budget|quote)/)) return 'budgets';
+        if (fileHint(/(reclamacion|reclamaci|rma|garantia|incidencia)/)) return 'claims';
+        if (fileHint(/(inmovilizado|amortizacion|amortizaci|fixedasset|activo fijo|bienes)/)) return 'assets';
+        if (fileHint(/(caj)/)) return /(sesion|arqueo|cuadre|turno|apertura|cierre)/.test(fname) || has(/(saldoinicial|apertura|saldofinal|esperado)/) ? 'cashSessions' : 'cashMovements';
+        if (fileHint(/(movimient.*stock|movimient.*invent|movstock|stockmove|kardex)/)) return 'stockMovements';
+        if (fileHint(/(movimient|movimiento)/) && !fileHint(/(caj)/)) return 'stockMovements';
+        if (fileHint(/(caja|arqueo|cuadre|turno)/)) {
+            if (has(/(saldoinicial|apertura|fondo|arqueo|saldoinicial)/) || fileHint(/(sesion|arqueo|cuadre|turno)/)) return 'cashSessions';
+            return 'cashMovements';
+        }
+        if (fileHint(/(recordatorio|reminder|aviso|recordatorios)/)) return 'reminders';
+        if (fileHint(/(cita|agenda|appointment|reserva)/)) return 'appointments';
+        if (fileHint(/(gasto|expense|compra|facturacompra|gastos)/)) return 'expenses';
+        if (fileHint(/(ingreso|income|otrosingresos|ingresosextra)/)) return 'incomes';
+        if (fileHint(/(inventario|stock|producto|articulo|recambio|pieza|almacen|inventory)/)) return 'inventory';
+        if (fileHint(/(reparacion|reparaci|ordentrabajo|ordentaller|taller|asistencia|repair|workorder)/)) return 'repairs';
+        if (fileHint(/(client|customer|cliente)/)) return 'clients';
+        if (fileHint(/(factur|invoice|venta|sale|ticket)/)) return 'invoices';
+        // Por cabeceras
+        if (has(/(imei|dispositivo|averia|problema|manoobra|mano_obra|fechaentrada|fecha_entrada|estadoreparacion|solucion|tecnico)/)) return 'repairs';
+        if (has(/(saldofinal|saldofinalreal|saldofinalesperado|fechacierre|fechaapertura)/)) return 'cashSessions';
+        if (has(/(fechavalidez|presupuesto|partida)/)) return 'budgets';
+        if (has(/(stockminimo|preciocompra|precioventa|codigobarras|existencia|existencias|pvp)/) || (has(/precio|price/) && has(/stock|cantidad|existencia|ref|referencia|sku/) && !has(/(numerofactura|invoice|baseimponible|porcentajeiva)/))) return 'inventory';
+        if (has(/(recibido|entregado|devuelto)/) && has(/(referencia|articulo|sku|item|producto)/)) return 'stockMovements';
+        if (has(/(irpf|retencion|ingresoextra)/) && has(/(origen|baseimponible|fecha)/) && !has(/(numerofactura|clientenombre|cliente)/)) return 'incomes';
+        if (has(/(porcentajededucible|deducible|gasto)/) || (has(/proveedor|supplier/) && has(/base|iva|total/) && !has(/(clientenombre|numeroFactura|numerofactura|preciounitario)/))) return 'expenses';
+        if (has(/(numeropresupuesto|presupuesto|fechavalidez)/)) return 'budgets';
+        if (has(/(titulo|mensaje|recordatorio)/)) return 'reminders';
+        if (has(/(duracion|duracionminutos|motivo|servicio)/) && has(/(fecha|hora|inicio)/)) return 'appointments';
+        if (has(/(motivo|descripcion|reclamacion)/) && has(/(estado|fechaapertura|tipoorigen)/) && has(/(reparacion|cliente)/)) return 'claims';
+        if (has(/(valoradquisicion|valorresidual|porcentajeanual|fechaalta|inmovilizado)/)) return 'assets';
+        if (has(/(volumen|documento|documenttype)/)) return 'invoices';
+        const hasInvoiceHeader = has(/(numerofactura|numfactura|nfactura|invoice|totalfactura|baseimponible|cuotaiva|porcentajeiva)/);
+        const hasSupplierHeader = has(/(proveedor|supplier|vendor|formapago|plazopago|contacto)/);
+        if (hasInvoiceHeader) return 'invoices';
+        if (hasSupplierHeader) return 'suppliers';
+        if (has(/(dni|nif|cif|cliente|client|customer|telefono|phone|email|correo|apellidos|lastname|surname)/)) return 'clients';
+        if (has(/(preciounitario|unitprice|cantidad|quantity|totallinea|line_total)/)) return 'invoices';
         return 'unknown';
     }
 
@@ -225,6 +442,11 @@ Formato de respuesta:
                     if (field.key === 'nombreCompleto') score = Math.max(score, 280 + hn.length);
                     if (field.key === 'apellidos') score = 0;
                 }
+                const isPctField = field.sample === 'percent' || /(porcentaje|tipoiva|tipo_iva|iva%|irpf%|rate|descuento)/i.test(field.key);
+                const isPctHeader = /%|porcentaje|tipo\s*$|rate/i.test(String(header || ''));
+                if (score > 0 && isPctField && isPctHeader) score += 180;
+                if (score > 0 && !isPctField && isPctHeader) score -= 120;
+                if (score > 0 && isPctField && !isPctHeader && /^(iva|irpf|descuento|retencion|porcentaje)$/i.test(hn)) score -= 80;
                 if (score > 0 && field.sample) score += sampleScore(field.sample, rowsByHeader[header]);
                 if (score > 0) pairs.push({ field: field.key, header, score });
             });
@@ -278,13 +500,15 @@ Formato de respuesta:
         }
         if (/^\d{10}$/.test(s)) return Number(s) * 1000;
         if (/^\d{13}$/.test(s)) return Number(s);
+        const tm = s.match(/(?:^|[\sT])(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        const hh = tm ? Number(tm[1]) : 12, mi = tm ? Number(tm[2]) : 0, ss = tm && tm[3] ? Number(tm[3]) : 0;
         let m = s.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/);
-        if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).getTime();
+        if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hh, mi, ss).getTime();
         m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
         if (m) {
             let d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
             if (y < 100) y += y < 70 ? 2000 : 1900;
-            if (d <= 31 && mo <= 12) return new Date(y, mo - 1, d, 12, 0, 0).getTime();
+            if (d <= 31 && mo <= 12) return new Date(y, mo - 1, d, hh, mi, ss).getTime();
         }
         const t = Date.parse(s);
         return isNaN(t) ? fallback : t;
@@ -331,17 +555,20 @@ Formato de respuesta:
             this.INVOICE_FIELDS = INVOICE_FIELDS;
             this.PROVIDER_FIELDS = PROVIDER_FIELDS;
             this.MIGRATION_SYSTEM_PROMPT = MIGRATION_SYSTEM_PROMPT;
+            this.KIND_LABELS = KIND_LABELS;
+            this.ALL_KINDS = ALL_KINDS;
+            this.EXTRA_FIELDS = EXTRA_FIELDS;
         }
+
+        fieldsForKind(kind) { return fieldsForKind(kind); }
+        kindLabel(kind) { return kindLabel(kind); }
 
         parseCsvText(text) { return parseCsvText(text); }
 
         detectKind(headers, filename, rows) { return detectKind(headers, filename, rows); }
 
         autoMap(kind, headers, rows) {
-            if (kind === 'clients') return autoMapFields(headers, rows || [], CLIENT_FIELDS);
-            if (kind === 'invoices') return autoMapFields(headers, rows || [], INVOICE_FIELDS);
-            if (kind === 'suppliers') return autoMapFields(headers, rows || [], PROVIDER_FIELDS);
-            return {};
+            return autoMapFields(headers, rows || [], fieldsForKind(kind));
         }
 
         async analyzeFiles(fileList, opts = {}) {
@@ -362,7 +589,7 @@ Formato de respuesta:
                     kind,
                     headers: parsed.headers,
                     rows: parsed.rows,
-                    mapping: autoMapFields(parsed.headers, parsed.rows, kind === 'clients' ? CLIENT_FIELDS : (kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS)),
+                    mapping: autoMapFields(parsed.headers, parsed.rows, fieldsForKind(kind)),
                     source: 'heuristic'
                 });
             }
@@ -398,7 +625,7 @@ Formato de respuesta:
                     return o;
                 })
             }));
-            const userMsg = `Instrucciones del usuario: ${instructions || 'Ninguna. Detecta automáticamente clientes y facturación.'}\n\nArchivos CSV:\n${JSON.stringify(filesPayload, null, 2)}`;
+            const userMsg = `Instrucciones del usuario: ${instructions || 'Ninguna. Detecta automáticamente el tipo de cada CSV y sus columnas.'}\n\nArchivos CSV:\n${JSON.stringify(filesPayload, null, 2)}`;
             const res = await window.api.ai.chat({
                 baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model,
                 messages: [
@@ -419,13 +646,13 @@ Formato de respuesta:
                 const idx = Number(item.index);
                 const ds = datasets[idx >= 0 ? idx : list.indexOf(item)];
                 if (!ds) continue;
-                if (item.kind === 'clients' || item.kind === 'invoices' || item.kind === 'suppliers') {
+                if (ALL_KINDS.includes(item.kind)) {
                     if (ds.kind !== item.kind) {
                         ds.kind = item.kind;
-                        ds.mapping = autoMapFields(ds.headers, ds.rows, ds.kind === 'clients' ? CLIENT_FIELDS : (ds.kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS));
+                        ds.mapping = autoMapFields(ds.headers, ds.rows, fieldsForKind(ds.kind));
                     }
                 }
-                const allowedDefs = ds.kind === 'clients' ? CLIENT_FIELDS : (ds.kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS);
+                const allowedDefs = fieldsForKind(ds.kind);
                 const allowed = new Set(allowedDefs.map(f => f.key));
                 const headerByNorm = {};
                 ds.headers.forEach(h => { headerByNorm[compact(h)] = h; });
@@ -566,6 +793,33 @@ Formato de respuesta:
                     sourceIdMap.set(sourceId, rec.id);
                 }
             }
+
+            const resolveClientForMigration = (info, sourceTag) => {
+                const normDni = normalizeDni(info.dni || '');
+                const normEmail = normalizeEmail(info.email || '');
+                const normTel = normalizePhone(info.telefono || '');
+                const normFull = normalizeName(info.nombreCompleto || '');
+                const candidates = [...clientRecords.values(), ...existingClients];
+                const found = candidates.find(c => {
+                    if (info.clienteId && String(c.id) === String(info.clienteId)) return true;
+                    const cd = normalizeDni(c.dni || ''), ce = normalizeEmail(c.email || ''), ct = normalizePhone(c.telefono || '');
+                    const cn = normalizeName(c.nombreCompleto || `${c.nombre || ''} ${c.apellidos || c.apellido || ''}`.trim());
+                    return (normDni && cd && normDni === cd) || (normEmail && ce && normEmail === ce) || (normTel && ct && normTel === ct) || (normFull && cn && normFull === cn);
+                });
+                if (found) { if (!clientRecords.has(found.id)) indexClient(found); return found.id; }
+                if (!info.nombreCompleto && !info.nombre && !info.apellidos && !info.dni && !info.email && !info.telefono) return null;
+                const rec = makeClientRecord(info, sourceTag);
+                if (rec) { indexClient(rec); return rec.id; }
+                return null;
+            };
+            const fallbackGeneralClient = () => {
+                let general = clientRecords.get('public_client') || [...clientRecords.values()].find(c => normalizeName(c.nombre).includes('general'));
+                if (!general) {
+                    general = { id:'public_client', nombre:'Cliente', apellido:'TPV', apellidos:'TPV', dni:'TPV', direccion:'', tipoVia:'', tipo_via:'', cp:'', telefono:'', email:'', notas:'Cliente genérico migración CSV', fechaRegistro:backupTs, fecha_creacion:backupTs, sucursalId, sucursal_id:sucursalId, synced:false, syncedAt:0, ultima_modificacion:backupTs, deleted:0 };
+                    indexClient(general);
+                }
+                return general.id;
+            };
 
             // 2) Facturas (agrupadas por número de factura)
             const facturas = [];
@@ -887,6 +1141,435 @@ Formato de respuesta:
                 }
             }
 
+            // 4) Inventario / Stock
+            const stockItems = [];
+            const stockKeyMap = new Map();
+            const stockSeen = new Set();
+            for (const ds of datasets.filter(d => d.kind === 'inventory')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const nombre = getRowValue(row, m, 'nombre');
+                    if (!nombre) continue;
+                    const barcode = getRowValue(row, m, 'barcode') || getRowValue(row, m, 'sourceId');
+                    const precioVenta = parseNumber(getRowValue(row, m, 'precioVenta'), 0);
+                    const precioCompra = parseNumber(getRowValue(row, m, 'precioCompra'), 0);
+                    const cantidad = parseNumber(getRowValue(row, m, 'cantidad'), 0);
+                    const stockMin = parseNumber(getRowValue(row, m, 'stockMinimo'), 0);
+                    const provRaw = getRowValue(row, m, 'proveedor');
+                    const prov = proveedores.find(p => normalizeName(p.nombre) === normalizeName(provRaw) || normalizeDni(p.cif) === normalizeDni(provRaw));
+                    const provId = prov ? prov.id : provRaw;
+                    const esServicioRaw = getRowValue(row, m, 'esServicio');
+                    const esServicio = parseBool(esServicioRaw);
+                    const key = (barcode || getRowValue(row, m, 'sourceId') || normalizeName(nombre)).toString();
+                    if (stockSeen.has(key)) continue;
+                    stockSeen.add(key);
+                    const id = uid();
+                    const activoRaw = getRowValue(row, m, 'activo');
+                    const activo = activoRaw === '' ? true : parseBool(activoRaw);
+                    stockItems.push({
+                        id, nombre, name: nombre,
+                        descripcion: getRowValue(row, m, 'descripcion') || getRowValue(row, m, 'notas') || '',
+                        description: getRowValue(row, m, 'descripcion') || '',
+                        precio: precioVenta, price: precioVenta, precioVenta, precio_venta: precioVenta,
+                        precioCompra, precio_compra: precioCompra, cost: precioCompra,
+                        stock: cantidad, cantidad, stockMinimo: stockMin, stock_minimo: stockMin, minStock: stockMin,
+                        barcode: barcode || '', sku: barcode || '', codigoBarras: barcode || '', codigo_barras: barcode || '',
+                        categoria: getRowValue(row, m, 'categoria'), category: getRowValue(row, m, 'categoria'),
+                        subcategoria: '', marca: getRowValue(row, m, 'marca') || null, modelo: getRowValue(row, m, 'modelo') || null,
+                        dispositivo: getRowValue(row, m, 'modelo') || '', compatibilidad: getRowValue(row, m, 'modelo') || '',
+                        proveedorId: provId || '', proveedor_id: provId || '', provider: provId || '',
+                        esServicio, es_servicio: esServicio, type: esServicio ? 'service' : 'product',
+                        tipo: esServicio ? 'SERVICIO' : 'PRODUCTO', 
+                        ubicacion: getRowValue(row, m, 'ubicacion') || '', activo,
+                        fotoUri: '', foto_uri: '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0,
+                        origen_migracion: ds.fileName
+                    });
+                    stockKeyMap.set(normalizeName(nombre), id);
+                    if (barcode) stockKeyMap.set(String(barcode).toLowerCase(), id);
+                    if (getRowValue(row, m, 'sourceId')) stockKeyMap.set(String(getRowValue(row, m, 'sourceId')).toLowerCase(), id);
+                }
+            }
+
+            // 4b) Movimientos de stock
+            const stockMovements = [];
+            for (const ds of datasets.filter(d => d.kind === 'stockMovements')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const ref = getRowValue(row, m, 'itemId');
+                    const nombre = getRowValue(row, m, 'itemId');
+                    const itemId = stockKeyMap.get(String(ref).toLowerCase()) || stockKeyMap.get(normalizeName(ref)) || null;
+                    if (!ref && !itemId) continue;
+                    const rawTipo = norm(getRowValue(row, m, 'tipo') || 'ajuste');
+                    let tipo = 'AJUSTE';
+                    if (/(entrada|alta|in|compra|reposicion|devolucion)/.test(rawTipo)) tipo = 'ENTRADA';
+                    else if (/(salida|baja|out|venta|consumo|reparacion|uso)/.test(rawTipo)) tipo = 'SALIDA';
+                    stockMovements.push({
+                        id: uid(), itemId, item_id: itemId, productId: itemId,
+                        referencia: ref || nombre || '', 
+                        cantidad: parseNumber(getRowValue(row, m, 'cantidad'), 0),
+                        tipo, tipoMovimiento: tipo,
+                        fecha: parseDateMs(getRowValue(row, m, 'fecha'), backupTs),
+                        motivo: getRowValue(row, m, 'motivo') || getRowValue(row, m, 'notas') || 'Movimiento migrado',
+                        notas: getRowValue(row, m, 'motivo') || '',
+                        precioCompra: parseNumber(getRowValue(row, m, 'precioCompra'), 0),
+                        desde: getRowValue(row, m, 'desde') || '', hacia: getRowValue(row, m, 'hacia') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0
+                    });
+                }
+            }
+
+            // 5) Reparaciones / Órdenes de taller
+            const reparaciones = [];
+            const reparacionItems = [];
+            const repairByNum = new Map();
+            const statusMap = (raw) => {
+                const s = norm(raw);
+                if (/(entregad|finaliz|terminad|completad|cerrad)/.test(s)) return 'ENTREGADO';
+                if (/(listo|reparad|reparado|espera.*entrega)/.test(s)) return 'REPARADO';
+                if (/(presupuesto|pendiente.*aprob|esperando.*aprob)/.test(s)) return 'PRESUPUESTO';
+                if (/(espera.*pieza|pendiente.*pieza|pedido.*pieza)/.test(s)) return 'ESPERANDO_PIEZAS';
+                if (/(reparacion|reparaci|en curso|taller|proceso)/.test(s)) return 'EN_REPARACION';
+                if (/(cancelad|anulad|rechazad)/.test(s)) return 'CANCELADO';
+                if (/(diagnos|revision|revisi)/.test(s)) return 'DIAGNOSTICO';
+                if (/(recibid|nuevo|entrada|abierto)/.test(s)) return 'RECIBIDO';
+                return raw ? String(raw).toUpperCase().replace(/\s+/g, '_') : 'RECIBIDO';
+            };
+            for (const ds of datasets.filter(d => d.kind === 'repairs')) {
+                for (let idx = 0; idx < ds.rows.length; idx++) {
+                    const row = ds.rows[idx]; const m = ds.mapping || {};
+                    const clienteInfo = {
+                        clienteId: getRowValue(row, m, 'clienteId'),
+                        nombreCompleto: getRowValue(row, m, 'clienteNombre'),
+                        apellidos: getRowValue(row, m, 'clienteApellidos'),
+                        dni: getRowValue(row, m, 'clienteDni'),
+                        telefono: getRowValue(row, m, 'clienteTelefono'),
+                        email: getRowValue(row, m, 'clienteEmail'),
+                        direccion: getRowValue(row, m, 'clienteDireccion')
+                    };
+                    let clienteId = resolveClientForMigration(clienteInfo, ds.fileName);
+                    if (!clienteId) clienteId = fallbackGeneralClient();
+                    const fechaEntrada = parseDateMs(getRowValue(row, m, 'fechaEntrada'), backupTs);
+                    const fechaEntregaRaw = getRowValue(row, m, 'fechaEntrega');
+                    const fechaEntrega = fechaEntregaRaw ? parseDateMs(fechaEntregaRaw, null) : null;
+                    const numero = getRowValue(row, m, 'numeroReparacion') || `MIG-REP-${String(reparaciones.length + 1).padStart(4, '0')}`;
+                    const manoObra = parseNumber(getRowValue(row, m, 'manoObra'), 0);
+                    const precioTotalRaw = getRowValue(row, m, 'precioTotal');
+                    const precioTotal = precioTotalRaw !== '' ? parseNumber(precioTotalRaw, manoObra) : manoObra;
+                    const pctIva = getRowValue(row, m, 'porcentajeIVA') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIVA'), 21) : 21;
+                    const pctIrpf = getRowValue(row, m, 'porcentajeIRPF') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIRPF'), 0) : 0;
+                    const problema = getRowValue(row, m, 'problema') || getRowValue(row, m, 'notas') || 'Avería importada';
+                    const solucion = getRowValue(row, m, 'solucion') || '';
+                    const estadoRaw = getRowValue(row, m, 'estado');
+                    const id = uid();
+                    const rec = {
+                        id,
+                        numeroReparacion: numero, numero_reparacion: numero,
+                        clienteId: clienteId, cliente_id: clienteId,
+                        dispositivo: getRowValue(row, m, 'dispositivo') || getRowValue(row, m, 'marca') || '',
+                        tipoDispositivo: getRowValue(row, m, 'dispositivo') || '',
+                        tipo_dispositivo: getRowValue(row, m, 'dispositivo') || '',
+                        marca: getRowValue(row, m, 'marca') || '',
+                        modelo: getRowValue(row, m, 'modelo') || '',
+                        imei: getRowValue(row, m, 'imei') || '', imeiSerial: getRowValue(row, m, 'imei') || '', imei_serial: getRowValue(row, m, 'imei') || '',
+                        pin: getRowValue(row, m, 'contrasena') || '', contrasena: getRowValue(row, m, 'contrasena') || '',
+                        patron: getRowValue(row, m, 'contrasena') || '',
+                        problema, descripcionProblema: problema, descripcion: problema,
+                        solucion, descripcionSolucion: solucion,
+                        estado: statusMap(estadoRaw), estado_original: estadoRaw || '',
+                        tecnicoId: getRowValue(row, m, 'tecnico') || null, tecnico_id: getRowValue(row, m, 'tecnico') || null,
+                        manoObra, mano_obra: manoObra, precio: manoObra,
+                        precioTotal, precio_total: precioTotal, precioFinal: precioTotal, precio_final: precioTotal,
+                        presupuesto: precioTotal, presupuestoMaximoAutorizado: getRowValue(row, m, 'presupuestoMaximo') !== '' ? parseNumber(getRowValue(row, m, 'presupuestoMaximo')) : null,
+                        porcentajeIVA: pctIva, porcentaje_iva: pctIva, porcentajeIRPF: pctIrpf, porcentaje_irpf: pctIrpf,
+                        garantiaMeses: getRowValue(row, m, 'garantiaMeses') !== '' ? Math.round(parseNumber(getRowValue(row, m, 'garantiaMeses'), 0)) : null,
+                        garantia_meses: getRowValue(row, m, 'garantiaMeses') !== '' ? Math.round(parseNumber(getRowValue(row, m, 'garantiaMeses'), 0)) : null,
+                        accesoriosEntregados: getRowValue(row, m, 'accesorios') || '', accesorios_entregados: getRowValue(row, m, 'accesorios') || '',
+                        fecha_creacion: fechaEntrada, fechaEntrada, fecha_entrada: fechaEntrada,
+                        fechaEntrega: fechaEntrega || undefined, fecha_entrega: fechaEntrega || undefined,
+                        notas: getRowValue(row, m, 'notas') || `Importado desde ${ds.fileName}`,
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0,
+                        origen_migracion: ds.fileName
+                    };
+                    reparaciones.push(rec);
+                    repairByNum.set(String(numero).toLowerCase(), id);
+                    reparacionItems.push({
+                        id: `${id}-item-0`, reparacionId: id, reparacion_id: id,
+                        descripcion: problema || 'Trabajo migrado', cantidad: 1, precio: manoObra, precioUnitario: manoObra, total: manoObra
+                    });
+                }
+            }
+
+            // 6) Gastos
+            const gastos = [];
+            for (const ds of datasets.filter(d => d.kind === 'expenses')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const prov = getRowValue(row, m, 'proveedor');
+                    const concepto = getRowValue(row, m, 'concepto');
+                    if (!prov && !concepto) continue;
+                    const fechaMs = parseDateMs(getRowValue(row, m, 'fecha'), backupTs);
+                    let base = getRowValue(row, m, 'baseImponible') !== '' ? parseNumber(getRowValue(row, m, 'baseImponible')) : null;
+                    let iva = getRowValue(row, m, 'iva') !== '' ? parseNumber(getRowValue(row, m, 'iva')) : null;
+                    let total = getRowValue(row, m, 'total') !== '' ? parseNumber(getRowValue(row, m, 'total')) : null;
+                    const pct = getRowValue(row, m, 'porcentajeIVA') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIVA'), 21) : 21;
+                    if (base === null && total !== null) { base = round2(total / (1 + pct / 100)); iva = round2(total - base); }
+                    if (base === null) base = 0;
+                    if (iva === null) iva = round2(base * pct / 100);
+                    if (total === null) total = round2(base + iva);
+                    const pctDed = getRowValue(row, m, 'porcentajeDeducible') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeDeducible'), 100) : 100;
+                    gastos.push({
+                        id: uid(), proveedor: prov || '', numeroFactura: getRowValue(row, m, 'numeroFactura') || '', numero_factura: getRowValue(row, m, 'numeroFactura') || '',
+                        nfactura: getRowValue(row, m, 'numeroFactura') || '',
+                        fecha: new Date(fechaMs).toISOString().slice(0, 10), fecha_creacion: fechaMs,
+                        anio: new Date(fechaMs).getFullYear(), trimestre: ['1T','2T','3T','4T'][Math.floor(new Date(fechaMs).getMonth() / 3)] || '1T',
+                        concepto: concepto || `Gasto proveedor ${prov}`, categoria: getRowValue(row, m, 'categoria') || 'otros', category: getRowValue(row, m, 'categoria') || 'otros',
+                        base, base_imponible: base, baseImponible: base,
+                        iva_rate: base ? round2(iva / base * 100) : pct, iva_cuota: iva, iva,
+                        total, porcentajeDeducible: pctDed, porcentaje_deducible: pctDed, deducible_irpf: pctDed > 0 ? 1 : 0,
+                        excluidoFiscal: false, excluido_fiscal: false, fotoUri: '', foto_uri: '',
+                        notas: getRowValue(row, m, 'notas') || '', sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 7) Ingresos extra
+            const ingresos = [];
+            for (const ds of datasets.filter(d => d.kind === 'incomes')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const origen = getRowValue(row, m, 'origen');
+                    const concepto = getRowValue(row, m, 'concepto');
+                    if (!origen && !concepto) continue;
+                    const fechaMs = parseDateMs(getRowValue(row, m, 'fecha'), backupTs);
+                    let base = getRowValue(row, m, 'baseImponible') !== '' ? parseNumber(getRowValue(row, m, 'baseImponible')) : null;
+                    let iva = getRowValue(row, m, 'iva') !== '' ? parseNumber(getRowValue(row, m, 'iva')) : null;
+                    let total = getRowValue(row, m, 'total') !== '' ? parseNumber(getRowValue(row, m, 'total')) : null;
+                    const pct = getRowValue(row, m, 'porcentajeIVA') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIVA'), 21) : 21;
+                    if (base === null && total !== null) { base = round2(total / (1 + pct / 100)); iva = round2(total - base); }
+                    if (base === null) base = 0;
+                    if (iva === null) iva = round2(base * pct / 100);
+                    if (total === null) total = round2(base + iva);
+                    const pctIrpf = getRowValue(row, m, 'porcentajeIRPF') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIRPF'), 0) : 0;
+                    let irpf = getRowValue(row, m, 'irpf') !== '' ? parseNumber(getRowValue(row, m, 'irpf')) : (pctIrpf && base ? round2(base * pctIrpf / 100) : 0);
+                    ingresos.push({
+                        id: uid(), origen, cliente: origen,
+                        nfactura: getRowValue(row, m, 'numeroFactura') || '', numeroFactura: getRowValue(row, m, 'numeroFactura') || '',
+                        fecha: new Date(fechaMs).toISOString().slice(0, 10), fecha_creacion: fechaMs,
+                        anio: new Date(fechaMs).getFullYear(), trimestre: ['1T','2T','3T','4T'][Math.floor(new Date(fechaMs).getMonth() / 3)] || '1T',
+                        concepto: concepto || 'Ingreso migrado',
+                        base, base_imponible: base, baseImponible: base,
+                        iva_rate: base ? round2(iva / base * 100) : pct, iva_cuota: iva, iva,
+                        irpf_rate: base ? round2(irpf / base * 100) : pctIrpf, irpf_cuota: irpf, irpf,
+                        porcentajeIRPF: pctIrpf, porcentaje_irpf: pctIrpf, total,
+                        documentoUri: '', documento_uri: '', excluidoFiscal: false, excluido_fiscal: false,
+                        notas: getRowValue(row, m, 'notas') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 8) Citas
+            const citas = [];
+            for (const ds of datasets.filter(d => d.kind === 'appointments')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const clienteNombre = getRowValue(row, m, 'clienteNombre');
+                    if (!clienteNombre) continue;
+                    const fechaBaseRaw = getRowValue(row, m, 'fechaInicio') || getRowValue(row, m, 'fecha');
+                    let inicio = parseDateMs(fechaBaseRaw, backupTs);
+                    const horaRaw = getRowValue(row, m, 'hora');
+                    if (horaRaw && /^\d{1,2}:\d{2}/.test(horaRaw) && !getRowValue(row, m, 'fechaInicio')) {
+                        const d = new Date(inicio); const [hh, mm] = horaRaw.split(':').map(Number);
+                        d.setHours(hh || 0, mm || 0, 0, 0); inicio = d.getTime();
+                    }
+                    const dur = getRowValue(row, m, 'duracionMinutos') !== '' ? Math.round(parseNumber(getRowValue(row, m, 'duracionMinutos'), 60)) : 60;
+                    const estRaw = norm(getRowValue(row, m, 'estado'));
+                    const estado = /(confirmad)/.test(estRaw) ? 'confirmada' : /(completad|realizad|atendid)/.test(estRaw) ? 'completada' : /(cancelad|anulad)/.test(estRaw) ? 'cancelada' : 'pendiente';
+                    const cInfo = { nombreCompleto: clienteNombre, telefono: getRowValue(row, m, 'clienteTelefono'), email: getRowValue(row, m, 'clienteEmail') };
+                    let clienteId = resolveClientForMigration(cInfo, ds.fileName);
+                    citas.push({
+                        id: uid(), clienteId: clienteId || null, cliente_id: clienteId || null,
+                        clienteNombre, cliente_nombre: clienteNombre,
+                        telefono: getRowValue(row, m, 'clienteTelefono') || '',
+                        fecha: new Date(inicio).toISOString().slice(0, 10), hora: new Date(inicio).toTimeString().slice(0, 5),
+                        fechaInicio: inicio, fecha_inicio: inicio, fechaFin: inicio + dur * 60000, fecha_fin: inicio + dur * 60000,
+                        duracionMinutos: dur, duracion_minutos: dur, estado,
+                        servicio: getRowValue(row, m, 'servicio') || 'Cita migrada', motivo: getRowValue(row, m, 'servicio') || 'Cita migrada',
+                        notas: getRowValue(row, m, 'notas') || '',
+                        sucursalId, sucursal_id: sucursalId, fecha_creacion: backupTs,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 9) Recordatorios
+            const recordatorios = [];
+            for (const ds of datasets.filter(d => d.kind === 'reminders')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const titulo = getRowValue(row, m, 'titulo') || getRowValue(row, m, 'mensaje') || getRowValue(row, m, 'clienteNombre');
+                    if (!titulo) continue;
+                    const trigger = parseDateMs(getRowValue(row, m, 'fecha'), backupTs);
+                    const cInfo = { nombreCompleto: getRowValue(row, m, 'clienteNombre'), telefono: getRowValue(row, m, 'clienteTelefono'), email: getRowValue(row, m, 'clienteEmail') };
+                    const clienteId = resolveClientForMigration(cInfo, ds.fileName);
+                    const completado = parseBool(getRowValue(row, m, 'completado'));
+                    recordatorios.push({
+                        id: uid(), clienteId: clienteId || '', cliente_id: clienteId || '', reparacionId: null, reparacion_id: null,
+                        type: getRowValue(row, m, 'tipo') || 'CUSTOM', titulo, title: titulo,
+                        descripcion: getRowValue(row, m, 'mensaje') || '', message: getRowValue(row, m, 'mensaje') || '',
+                        fecha: trigger, triggerDate: trigger, trigger_date: trigger,
+                        completed: completado, completado: completado ? 1 : 0, dismissed: false,
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 10) Presupuestos
+            const presupuestos = [];
+            for (const ds of datasets.filter(d => d.kind === 'budgets')) {
+                for (let idx = 0; idx < ds.rows.length; idx++) {
+                    const row = ds.rows[idx]; const m = ds.mapping || {};
+                    const numero = getRowValue(row, m, 'numero') || `MIG-PRE-${idx + 1}`;
+                    const clienteNombre = getRowValue(row, m, 'clienteNombre');
+                    if (!clienteNombre && !numero) continue;
+                    const cInfo = { nombreCompleto: clienteNombre, apellidos: getRowValue(row, m, 'clienteApellidos'), dni: getRowValue(row, m, 'clienteDni'), telefono: getRowValue(row, m, 'clienteTelefono'), email: getRowValue(row, m, 'clienteEmail') };
+                    const clienteId = resolveClientForMigration(cInfo, ds.fileName) || fallbackGeneralClient();
+                    const fechaMs = parseDateMs(getRowValue(row, m, 'fecha'), backupTs);
+                    const valRaw = getRowValue(row, m, 'fechaValidez');
+                    const validaHasta = valRaw ? parseDateMs(valRaw, null) : null;
+                    const concepto = getRowValue(row, m, 'concepto') || 'Trabajo presupuestado';
+                    const cantidad = getRowValue(row, m, 'cantidad') !== '' ? parseNumber(getRowValue(row, m, 'cantidad'), 1) : 1;
+                    const precio = getRowValue(row, m, 'precioUnitario') !== '' ? parseNumber(getRowValue(row, m, 'precioUnitario')) : 0;
+                    let base = getRowValue(row, m, 'baseImponible') !== '' ? parseNumber(getRowValue(row, m, 'baseImponible')) : null;
+                    let iva = getRowValue(row, m, 'iva') !== '' ? parseNumber(getRowValue(row, m, 'iva')) : null;
+                    let total = getRowValue(row, m, 'total') !== '' ? parseNumber(getRowValue(row, m, 'total')) : null;
+                    const pct = getRowValue(row, m, 'porcentajeIVA') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeIVA'), 21) : 21;
+                    if (base === null && precio) base = round2(cantidad * precio);
+                    if (base === null) base = 0;
+                    if (iva === null) iva = round2(base * pct / 100);
+                    if (total === null) total = round2(base + iva);
+                    const linea = { descripcion: concepto, concepto, cantidad, precio, precioUnitario: precio, total: round2(cantidad * precio) };
+                    presupuestos.push({
+                        id: uid(), numero, numeroPresupuesto: numero,
+                        clienteId, cliente_id: clienteId, clienteNombre: clienteNombre || '',
+                        fecha: fechaMs, fecha_creacion: fechaMs, fechaValidez: validaHasta, fecha_validez: validaHasta,
+                        estado: getRowValue(row, m, 'estado') || 'pendiente',
+                        items: [linea], lineas: [linea],
+                        subtotal: base, base, baseImponible: base, base_imponible: base,
+                        porcentajeIVA: pct, iva, total,
+                        notas: getRowValue(row, m, 'notas') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 11) Caja (sesiones y movimientos)
+            const cajaSessions = [];
+            const cajaMovimientos = [];
+            for (const ds of datasets.filter(d => d.kind === 'cashSessions')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const fechaApertura = parseDateMs(getRowValue(row, m, 'fechaApertura'), backupTs);
+                    const cierreRaw = getRowValue(row, m, 'fechaCierre');
+                    const fechaCierre = cierreRaw ? parseDateMs(cierreRaw, null) : null;
+                    cajaSessions.push({
+                        id: uid(), fechaApertura, fecha_apertura: fechaApertura, fechaCierre, fecha_cierre: fechaCierre,
+                        saldoInicial: parseNumber(getRowValue(row, m, 'saldoInicial'), 0), saldo_inicial: parseNumber(getRowValue(row, m, 'saldoInicial'), 0),
+                        saldoFinalEsperado: parseNumber(getRowValue(row, m, 'saldoFinalEsperado'), 0), saldo_final_esperado: parseNumber(getRowValue(row, m, 'saldoFinalEsperado'), 0),
+                        saldoFinalReal: getRowValue(row, m, 'saldoFinalReal') !== '' ? parseNumber(getRowValue(row, m, 'saldoFinalReal')) : null,
+                        saldo_final_real: getRowValue(row, m, 'saldoFinalReal') !== '' ? parseNumber(getRowValue(row, m, 'saldoFinalReal')) : null,
+                        diferencia: getRowValue(row, m, 'diferencia') !== '' ? parseNumber(getRowValue(row, m, 'diferencia')) : (getRowValue(row, m, 'saldoFinalReal') !== '' ? round2(parseNumber(getRowValue(row, m, 'saldoFinalReal')) - parseNumber(getRowValue(row, m, 'saldoFinalEsperado'), 0)) : 0),
+                        usuarioId: getRowValue(row, m, 'usuario') || null, usuario_id: getRowValue(row, m, 'usuario') || null,
+                        estado: (getRowValue(row, m, 'estado') || (fechaCierre ? 'CERRADA' : 'ABIERTA')).toUpperCase(),
+                        notas: getRowValue(row, m, 'notas') || '', notaCierre: getRowValue(row, m, 'notas') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+            for (const ds of datasets.filter(d => d.kind === 'cashMovements')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const tipoRaw = norm(getRowValue(row, m, 'tipo') || 'ajuste');
+                    let tipo = 'AJUSTE';
+                    if (/(ingreso|entrada|venta|cobro|in|positiv|aporte|apertura)/.test(tipoRaw)) tipo = /(apertura)/.test(tipoRaw) ? 'APERTURA' : 'INGRESO';
+                    else if (/(gasto|salida|pago|compra|retirada|out|devoluc)/.test(tipoRaw)) tipo = /(retirada|arqueo)/.test(tipoRaw) ? 'RETIRADA' : 'GASTO';
+                    else if (/(cierre)/.test(tipoRaw)) tipo = 'CIERRE';
+                    const sesionRaw = getRowValue(row, m, 'sesionId');
+                    const sesion = cajaSessions.find(s => String(s.id) === String(sesionRaw)) || null;
+                    cajaMovimientos.push({
+                        id: uid(), sesionId: sesion ? sesion.id : (sesionRaw || ''), sesion_id: sesion ? sesion.id : (sesionRaw || ''),
+                        fecha: parseDateMs(getRowValue(row, m, 'fecha'), backupTs), tipo,
+                        cantidad: parseNumber(getRowValue(row, m, 'cantidad'), 0),
+                        concepto: getRowValue(row, m, 'concepto') || 'Movimiento de caja migrado',
+                        referenciaId: getRowValue(row, m, 'referencia') || null, referencia_id: getRowValue(row, m, 'referencia') || null,
+                        usuarioId: getRowValue(row, m, 'usuario') || null, usuario_id: getRowValue(row, m, 'usuario') || null,
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 12) Reclamaciones / RMA
+            const reclamaciones = [];
+            for (const ds of datasets.filter(d => d.kind === 'claims')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const descripcion = getRowValue(row, m, 'descripcion');
+                    const motivo = getRowValue(row, m, 'motivo');
+                    if (!descripcion && !motivo && !getRowValue(row, m, 'clienteNombre')) continue;
+                    const refRep = getRowValue(row, m, 'reparacionReferencia');
+                    const reparacionOriginalId = refRep ? (repairByNum.get(String(refRep).toLowerCase()) || refRep) : null;
+                    const estRaw = String(getRowValue(row, m, 'estado') || 'ABIERTA').toUpperCase();
+                    reclamaciones.push({
+                        id: uid(), reparacionOriginalId, reparacion_original_id: reparacionOriginalId,
+                        tipoOrigen: getRowValue(row, m, 'tipoOrigen') || 'REPARACION', tipo_origen: getRowValue(row, m, 'tipoOrigen') || 'REPARACION',
+                        estado: /(CERRAD|RESUELT|FINALIZAD)/.test(estRaw) ? 'CERRADA' : /(RECHAZAD|ANULAD)/.test(estRaw) ? 'RECHAZADA' : /(EN_PROCESO|TRAMIT|ABIERTA)/.test(estRaw) ? estRaw.replace(/\s+/g,'_') : 'ABIERTA',
+                        motivo: motivo || null, descripcion: descripcion || null,
+                        fechaApertura: parseDateMs(getRowValue(row, m, 'fechaApertura'), backupTs), fecha_apertura: parseDateMs(getRowValue(row, m, 'fechaApertura'), backupTs),
+                        tecnicoId: getRowValue(row, m, 'tecnico') || null, tecnico_id: getRowValue(row, m, 'tecnico') || null,
+                        clienteNombre: getRowValue(row, m, 'clienteNombre') || '', clienteTelefono: getRowValue(row, m, 'clienteTelefono') || '', clienteEmail: getRowValue(row, m, 'clienteEmail') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
+            // 13) Inmovilizado / Amortizaciones
+            const fixedAssets = [];
+            for (const ds of datasets.filter(d => d.kind === 'assets')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const nombre = getRowValue(row, m, 'nombre');
+                    if (!nombre) continue;
+                    const fechaAdq = parseDateMs(getRowValue(row, m, 'fechaAdquisicion'), backupTs);
+                    const valor = parseNumber(getRowValue(row, m, 'valorAdquisicion'), 0);
+                    const valorRes = getRowValue(row, m, 'valorResidual') !== '' ? parseNumber(getRowValue(row, m, 'valorResidual'), 0) : 0;
+                    const pctAnual = getRowValue(row, m, 'porcentajeAnual') !== '' ? parseNumber(getRowValue(row, m, 'porcentajeAnual'), 25) : 25;
+                    const activoRaw = getRowValue(row, m, 'activo');
+                    fixedAssets.push({
+                        id: uid(), nombre, categoria: (getRowValue(row, m, 'categoria') || 'INFORMATICA').toUpperCase(),
+                        fechaAdquisicion: fechaAdq, fecha_adquisicion: fechaAdq,
+                        valorAdquisicion: valor, valor_adquisicion: valor,
+                        ivaSoportado: parseNumber(getRowValue(row, m, 'ivaSoportado'), 0), iva_soportado: parseNumber(getRowValue(row, m, 'ivaSoportado'), 0),
+                        valorResidual: valorRes, valor_residual: valorRes,
+                        porcentajeAnual: pctAnual, porcentaje_anual: pctAnual,
+                        activo: activoRaw === '' ? true : parseBool(activoRaw),
+                        notas: getRowValue(row, m, 'notas') || '',
+                        sucursalId, sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0, ultima_modificacion: backupTs, deleted: 0, origen_migracion: ds.fileName
+                    });
+                }
+            }
+
             const clientes = [...clientRecords.values()];
             if (!clientes.length && !facturas.length) warnings.push('No se encontraron clientes ni facturas con datos válidos en los CSV.');
             if (!datasets.some(d => d.kind === 'invoices')) warnings.push('No se detectó ningún CSV de facturación; solo se migrarán clientes.');
@@ -897,29 +1580,30 @@ Formato de respuesta:
             const data = {
                 sucursales: [sucursal],
                 clientes: clientesFinal,
-                reparaciones: [],
-                reparacionItems: [],
+                reparaciones,
+                reparacionItems,
                 facturas,
                 facturaItems,
                 eventosFacturacion: [],
-                gastos: [],
-                ingresos: [],
-                stockItems: [],
-                stockMovements: [],
+                gastos,
+                ingresos,
+                stockItems,
+                stockMovements,
                 stockReservations: [],
                 proveedores,
-                recordatorios: [],
+                recordatorios,
                 usuarios: [],
-                citas: [],
-                cajaSessions: [],
-                cajaMovimientos: [],
+                citas,
+                presupuestos,
+                cajaSessions,
+                cajaMovimientos,
                 modelo130Payments: [],
                 ivaCarryForwards: [],
                 preferences: {},
                 fotosEmbedded: {},
                 logosEmbedded: {},
-                reclamaciones: [],
-                fixedAssets: [],
+                reclamaciones,
+                fixedAssets,
                 fiscalClosings: [],
                 originSucursalId: sucursalId,
                 originSucursalNombre: sucursal.nombre || sucursalId,
@@ -929,6 +1613,18 @@ Formato de respuesta:
                 clientes: clientesFinal.length,
                 facturas: facturas.length,
                 proveedores: proveedores.length,
+                reparaciones: reparaciones.length,
+                stockItems: stockItems.length,
+                stockMovements: stockMovements.length,
+                gastos: gastos.length,
+                ingresos: ingresos.length,
+                citas: citas.length,
+                recordatorios: recordatorios.length,
+                presupuestos: presupuestos.length,
+                cajaSessions: cajaSessions.length,
+                cajaMovimientos: cajaMovimientos.length,
+                reclamaciones: reclamaciones.length,
+                fixedAssets: fixedAssets.length,
                 lineas: facturaItems.length,
                 sugerencias: datasets.map(d => ({ archivo: d.fileName, tipo: d.kind, filas: d.rows.length, columnas: d.headers.length, origen: d.source }))
             };

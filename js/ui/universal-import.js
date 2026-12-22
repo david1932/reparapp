@@ -94,7 +94,7 @@ class UniversalImportUI {
         document.getElementById('modal-universal-import')?.classList.add('active');
     }
 
-    _kindLabel(k) { return k === 'clients' ? 'Clientes' : (k === 'suppliers' ? 'Proveedores' : 'Facturación'); }
+    _kindLabel(k) { return (window.AiCsvConverter && window.AiCsvConverter.kindLabel) ? window.AiCsvConverter.kindLabel(k) : k; }
 
     _migrationStatus(msg) {
         const el = document.getElementById('ai-csv-status');
@@ -120,7 +120,7 @@ class UniversalImportUI {
     }
 
     _migrationMappedSummary(ds) {
-        const defs = ds.kind === 'clients' ? window.AiCsvConverter.CLIENT_FIELDS : (ds.kind === 'suppliers' ? window.AiCsvConverter.PROVIDER_FIELDS : window.AiCsvConverter.INVOICE_FIELDS);
+        const defs = window.AiCsvConverter.fieldsForKind ? window.AiCsvConverter.fieldsForKind(ds.kind) : (ds.kind === 'clients' ? window.AiCsvConverter.CLIENT_FIELDS : window.AiCsvConverter.INVOICE_FIELDS);
         const mapped = [];
         for (const f of defs) {
             const h = ds.mapping && ds.mapping[f.key];
@@ -138,9 +138,7 @@ class UniversalImportUI {
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                     <div style="font-weight:700;font-size:0.86rem;">📄 ${this.escapeHtml(ds.fileName)} <span style="font-weight:400;color:var(--text-secondary);">· ${ds.rows.length} filas · ${ds.headers.length} columnas · ${ds.source === 'ai' ? '🤖 IA local' : '⚙️ motor offline'}</span></div>
                     <select class="form-input ai-csv-kind" data-index="${idx}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
-                        <option value="clients" ${ds.kind === 'clients' ? 'selected' : ''}>Clientes</option>
-                        <option value="invoices" ${ds.kind === 'invoices' ? 'selected' : ''}>Facturación</option>
-                        <option value="suppliers" ${ds.kind === 'suppliers' ? 'selected' : ''}>Proveedores</option>
+                        ${(window.AiCsvConverter.ALL_KINDS || ['clients','invoices','suppliers']).map(k => `<option value="${k}" ${ds.kind === k ? 'selected' : ''}>${this._kindLabel(k)}</option>`).join('')}
                     </select>
                 </div>
                 <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:6px;line-height:1.45;">${this._migrationMappedSummary(ds)}</div>
@@ -152,7 +150,7 @@ class UniversalImportUI {
                 const idx = parseInt(sel.dataset.index, 10);
                 const ds = this.migrationDatasets[idx];
                 if (!ds) return;
-                ds.kind = ['clients', 'invoices', 'suppliers'].includes(sel.value) ? sel.value : 'clients';
+                ds.kind = (window.AiCsvConverter.ALL_KINDS || ['clients', 'invoices', 'suppliers']).includes(sel.value) ? sel.value : 'clients';
                 ds.mapping = window.AiCsvConverter.autoMap(ds.kind, ds.headers, ds.rows);
                 ds.source = 'manual';
                 this.migrationBuilt = null;
@@ -172,9 +170,14 @@ class UniversalImportUI {
             const warn = document.getElementById('ai-csv-warnings');
             const btn = document.getElementById('ai-csv-download-btn');
             if (actions) actions.style.display = 'block';
-            if (sum) sum.innerHTML = `<b>Vista previa:</b> ${built.summary.clientes} clientes · ${built.summary.facturas} facturas · ${built.summary.proveedores || 0} proveedores · ${built.summary.lineas} líneas de factura <br><span style="color:var(--text-secondary);font-size:0.78rem;">Sucursal destino: ${this.escapeHtml(built.data.originSucursalNombre || built.data.originSucursalId || 'actual')}</span>`;
+            const sm = built.summary || {};
+            const parts = [];
+            const add = (v, label) => { if (v) parts.push(`${v} ${label}`); };
+            add(sm.clientes,'clientes'); add(sm.facturas,'facturas'); add(sm.proveedores,'proveedores'); add(sm.reparaciones,'reparaciones'); add(sm.stockItems,'artículos de stock'); add(sm.stockMovements,'movs. stock'); add(sm.gastos,'gastos'); add(sm.ingresos,'ingresos'); add(sm.citas,'citas'); add(sm.recordatorios,'recordatorios'); add(sm.presupuestos,'presupuestos'); add(sm.cajaSessions,'sesiones caja'); add(sm.cajaMovimientos,'movs. caja'); add(sm.reclamaciones,'reclamaciones'); add(sm.fixedAssets,'inmovilizado'); add(sm.lineas,'líneas de factura');
+            if (sum) sum.innerHTML = `<b>Vista previa:</b> ${parts.join(' · ') || 'sin registros detectados'} <br><span style="color:var(--text-secondary);font-size:0.78rem;">Sucursal destino: ${this.escapeHtml(built.data.originSucursalNombre || built.data.originSucursalId || 'actual')}</span>`;
             if (warn) warn.innerHTML = (built.warnings || []).map(w => '⚠️ ' + this.escapeHtml(w)).join('<br>');
-            if (btn) btn.disabled = built.summary.clientes === 0 && built.summary.facturas === 0 && (built.summary.proveedores || 0) === 0;
+            const totalBuilt = Object.values(built.summary || {}).reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
+            if (btn) btn.disabled = totalBuilt === 0;
         } catch (e) {
             this._migrationStatus('❌ Error construyendo la vista previa: ' + this.escapeHtml(e.message || e));
         }
@@ -202,12 +205,14 @@ class UniversalImportUI {
             this._migrationStatus('⏳ Generando copia compatible…');
             const res = await window.AiCsvConverter.buildAndDownload(this.migrationDatasets);
             this.migrationBuilt = res;
-            this._migrationStatus(`✅ Copia generada: ${this.escapeHtml(res.fileName)} (${res.summary.clientes} clientes, ${res.summary.facturas} facturas, ${res.summary.proveedores || 0} proveedores). Restáurala en Ajustes → Importar → Restauración 1:1.`);
+            const sm = res.summary || {};
+            const brief = [sm.clientes ? `${sm.clientes} clientes` : '', sm.facturas ? `${sm.facturas} facturas` : '', sm.proveedores ? `${sm.proveedores} proveedores` : '', sm.reparaciones ? `${sm.reparaciones} reparaciones` : '', sm.stockItems ? `${sm.stockItems} artículos stock` : '', sm.gastos ? `${sm.gastos} gastos` : '', sm.ingresos ? `${sm.ingresos} ingresos` : '', sm.citas ? `${sm.citas} citas` : '', sm.presupuestos ? `${sm.presupuestos} presupuestos` : '', sm.fixedAssets ? `${sm.fixedAssets} inmovilizado` : ''].filter(Boolean).join(', ');
+            this._migrationStatus(`✅ Copia generada: ${this.escapeHtml(res.fileName)} (${brief}). Restáurala en Ajustes → Importar → Restauración 1:1.`);
             if (window.app && app.showInfoModal) {
                 app.showInfoModal({
                     type: 'success',
                     title: 'Copia compatible generada',
-                    message: `Archivo: ${res.fileName}\nClientes: ${res.summary.clientes} · Facturas: ${res.summary.facturas} · Proveedores: ${res.summary.proveedores || 0} · Líneas: ${res.summary.lineas}\nSucursal: ${res.data.originSucursalNombre || res.data.originSucursalId}.\n\nRestáurala desde Ajustes → Importar → Restauración 1:1.`
+                    message: `Archivo: ${res.fileName}\n${Object.entries(res.summary || {}).filter(([k,v])=>typeof v==='number' && !['lineas'].includes(k)).map(([k,v])=>`${k}: ${v}`).join(' · ')}\nSucursal: ${res.data.originSucursalNombre || res.data.originSucursalId}.\n\nRestáurala desde Ajustes → Importar → Restauración 1:1.`
                 });
             }
         } catch (e) {
