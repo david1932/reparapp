@@ -2055,7 +2055,7 @@
                         </button>
                         <button class="btn btn-secondary" id="btn-import-type-migration" style="grid-column: 1 / -1; flex-direction: column; padding: 18px 15px; gap: 8px; font-size: 1.05rem; border-color: var(--accent-color);">
                             <span style="font-size: 2.2rem;">🤖</span>
-                            <span>Clientes + Facturación (IA local)</span>
+                            <span>Clientes + Facturación + Proveedores (IA)</span>
                             <span style="font-size:0.78rem;color:var(--text-secondary);font-weight:400;">Migra CSV de otras apps (cabeceras distintas) y genera una copia compatible</span>
                         </button>
                     </div>
@@ -2066,7 +2066,7 @@
                     <div style="background: rgba(0, 0, 0, 0.2); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 14px;">
                         <div style="color: var(--accent-color); font-weight: 700; margin-bottom: 6px;">🤖 Migración asistida por IA local</div>
                         <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;">
-                            Selecciona uno o varios CSV de tu aplicación anterior (clientes y/o facturación). La IA local detecta las columnas y reconstruye un backup compatible con ReparApp Windows/Android. Si tienes un LLM local configurado en Ajustes → IA puedes pedirle que refine el mapeo; si no, se usa el motor heurístico offline.
+                            Selecciona uno o varios CSV de tu aplicación anterior (clientes, proveedores y/o facturación). La IA local detecta las columnas y reconstruye un backup compatible con ReparApp Windows/Android. Si tienes un LLM local configurado en Ajustes → IA puedes pedirle que refine el mapeo; si no, se usa el motor heurístico offline.
                         </div>
                     </div>
                     <input type="file" id="ai-csv-files" accept=".csv,text/csv" multiple class="form-input" style="padding: 8px; margin-bottom: 10px;">
@@ -3382,7 +3382,7 @@
                                         <option value="legacy" data-desc="JSON legado con clientes, reparaciones y facturas (3 entidades). Para migrar desde versiones antiguas o terceros.">🕰️ Migración Legado</option>
                                         <option value="restore-1to1" data-desc="⚠️ BORRA TODOS los datos actuales y los reemplaza con los del archivo .json (formato BackupData raw o wrapped). Operación irreversible.">⚠️ Restauración 1:1</option>
                                         <option value="csv" data-desc="Importador universal CSV con mapeo inteligente de columnas. Soporta formatos RepairShopr, RepairDesk y genérico.">📄 CSV (Importador Universal)</option>
-                                        <option value="ai-csv" data-desc="Migración asistida por IA local: CSV de clientes y/o facturación de otra app con cabeceras distintas → copia compatible ReparApp.">🤖 Migración IA (Clientes + Facturación CSV)</option>
+                                        <option value="ai-csv" data-desc="Migración asistida por IA local: CSV de clientes, proveedores y/o facturación de otra app con cabeceras distintas → copia compatible ReparApp.">🤖 Migración IA (Clientes + Proveedores + Facturación CSV)</option>
                                     </select>
                                     <div id="import-desc" style="font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0; padding: 6px 8px; background: var(--bg-secondary); border-radius: 4px; min-height: 2.4em; line-height: 1.4;">
                                         Selecciona .json o .zip. Auto-detecta BackupData raw (Android), wrapped (Drive) o ZIP híbrido.

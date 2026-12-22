@@ -28,6 +28,21 @@
         { key: 'notas', label: 'Notas', required: false, aliases: ['notas', 'nota', 'notes', 'note', 'observaciones', 'comentarios', 'observation', 'comments', 'descripcion', 'descripción'] }
     ];
 
+    const PROVIDER_FIELDS = [
+        { key: 'sourceId', label: 'ID / Código proveedor', required: false, aliases: ['id', 'idproveedor', 'proveedorid', 'supplierid', 'vendorid', 'codproveedor', 'codigoproveedor', 'cod', 'numero', 'ref', 'referencia'] },
+        { key: 'nombre', label: 'Nombre / Razón Social', required: true, aliases: ['nombre', 'razonsocial', 'razón social', 'proveedor', 'supplier', 'vendor', 'provider', 'name', 'company', 'companyname', 'empresa', 'nombrecomercial', 'businessname', 'nombreproveedor', 'proveedor_nombre'] },
+        { key: 'contacto', label: 'Persona de contacto', required: false, aliases: ['contacto', 'contact', 'personacontacto', 'persona_contacto', 'contactname', 'contact_name', 'representante', 'comercial'] },
+        { key: 'cif', label: 'CIF / NIF', required: false, sample: 'dni', aliases: ['cif', 'nif', 'dni', 'nie', 'taxid', 'tax_id', 'vat', 'vatnumber', 'vat_number', 'documento', 'identificacion', 'ruc', 'cnpj', 'cpf'] },
+        { key: 'telefono', label: 'Teléfono', required: false, sample: 'phone', aliases: ['telefono', 'tel', 'telf', 'phone', 'mobile', 'movil', 'celular', 'telefon', 'telefone', 'phonenumber'] },
+        { key: 'email', label: 'Email', required: false, sample: 'email', aliases: ['email', 'correo', 'mail', 'e-mail', 'correoelectronico', 'emailaddress', 'contactemail'] },
+        { key: 'direccion', label: 'Dirección', required: false, aliases: ['direccion', 'address', 'domicilio', 'calle', 'adresse', 'endereco', 'street'] },
+        { key: 'web', label: 'Web', required: false, aliases: ['web', 'website', 'paginaweb', 'url', 'sitio'] },
+        { key: 'formaPago', label: 'Forma de pago', required: false, aliases: ['formapago', 'forma_pago', 'paymentmethod', 'payment_terms', 'condicionespago', 'pago'] },
+        { key: 'plazoPagoDias', label: 'Plazo de pago (días)', required: false, sample: 'number', aliases: ['plazopago', 'plazo_pago', 'plazopagodias', 'plazo_pago_dias', 'paymentdays', 'diaspago', 'vencimiento', 'plazo'] },
+        { key: 'notas', label: 'Notas', required: false, aliases: ['notas', 'notes', 'observaciones', 'comentarios', 'descripcion'] },
+        { key: 'activo', label: 'Activo', required: false, sample: 'bool', aliases: ['activo', 'active', 'estado', 'status'] }
+    ];
+
     const INVOICE_FIELDS = [
         { key: 'numeroFactura', label: 'Nº Factura', required: true, aliases: ['numerofactura', 'numero_factura', 'numfactura', 'num_factura', 'nfactura', 'n_factura', 'nºfactura', 'no factura', 'factura', 'invoice', 'invoicenumber', 'invoice_number', 'invoice_no', 'number', 'numero', 'nro', 'numerodocumento', 'numero_documento', 'documento', 'referencia', 'ref', 'serie_numero', 'billnumber'] },
         { key: 'fecha', label: 'Fecha', required: false, sample: 'date', aliases: ['fecha', 'fechaemision', 'fecha_emision', 'fechafactura', 'fecha_factura', 'date', 'invoicedate', 'invoice_date', 'femision', 'fechaexpedicion', 'issue_date', 'issuedate', 'created_at', 'createdat'] },
@@ -58,16 +73,17 @@
 
     const MIGRATION_SYSTEM_PROMPT = `Eres un experto senior en migración de datos de software de taller/facturación.
 Recibes cabeceras y hasta 5 filas de ejemplo de uno o varios CSV de otra aplicación. Debes decidir:
-1) si el archivo es "clients" (clientes) o "invoices" (facturación, cabecera y/o líneas).
+1) si el archivo es "clients" (clientes), "invoices" (facturación, cabecera y/o líneas) o "suppliers" (proveedores).
 2) el mapeo de columnas hacia los campos canónicos exactos de ReparApp.
 Reglas obligatorias:
 - Responde SOLO JSON válido, sin markdown ni texto adicional.
 - No inventes columnas que no existan en las cabeceras; cada valor del mapping debe ser una cabecera exacta del archivo (preferiblemente tal cual aparece).
 - No pierdas información: prioriza campos de nombre completo/razón social, NIF/DNI, teléfono, email, dirección, notas; en facturas: número, fecha, cliente/ID/NIF/email, base, IVA %, cuota IVA, total, IRPF, tipo documento, concepto, cantidad, precio unitario, total línea.
 - Si un archivo de facturación trae cliente y datos fiscales, mapéalos también; si no, se resolverán contra el CSV de clientes.
-- Para cada archivo devuelve: index (número de archivo 0-based), kind ("clients"|"invoices"), mapping (objeto campoCanonico -> cabeceraOriginal), confidence (0-1), notes.
+- Para cada archivo devuelve: index (número de archivo 0-based), kind ("clients"|"invoices"|"suppliers"), mapping (objeto campoCanonico -> cabeceraOriginal), confidence (0-1), notes.
 - Campos cliente válidos: sourceId, nombreCompleto, nombre, apellidos, dni, telefono, email, direccion, tipoVia, cp, notas.
 - Campos factura válidos: numeroFactura, fecha, clienteId, clienteNombre, clienteApellidos, clienteDni, clienteEmail, clienteTelefono, baseImponible, porcentajeIVA, iva, ivaIncluido, total, irpf, porcentajeIRPF, tipoDocumento, excluidoFiscal, anulada, notas, concepto, cantidad, precioUnitario, totalLinea, monedaSimbolo, monedaCodigo.
+- Campos proveedor válidos: sourceId, nombre, contacto, cif, telefono, email, direccion, web, formaPago, plazoPagoDias, notas, activo.
 Formato de respuesta:
 {"files":[{"index":0,"kind":"clients","mapping":{"nombreCompleto":"Customer Name","dni":"Tax ID","telefono":"Phone","email":"Email"},"confidence":0.95,"notes":""}]}`;
 
@@ -162,6 +178,9 @@ Formato de respuesta:
         const fileHintInvoice = /(factur|invoice|venta|sale|ticket|albaran)/.test(fname);
         const fileHintClient = /(client|customer|cliente|contacto)/.test(fname);
         if (hasInvoice || (fileHintInvoice && !fileHintClient)) return 'invoices';
+        const hasSupplier = hs.some(h => /(proveedor|supplier|vendor|formapago|plazopago|contacto|website|web)/.test(h));
+        const fileHintSupplier = /(proveedor|supplier|vendor)/.test(fname);
+        if (hasSupplier || fileHintSupplier) return 'suppliers';
         if (fileHintClient) return 'clients';
         if (hasClient) return 'clients';
         if (hasLine) return 'invoices';
@@ -310,6 +329,7 @@ Formato de respuesta:
         constructor() {
             this.CLIENT_FIELDS = CLIENT_FIELDS;
             this.INVOICE_FIELDS = INVOICE_FIELDS;
+            this.PROVIDER_FIELDS = PROVIDER_FIELDS;
             this.MIGRATION_SYSTEM_PROMPT = MIGRATION_SYSTEM_PROMPT;
         }
 
@@ -320,6 +340,7 @@ Formato de respuesta:
         autoMap(kind, headers, rows) {
             if (kind === 'clients') return autoMapFields(headers, rows || [], CLIENT_FIELDS);
             if (kind === 'invoices') return autoMapFields(headers, rows || [], INVOICE_FIELDS);
+            if (kind === 'suppliers') return autoMapFields(headers, rows || [], PROVIDER_FIELDS);
             return {};
         }
 
@@ -341,7 +362,7 @@ Formato de respuesta:
                     kind,
                     headers: parsed.headers,
                     rows: parsed.rows,
-                    mapping: autoMapFields(parsed.headers, parsed.rows, kind === 'clients' ? CLIENT_FIELDS : INVOICE_FIELDS),
+                    mapping: autoMapFields(parsed.headers, parsed.rows, kind === 'clients' ? CLIENT_FIELDS : (kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS)),
                     source: 'heuristic'
                 });
             }
@@ -398,13 +419,13 @@ Formato de respuesta:
                 const idx = Number(item.index);
                 const ds = datasets[idx >= 0 ? idx : list.indexOf(item)];
                 if (!ds) continue;
-                if (item.kind === 'clients' || item.kind === 'invoices') {
+                if (item.kind === 'clients' || item.kind === 'invoices' || item.kind === 'suppliers') {
                     if (ds.kind !== item.kind) {
                         ds.kind = item.kind;
-                        ds.mapping = autoMapFields(ds.headers, ds.rows, ds.kind === 'clients' ? CLIENT_FIELDS : INVOICE_FIELDS);
+                        ds.mapping = autoMapFields(ds.headers, ds.rows, ds.kind === 'clients' ? CLIENT_FIELDS : (ds.kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS));
                     }
                 }
-                const allowedDefs = ds.kind === 'clients' ? CLIENT_FIELDS : INVOICE_FIELDS;
+                const allowedDefs = ds.kind === 'clients' ? CLIENT_FIELDS : (ds.kind === 'suppliers' ? PROVIDER_FIELDS : INVOICE_FIELDS);
                 const allowed = new Set(allowedDefs.map(f => f.key));
                 const headerByNorm = {};
                 ds.headers.forEach(h => { headerByNorm[compact(h)] = h; });
@@ -824,6 +845,48 @@ Formato de respuesta:
                 }
             }
 
+            // 3) Proveedores
+            const proveedores = [];
+            const provSeen = new Set();
+            for (const ds of datasets.filter(d => d.kind === 'suppliers')) {
+                for (const row of ds.rows) {
+                    const m = ds.mapping || {};
+                    const nombre = getRowValue(row, m, 'nombre');
+                    if (!nombre) continue;
+                    const cif = normalizeDni(getRowValue(row, m, 'cif'));
+                    const email = normalizeEmail(getRowValue(row, m, 'email'));
+                    const key = cif || email || normalizeName(nombre);
+                    if (provSeen.has(key)) continue;
+                    provSeen.add(key);
+                    const plazoRaw = getRowValue(row, m, 'plazoPagoDias');
+                    const plazo = plazoRaw !== '' ? Math.round(parseNumber(plazoRaw)) : null;
+                    const activoRaw = getRowValue(row, m, 'activo');
+                    const activo = activoRaw === '' ? true : parseBool(activoRaw);
+                    const formaPago = getRowValue(row, m, 'formaPago');
+                    proveedores.push({
+                        id: uid(),
+                        nombre,
+                        contacto: getRowValue(row, m, 'contacto'),
+                        telefono: normalizePhone(getRowValue(row, m, 'telefono')),
+                        email,
+                        direccion: getRowValue(row, m, 'direccion'),
+                        notas: getRowValue(row, m, 'notas') || `Importado desde ${ds.fileName}`,
+                        cif,
+                        web: getRowValue(row, m, 'web'),
+                        plazoPagoDias: plazo,
+                        plazo_pago_dias: plazo,
+                        formaPago,
+                        forma_pago: formaPago,
+                        activo,
+                        sucursalId,
+                        sucursal_id: sucursalId,
+                        synced: false, syncedAt: 0,
+                        ultima_modificacion: backupTs,
+                        deleted: 0
+                    });
+                }
+            }
+
             const clientes = [...clientRecords.values()];
             if (!clientes.length && !facturas.length) warnings.push('No se encontraron clientes ni facturas con datos válidos en los CSV.');
             if (!datasets.some(d => d.kind === 'invoices')) warnings.push('No se detectó ningún CSV de facturación; solo se migrarán clientes.');
@@ -844,7 +907,7 @@ Formato de respuesta:
                 stockItems: [],
                 stockMovements: [],
                 stockReservations: [],
-                proveedores: [],
+                proveedores,
                 recordatorios: [],
                 usuarios: [],
                 citas: [],
@@ -865,6 +928,7 @@ Formato de respuesta:
             const summary = {
                 clientes: clientesFinal.length,
                 facturas: facturas.length,
+                proveedores: proveedores.length,
                 lineas: facturaItems.length,
                 sugerencias: datasets.map(d => ({ archivo: d.fileName, tipo: d.kind, filas: d.rows.length, columnas: d.headers.length, origen: d.source }))
             };

@@ -94,6 +94,8 @@ class UniversalImportUI {
         document.getElementById('modal-universal-import')?.classList.add('active');
     }
 
+    _kindLabel(k) { return k === 'clients' ? 'Clientes' : (k === 'suppliers' ? 'Proveedores' : 'Facturación'); }
+
     _migrationStatus(msg) {
         const el = document.getElementById('ai-csv-status');
         if (el) el.innerHTML = msg || '';
@@ -108,7 +110,7 @@ class UniversalImportUI {
         try {
             const res = await window.AiCsvConverter.analyzeFiles(files, { useAI: false });
             this.migrationDatasets = res.datasets || [];
-            const kinds = this.migrationDatasets.map(d => `${d.fileName}: ${d.kind === 'clients' ? 'Clientes' : 'Facturación'} (${d.rows.length} filas)`).join(' · ');
+            const kinds = this.migrationDatasets.map(d => `${d.fileName}: ${this._kindLabel(d.kind)} (${d.rows.length} filas)`).join(' · ');
             this._migrationStatus(`✅ Analizado con motor offline: ${kinds}`);
             this.renderMigrationPreview();
             await this.refreshMigrationBuilt();
@@ -118,7 +120,7 @@ class UniversalImportUI {
     }
 
     _migrationMappedSummary(ds) {
-        const defs = ds.kind === 'clients' ? window.AiCsvConverter.CLIENT_FIELDS : window.AiCsvConverter.INVOICE_FIELDS;
+        const defs = ds.kind === 'clients' ? window.AiCsvConverter.CLIENT_FIELDS : (ds.kind === 'suppliers' ? window.AiCsvConverter.PROVIDER_FIELDS : window.AiCsvConverter.INVOICE_FIELDS);
         const mapped = [];
         for (const f of defs) {
             const h = ds.mapping && ds.mapping[f.key];
@@ -138,6 +140,7 @@ class UniversalImportUI {
                     <select class="form-input ai-csv-kind" data-index="${idx}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
                         <option value="clients" ${ds.kind === 'clients' ? 'selected' : ''}>Clientes</option>
                         <option value="invoices" ${ds.kind === 'invoices' ? 'selected' : ''}>Facturación</option>
+                        <option value="suppliers" ${ds.kind === 'suppliers' ? 'selected' : ''}>Proveedores</option>
                     </select>
                 </div>
                 <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:6px;line-height:1.45;">${this._migrationMappedSummary(ds)}</div>
@@ -149,7 +152,7 @@ class UniversalImportUI {
                 const idx = parseInt(sel.dataset.index, 10);
                 const ds = this.migrationDatasets[idx];
                 if (!ds) return;
-                ds.kind = sel.value === 'invoices' ? 'invoices' : 'clients';
+                ds.kind = ['clients', 'invoices', 'suppliers'].includes(sel.value) ? sel.value : 'clients';
                 ds.mapping = window.AiCsvConverter.autoMap(ds.kind, ds.headers, ds.rows);
                 ds.source = 'manual';
                 this.migrationBuilt = null;
@@ -169,9 +172,9 @@ class UniversalImportUI {
             const warn = document.getElementById('ai-csv-warnings');
             const btn = document.getElementById('ai-csv-download-btn');
             if (actions) actions.style.display = 'block';
-            if (sum) sum.innerHTML = `<b>Vista previa:</b> ${built.summary.clientes} clientes · ${built.summary.facturas} facturas · ${built.summary.lineas} líneas de factura <br><span style="color:var(--text-secondary);font-size:0.78rem;">Sucursal destino: ${this.escapeHtml(built.data.originSucursalNombre || built.data.originSucursalId || 'actual')}</span>`;
+            if (sum) sum.innerHTML = `<b>Vista previa:</b> ${built.summary.clientes} clientes · ${built.summary.facturas} facturas · ${built.summary.proveedores || 0} proveedores · ${built.summary.lineas} líneas de factura <br><span style="color:var(--text-secondary);font-size:0.78rem;">Sucursal destino: ${this.escapeHtml(built.data.originSucursalNombre || built.data.originSucursalId || 'actual')}</span>`;
             if (warn) warn.innerHTML = (built.warnings || []).map(w => '⚠️ ' + this.escapeHtml(w)).join('<br>');
-            if (btn) btn.disabled = built.summary.clientes === 0 && built.summary.facturas === 0;
+            if (btn) btn.disabled = built.summary.clientes === 0 && built.summary.facturas === 0 && (built.summary.proveedores || 0) === 0;
         } catch (e) {
             this._migrationStatus('❌ Error construyendo la vista previa: ' + this.escapeHtml(e.message || e));
         }
@@ -199,12 +202,12 @@ class UniversalImportUI {
             this._migrationStatus('⏳ Generando copia compatible…');
             const res = await window.AiCsvConverter.buildAndDownload(this.migrationDatasets);
             this.migrationBuilt = res;
-            this._migrationStatus(`✅ Copia generada: ${this.escapeHtml(res.fileName)} (${res.summary.clientes} clientes, ${res.summary.facturas} facturas). Restáurala en Ajustes → Importar → Restauración 1:1.`);
+            this._migrationStatus(`✅ Copia generada: ${this.escapeHtml(res.fileName)} (${res.summary.clientes} clientes, ${res.summary.facturas} facturas, ${res.summary.proveedores || 0} proveedores). Restáurala en Ajustes → Importar → Restauración 1:1.`);
             if (window.app && app.showInfoModal) {
                 app.showInfoModal({
                     type: 'success',
                     title: 'Copia compatible generada',
-                    message: `Archivo: ${res.fileName}\nClientes: ${res.summary.clientes} · Facturas: ${res.summary.facturas} · Líneas: ${res.summary.lineas}\nSucursal: ${res.data.originSucursalNombre || res.data.originSucursalId}.\n\nRestáurala desde Ajustes → Importar → Restauración 1:1.`
+                    message: `Archivo: ${res.fileName}\nClientes: ${res.summary.clientes} · Facturas: ${res.summary.facturas} · Proveedores: ${res.summary.proveedores || 0} · Líneas: ${res.summary.lineas}\nSucursal: ${res.data.originSucursalNombre || res.data.originSucursalId}.\n\nRestáurala desde Ajustes → Importar → Restauración 1:1.`
                 });
             }
         } catch (e) {
