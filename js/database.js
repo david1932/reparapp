@@ -1615,9 +1615,26 @@ class Database {
                         if (local.rgpd_accepted_date && !mergedItem.rgpd_accepted_date) mergedItem.rgpd_accepted_date = local.rgpd_accepted_date;
                     }
                     if (storeName === 'facturas' && local) {
+                        const _isAeatEnv = (v) => typeof v === 'string' && /"aeat"\s*:/.test(v);
+                        const _localEnv = local.desgloseIva || local.desglose_iva || null;
+                        const _remoteEnv = mergedItem.desgloseIva || mergedItem.desglose_iva || null;
+                        if (_isAeatEnv(_localEnv) && !_isAeatEnv(_remoteEnv)) {
+                            // La nube aún tiene el desglose antiguo (array) pero local conserva el registro AEAT oficial.
+                            mergedItem.desgloseIva = local.desgloseIva || _localEnv;
+                            mergedItem.desglose_iva = local.desglose_iva || _localEnv;
+                            mergedItem.hashVerifactu = local.hashVerifactu || mergedItem.hashVerifactu;
+                            mergedItem.hashEventoId = local.hashEventoId || mergedItem.hashEventoId;
+                            mergedItem.hash_evento_id = local.hash_evento_id || mergedItem.hash_evento_id;
+                            if (local.tipoDocumento) mergedItem.tipoDocumento = local.tipoDocumento;
+                            if (local.tipo_documento) mergedItem.tipo_documento = local.tipo_documento;
+                            if (local.tipo) mergedItem.tipo = local.tipo;
+                        }
                         if (local.hashVerifactu && !mergedItem.hashVerifactu) mergedItem.hashVerifactu = local.hashVerifactu;
+                        if (local.hashEventoId && !mergedItem.hashEventoId) mergedItem.hashEventoId = local.hashEventoId;
+                        if (local.hash_evento_id && !mergedItem.hash_evento_id) mergedItem.hash_evento_id = local.hash_evento_id;
                         if (local.verifactuSecuencia && !mergedItem.verifactuSecuencia) mergedItem.verifactuSecuencia = local.verifactuSecuencia;
                         if (local.desgloseIva && !mergedItem.desgloseIva) mergedItem.desgloseIva = local.desgloseIva;
+                        if (local.desglose_iva && !mergedItem.desglose_iva) mergedItem.desglose_iva = local.desglose_iva;
                     }
                     if (storeName === 'presupuestos' && local) {
                         if (local.estado) mergedItem.estado = local.estado;

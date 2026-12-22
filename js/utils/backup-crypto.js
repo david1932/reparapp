@@ -23,6 +23,37 @@
     let _keyCache = null;
     let _keyCacheHwid = null;
 
+    /**
+     * Android cifra los backups con la clave de licencia cuando es de pago
+     * (seed = licenseKey), permitiendo restaurar en otro dispositivo.
+     * Leemos la licencia activa para poder descifrar backups Android y para
+     * generar backups Windows compatibles con Android.
+     */
+    function normalizeLicenseSeed(key) {
+        const k = String(key || '').trim();
+        if (!k) return null;
+        if (k === 'REDACTED_OWNER_TOKEN') return 'REDACTED_TENANT_KEY';
+        return k;
+    }
+
+    function getLicenseKeySeed() {
+        try {
+            if (typeof window !== 'undefined' && window.licenseManager && window.licenseManager.licenseData) {
+                const k = normalizeLicenseSeed(window.licenseManager.licenseData.licenseKey || window.licenseManager.licenseData.license_key);
+                if (k) return k;
+            }
+            if (typeof localStorage !== 'undefined') {
+                const raw = localStorage.getItem('app_license_data');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const k = normalizeLicenseSeed(parsed && (parsed.licenseKey || parsed.license_key));
+                    if (k) return k;
+                }
+            }
+        } catch (e) { /* noop */ }
+        return null;
+    }
+
     function bytesToBase64(bytes) {
         let binary = '';
         const chunk = 0x8000;
@@ -112,7 +143,7 @@
 
     /** @param {Uint8Array|string} data @returns {Promise<string>} base64 [ver][iv][ciphertext+tag] */
     async function encrypt(data, hwid = null) {
-        const key = await deriveKey(hwid);
+        const key = await deriveKey(hwid || await getDefaultEncryptionSeed());
         const iv = new Uint8Array(IV_LENGTH);
         (window.crypto || crypto).getRandomValues(iv);
         const plainBytes = typeof data === 'string' ? enc.encode(data) : new Uint8Array(data);
@@ -229,16 +260,42 @@
      * Si expectedSha256 se facilita y el contenido estaba cifrado, exige coincidencia.
      * @returns {Promise<{data:any, plainText:string, wasEncrypted:boolean}>}
      */
+    async function getDefaultEncryptionSeed() {
+        const licenseSeed = getLicenseKeySeed();
+        if (licenseSeed) return licenseSeed;
+        return await getHardwareId();
+    }
+
+    async function decryptBytesWithCandidates(encodedBase64, candidates) {
+        let lastErr = null;
+        for (const candidate of candidates) {
+            try {
+                return await decryptBytes(encodedBase64, candidate);
+            } catch (e) {
+                lastErr = e;
+            }
+        }
+        throw lastErr || new Error('No se pudo descifrar el backup (clave incorrecta o archivo manipulado)');
+    }
+
     async function decryptAndVerify(content, opts = {}) {
         const text = String(content || '').trim();
         const expectedSha256 = opts.expectedSha256 || null;
         if (!text) throw new Error('Backup vacío');
+        const candidates = [];
+        if (opts.hwid) {
+            candidates.push(opts.hwid);
+        } else {
+            const licenseSeed = getLicenseKeySeed();
+            if (licenseSeed) candidates.push(licenseSeed);
+            candidates.push(await getHardwareId());
+        }
 
         if (text.startsWith('{')) {
             let outer;
             try { outer = JSON.parse(text); } catch (e) { throw new Error('JSON de backup inválido: ' + e.message); }
             if (outer && outer.encrypted === true && outer.ciphertext) {
-                const plainBytes = await decryptBytes(outer.ciphertext);
+                const plainBytes = await decryptBytesWithCandidates(outer.ciphertext, candidates);
                 const plainText = dec.decode(plainBytes);
                 const outerSha = outer.integrity && outer.integrity.sha256;
                 if (outerSha) {
@@ -270,7 +327,7 @@
         // No empieza por '{': intentar descifrar como base64 de backup_data.json (ZIP híbrido Android)
         let plainBytes;
         try {
-            plainBytes = await decryptBytes(text);
+            plainBytes = await decryptBytesWithCandidates(text, candidates);
         } catch (e) {
             if (expectedSha256) {
                 // Puede ser JSON plano con espacios al inicio; reintentar checksum directo
@@ -362,6 +419,8 @@
 
     const api = {
         getHardwareId,
+        getLicenseKeySeed,
+        getDefaultEncryptionSeed,
         deriveKey,
         encrypt,
         decryptBytes,

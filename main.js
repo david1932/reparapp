@@ -151,6 +151,14 @@ function createWindow(serverPort) {
 // IndexedDB (GestionAppDB), licencia ni preferencias de instalaciones previas.
 (() => {
     try {
+        // Aislamiento seguro para pruebas/soporte (no afecta al uso normal).
+        if (process.env.REPARAPP_USER_DATA) {
+            const overrideDir = String(process.env.REPARAPP_USER_DATA);
+            fs.mkdirSync(overrideDir, { recursive: true });
+            app.setPath('userData', overrideDir);
+            console.log('[userData] Override de pruebas:', overrideDir);
+            return;
+        }
         const appData = app.getPath('appData'); // %APPDATA% en Windows
         const targetDir = path.join(appData, 'ReparApp Premium');
         const legacyDirs = ['reparapp-gestion', 'ReparApp PRO'].map(n => path.join(appData, n));

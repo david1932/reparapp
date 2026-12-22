@@ -1123,6 +1123,15 @@
                 const clienteId = cloudIdToLocal(r.cliente_id) || LOCAL_DEFAULT_CLIENT_ID;
                 const fTrim = quarterOf(fecha);
                 const fYear = new Date(fecha).getFullYear();
+                const desgloseRaw = r.desglose_iva ?? r.desgloseIva ?? null;
+                let hashVerifactu = r.hash_verifactu || r.hashVerifactu || null;
+                if (!hashVerifactu && desgloseRaw) {
+                    try {
+                        const d = typeof desgloseRaw === 'string' ? JSON.parse(desgloseRaw) : desgloseRaw;
+                        const meta = d && (d.aeat || d);
+                        if (meta && meta.huella) hashVerifactu = String(meta.huella);
+                    } catch (_) {}
+                }
                 if (entity === 'presupuestos') {
                     return {
                         id: cloudIdToLocal(r.id),
@@ -1192,8 +1201,10 @@
                     facturaOriginalId: r.factura_original_id ? cloudIdToLocal(r.factura_original_id) : null,
                     factura_original_id: r.factura_original_id ? cloudIdToLocal(r.factura_original_id) : null,
                     rectificada: bool(r.rectificada ?? false),
-                    desgloseIva: r.desglose_iva || null,
-                    desglose_iva: r.desglose_iva || null,
+                    hashVerifactu: hashVerifactu,
+                    hashEventoId: r.hash_evento_id || r.hashEventoId || null,
+                    desgloseIva: desgloseRaw,
+                    desglose_iva: desgloseRaw,
                     vendedorId: r.vendedor_id ?? null,
                     vendedor_id: r.vendedor_id ?? null,
                     deleted: 0

@@ -260,6 +260,27 @@
         const mappedReclamacionesRma = mapMany('reclamaciones', rawReclamaciones, ctx);
         const mappedEventos = mapMany('eventos_facturacion', rawEventos, ctx);
 
+        // Enlazar eventos VeriFactu con facturas: el hash/ID de evento no viaja en la fila factura
+        // de Supabase, así que se reconstruye desde desglose_iva/eventos para no regenerar la cadena.
+        try {
+            const latestEventByFactura = new Map();
+            for (const ev of mappedEventos) {
+                if (!ev || !ev.facturaId) continue;
+                const fid = String(ev.facturaId);
+                const prev = latestEventByFactura.get(fid);
+                if (!prev || Number(ev.secuencia || 0) >= Number(prev.secuencia || 0)) latestEventByFactura.set(fid, ev);
+            }
+            for (const f of mappedFacturas) {
+                if (!f || !f.id) continue;
+                const ev = latestEventByFactura.get(String(f.id));
+                if (!ev) continue;
+                if (!f.hashVerifactu) f.hashVerifactu = ev.hashEvento || ev.hash_evento || null;
+                if (!f.hashEventoId) f.hashEventoId = ev.id;
+                if (!f.hash_evento_id) f.hash_evento_id = ev.id;
+                if (!f.verifactuSecuencia) f.verifactuSecuencia = Number(ev.secuencia || 0);
+            }
+        } catch (e) { console.warn('[SyncEngine] vínculo VeriFactu:', e); }
+
         const mappedFiscalPeriods = [];
         const mappedFiscalClosings = [];
         const mappedFixedAssets = [];
