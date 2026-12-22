@@ -616,6 +616,7 @@ class SettingsUI {
 
         this.initVerifactuCertificateUI();
         try { await this.refreshVerifactuCertificateUI(); } catch(e) { console.error('Error cargando certificados:', e); }
+        try { await this.refreshVerifactuQueueStatus(); } catch(e) { console.error('Error consultando cola AEAT:', e); }
 
         // Listeners Régimen Entidad
         document.getElementById('btn-entity-autonomo')?.addEventListener('click', () => this.setEntityMode('autonomo'));
@@ -961,6 +962,18 @@ class SettingsUI {
         }
     }
 
+    async refreshVerifactuQueueStatus() {
+        const el = document.getElementById('verifactu-queue-status');
+        if (!el) return;
+        try {
+            const st = window.VerifactuRemittance ? await window.VerifactuRemittance.getStatus() : null;
+            if (!st) { el.textContent = 'Cola AEAT: no disponible'; return; }
+            if (st.modo !== 'VERIFACTU') { el.textContent = 'Cola AEAT: inactiva (modalidad NO VERI*FACTU)'; return; }
+            if (!st.hasCert) { el.textContent = 'Cola AEAT: falta seleccionar certificado'; return; }
+            el.textContent = 'Cola AEAT: ' + st.pending + ' pendiente(s) · ' + st.accepted + ' aceptada(s) · ' + st.networkErrors + ' error(es) red · ' + st.rejected + ' rechazada(s)';
+        } catch (e) { el.textContent = 'Cola AEAT: error consultando estado'; }
+    }
+
     initVerifactuCertificateUI() {
         const importBtn = document.getElementById('btn-verifactu-import-pfx');
         const fileInput = document.getElementById('verifactu-pfx-file');
@@ -988,6 +1001,13 @@ class SettingsUI {
             app.showToast('Certificado deseleccionado', 'info');
         });
         document.getElementById('btn-verifactu-probe-cert')?.addEventListener('click', () => this.probeVerifactuCertificate());
+        document.getElementById('btn-verifactu-flush')?.addEventListener('click', async () => {
+            if (!window.VerifactuRemittance) { app.showToast('Cola de envío no disponible', 'error'); return; }
+            app.showToast('Procesando cola AEAT...', 'info');
+            await window.VerifactuRemittance.retryAll().catch(e => app.showToast('Error en cola AEAT: ' + e.message, 'error'));
+            await this.refreshVerifactuQueueStatus();
+        });
+        try { window.addEventListener('verifactu:status', () => this.refreshVerifactuQueueStatus()); } catch (e) {}
     }
 
     async loadSettings() {

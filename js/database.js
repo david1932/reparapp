@@ -3764,7 +3764,21 @@ class Database {
             const tx = this.db.transaction(['verifactu_eventos'], 'readwrite');
             const store = tx.objectStore('verifactu_eventos');
             const req = store.add(evento);
-            req.onsuccess = () => resolve(req.result);
+            req.onsuccess = () => {
+                resolve(req.result);
+                setTimeout(() => { try { window.VerifactuRemittance?.onNewEvent?.(evento); } catch (_) {} }, 80);
+            };
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async putVerifactuEvento(evento) {
+        if (!evento.ultima_modificacion) evento.ultima_modificacion = Date.now();
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(['verifactu_eventos'], 'readwrite');
+            const store = tx.objectStore('verifactu_eventos');
+            const req = store.put(evento);
+            req.onsuccess = () => resolve(evento);
             req.onerror = () => reject(req.error);
         });
     }

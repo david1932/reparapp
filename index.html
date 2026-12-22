@@ -2651,6 +2651,10 @@
                                         </div>
                                         <div id="verifactu-cert-detail" style="font-size:0.76rem;color:var(--text-secondary);line-height:1.4;"></div>
                                         <div id="verifactu-cert-probe-result" style="font-size:0.78rem;color:var(--text-secondary);"></div>
+                                        <div style="border-top:1px dashed var(--border-color);padding-top:8px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+                                            <div id="verifactu-queue-status" style="font-size:0.78rem;color:var(--text-secondary);">Cola AEAT: —</div>
+                                            <button type="button" id="btn-verifactu-flush" class="btn btn-secondary btn-sm">🔄 Enviar/reintentar pendientes</button>
+                                        </div>
                                     </div>
                                     <div style="font-size:0.74rem;color:var(--text-secondary);">El QR tributario se imprime en todas las facturas. En VERI*FACTU se añade "Factura verificable en la sede electrónica de la AEAT". Para la modalidad VERI*FACTU es obligatorio importar el certificado cualificado del obligado; la clave privada permanece en el almacén seguro del sistema operativo y nunca se guarda en la app. El Nombre/Razón y NIF del productor deben coincidir con los datos del censo de la AEAT (si el obligado es el propio productor, usa los datos exactos de tu censo).</div>
                                 </div>
@@ -5618,6 +5622,7 @@
     <script src="js/utils/verifactu-aeat.js"></script>
     <script src="js/utils/verifactu-hasher.js"></script>
     <script src="js/utils/verifactu-qr-builder.js"></script>
+    <script src="js/utils/verifactu-remittance.js"></script>
     <script src="js/utils/print-templates.js"></script>
     <script src="js/utils/universal-printer.js"></script>
     <script src="js/ui/invoices.js"></script>
