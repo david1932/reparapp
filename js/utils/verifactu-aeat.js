@@ -332,8 +332,10 @@ class VerifactuAeat {
                 }
             }
         }
+        // F2/R5 (simplificadas) NO pueden llevar bloque Destinatarios (validación AEAT)
+        const permiteDestinatarios = /^(F1|F3|R[1-4])$/.test(tipo);
         let destXml = '';
-        if (d.clienteNif) {
+        if (d.clienteNif && permiteDestinatarios) {
             destXml = `<sf:Destinatarios><sf:IDDestinatario><sf:NombreRazon>${this.xmlEsc((d.clienteNombre || 'Cliente').slice(0,120))}</sf:NombreRazon><sf:NIF>${this.xmlEsc(d.clienteNif)}</sf:NIF></sf:IDDestinatario></sf:Destinatarios>`;
         }
         return `<sf:RegistroAlta xmlns:sf="${this.NS_SF}">` +
