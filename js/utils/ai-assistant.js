@@ -475,6 +475,211 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             return { email, phone, dni };
         }
 
+        _activeBranchId() {
+            try {
+                const sid = window.sucursalesUI && window.sucursalesUI.getSelectedId ? window.sucursalesUI.getSelectedId() : '';
+                if (sid && sid !== 'all' && sid !== 'default') return sid;
+            } catch (_) {}
+            return '';
+        }
+
+        _titleWord(w) { return String(w || '').charAt(0).toUpperCase() + String(w || '').slice(1); }
+
+        _matchClientFromText(raw, clientes) {
+            const list = Array.isArray(clientes) ? clientes.filter(c => c && String(c.id) !== 'CLIENTE_GENERAL') : [];
+            if (!list.length) return null;
+            const text = norm(raw);
+            const normName = (c) => norm(`${c.nombre || ''} ${c.apellidos || c.apellido || ''}`.trim());
+            const full = list.map(c => ({ c, name: normName(c) })).filter(x => x.name.length >= 3 && text.includes(x.name))
+                .sort((a, b) => b.name.length - a.name.length);
+            if (full.length) return full[0].c;
+            const byTokens = list.map(c => ({ c, name: normName(c) }))
+                .map(x => ({ ...x, parts: x.name.split(/[^a-z0-9_]+/).filter(t => t.length >= 3) }))
+                .filter(x => x.parts.length > 0 && x.parts.every(t => text.includes(t)))
+                .sort((a, b) => b.parts.join(' ').length - a.parts.join(' ').length);
+            if (byTokens.length) return byTokens[0].c;
+            const after = raw.match(/\b(?:para|a|del cliente|cliente)\s+(?:el|la)?\s*([A-Za-zÁÉÍÓÚÑáéíóúñ0-9_]+(?:\s+[A-Za-zÁÉÍÓÚÑáéíóúñ0-9_]+){0,3})/i);
+            if (after) {
+                const q = norm(after[1]).split(/[^a-z0-9_]+/).filter(t => t.length >= 3);
+                if (q.length) {
+                    const found = list.find(c => {
+                        const parts = normName(c).split(/[^a-z0-9_]+/).filter(Boolean);
+                        return q.some(t => parts.includes(t));
+                    });
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
+        _parseClientDraft(raw) {
+            const contact = this._extractContact(raw);
+            let tokens = String(raw || '').replace(/[(),.;:]/g, ' ').split(/\s+/).map(t => t.trim()).filter(Boolean);
+            const remove = new Set(['crea','crear','creo','creame','creame','nuevo','nueva','alta','da','dame','dar','registra','registrar','registrame','anade','añade','anademe','añademe','apunta','apuntame','guarda','guardame','agrega','agregame','un','una','unos','unas','el','la','los','las','cliente','clienta','clientes','clientas','llamado','llamada','llamados','llamadas','que','se','llama','nombre','nombres','apellidos','apellido','con','y','e','para','por','favor','telefono','teléfono','tel','movil','móvil','celular','email','correo','e-mail','dni','nif','documento','direccion','dirección','domicilio','cp','codigo','código','postal','tiene','es','su','al','a','en','mi','me','quiero','necesito']);
+            const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+            const dataTokens = new Set([norm(contact.dni), norm(contact.phone), norm(contact.email)].filter(Boolean));
+            tokens = tokens.filter(tok => {
+                const low = norm(tok);
+                if (!low) return false;
+                if (emailRe.test(tok) || tok.includes('@')) return false;
+                if (dataTokens.has(low)) return false;
+                const digits = tok.replace(/\D/g, '');
+                if (digits.length >= 5) return false;
+                if (/^\d+$/.test(tok)) return false;
+                if (remove.has(low)) return false;
+                return true;
+            });
+            while (tokens.length && ['de','del','la','las','los','y','e','con','para','por','al','a'].includes(norm(tokens[0]))) tokens.shift();
+            while (tokens.length && ['de','del','la','las','los','y','e','con','para','por','al','a'].includes(norm(tokens[tokens.length - 1]))) tokens.pop();
+            // etiquetas explícitas nombre / apellidos
+            let nombreLabel = '', apellidosLabel = '';
+            const nomM = raw.match(/\bnombres?\s*[:=]?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ]+)/i);
+            const apeM = raw.match(/\bapellidos?\s*[:=]?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ ]+?)(?=\s+(?:con|y|telefono|teléfono|movil|móvil|email|correo|dni|nif|documento|direccion|dirección)\b|[,;]|$)/i);
+            if (nomM) nombreLabel = nomM[1].trim();
+            if (apeM) apellidosLabel = apeM[1].trim();
+            if (nombreLabel) {
+                tokens = [nombreLabel, ...(apellidosLabel ? apellidosLabel.split(/\s+/) : [])];
+            }
+            if (!tokens.length) return null;
+            const nombre = this._titleWord(tokens[0]);
+            const apellidos = tokens.slice(1).map(w => this._titleWord(w)).join(' ');
+            return { nombre, apellidos, dni: contact.dni || '', telefono: contact.phone || '', email: contact.email || '' };
+        }
+
+        _parseRepairDraft(raw, clientes) {
+            const rawTrim = String(raw || '').trim();
+            const n = norm(rawTrim);
+            if (!/\b(reparacion|reparar|arreglar|averia|avería)\b/.test(n)) return null;
+            if (!/\b(crea|crear|creo|creame|nuevo|nueva|alta|registra|registrar|anade|añade|apunta|haz|hazme|hacer|mete)\b/.test(n)) return null;
+            let body = rawTrim
+                .replace(/^\s*(?:por favor[, ]*)?(?:crea(?:me)?|crear|creo|nuevo|nueva|da(?:me)? de alta|alta|registra(?:me)?|registrar|anade|añade|apunta(?:me)?|guarda(?:me)?|haz(?:me)?|hacer|mete)\b/i, ' ')
+                .replace(/^\s*(?:una?|el|la)?\s*(?:reparaci[oó]n|reparacion|orden\s+de\s+trabajo|orden)\b/i, ' ')
+                .replace(/^\s*(?:de|del|para)\s+/i, ' ')
+                .replace(/\s+/g, ' ').trim();
+            const client = this._matchClientFromText(rawTrim, clientes);
+            if (client) {
+                const full = `${client.nombre || ''} ${client.apellidos || client.apellido || ''}`.trim();
+                if (full) {
+                    const esc = full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    body = body.replace(new RegExp(`\\b(?:para|del cliente|cliente|de)?\\s*${esc}\\b`, 'i'), ' ')
+                        .replace(/\b(?:cliente|clienta)\b/gi, ' ')
+                        .replace(/^\s*(?:de|del|para|para el|para la)\s+/i, ' ')
+                        .replace(/\s+/g, ' ').trim();
+                }
+            }
+            const problems = [
+                /(?:pantalla\s+(?:rota|roto|partida|dañada|danada)|cambiar\s+(?:la\s+)?pantalla|pantalla)/i,
+                /(?:cambiar\s+(?:la\s+)?bater[ií]a|bater[ií]a|bateria)/i,
+                /(?:no\s+carga|no\s+enciende|no\s+arranca|no\s+da\s+se[nñ]al|no\s+tiene\s+cobertura|no\s+suena|no\s+se\s+escucha)/i,
+                /(?:puerto\s+de\s+carga|conector\s+de\s+carga|conector|carga)/i,
+                /(?:c[aá]mara(?:\s+(?:rota|trasera|frontal|dañada|danada))?|altavoz|micr[oó]fono|microfono|t[aá]ctil|bot[oó]n|placa|mojado|agua|liberar|desbloquear|software|actualizaci[oó]n|wifi|bluetooth|cristal)/i
+            ];
+            let problema = '';
+            let devicePart = body;
+            for (const re of problems) {
+                const m = body.match(re);
+                if (m) {
+                    problema = m[0].toLowerCase();
+                    devicePart = body.replace(m[0], ' ')
+                        .replace(/\b(?:con|la|el|una?|de|del|que|tiene|problema|averia|avería)\b/gi, ' ')
+                        .replace(/\s+/g, ' ').trim();
+                    break;
+                }
+            }
+            if (!problema) {
+                const conM = body.match(/^(.*?)\s+con\s+(.+)$/i);
+                if (conM) {
+                    devicePart = conM[1].trim();
+                    problema = conM[2].trim();
+                } else {
+                    const porM = body.match(/^(.*?)\s+(?:por|tiene|problema)\s+(.+)$/i);
+                    if (porM) { devicePart = porM[1].trim(); problema = porM[2].trim(); }
+                    else problema = 'Revisar';
+                }
+            }
+            devicePart = devicePart.replace(/\b(?:para|del cliente|cliente)\s+.+$/i, ' ').replace(/\s+/g, ' ').trim();
+            if (!devicePart) return { error: '¿Qué dispositivo quieres reparar? Por ejemplo: «crea una reparación de iPhone 13 pantalla rota».' };
+            const brandDefs = [
+                { brand: 'Apple', aliases: ['iphone','ipad','macbook','apple','watch'], keep: ['iphone','ipad','macbook'] },
+                { brand: 'Samsung', aliases: ['samsung','galaxy'], keep: ['galaxy'] },
+                { brand: 'Xiaomi', aliases: ['xiaomi','redmi','poco'], keep: ['redmi','poco'] },
+                { brand: 'Huawei', aliases: ['huawei'] }, { brand: 'Honor', aliases: ['honor'] },
+                { brand: 'Oppo', aliases: ['oppo'] }, { brand: 'Realme', aliases: ['realme'] },
+                { brand: 'OnePlus', aliases: ['oneplus'] }, { brand: 'Motorola', aliases: ['motorola','moto'] },
+                { brand: 'Google', aliases: ['pixel','google'], keep: ['pixel'] },
+                { brand: 'Sony', aliases: ['sony','playstation'], keep: ['playstation'] },
+                { brand: 'Microsoft', aliases: ['microsoft','xbox'], keep: ['xbox'] },
+                { brand: 'Nintendo', aliases: ['nintendo','switch'], keep: ['switch'] },
+                { brand: 'HP', aliases: ['hp'] }, { brand: 'Dell', aliases: ['dell'] }, { brand: 'Lenovo', aliases: ['lenovo'] },
+                { brand: 'Asus', aliases: ['asus'] }, { brand: 'Acer', aliases: ['acer'] }, { brand: 'MSI', aliases: ['msi'] }
+            ];
+            const words = devicePart.split(/\s+/).filter(Boolean);
+            while (words.length && ['un','una','el','la','los','las','de','del','al','a'].includes(norm(words[0]))) words.shift();
+            let marca = '', modelo = '', idxBrand = -1, def = null, aliasMatched = '';
+            for (let i = 0; i < words.length; i++) {
+                const w = norm(words[i]);
+                for (const d of brandDefs) {
+                    if (d.aliases.includes(w)) { idxBrand = i; def = d; aliasMatched = w; break; }
+                }
+                if (def) break;
+            }
+            if (def) {
+                marca = def.brand;
+                const rest = words.slice(idxBrand + (def.keep && def.keep.includes(aliasMatched) ? 0 : 1));
+                const niceWord = (w) => {
+                    if (!w) return '';
+                    if (/[A-Z]/.test(w.slice(1))) return w;
+                    const lw = w.toLowerCase();
+                    const known = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', playstation: 'PlayStation', xbox: 'Xbox', switch: 'Switch', galaxy: 'Galaxy', redmi: 'Redmi', pixel: 'Pixel' };
+                    return known[lw] || this._titleWord(w);
+                };
+                modelo = rest.map((w, i) => i === 0 ? niceWord(w) : w).join(' ');
+            } else {
+                marca = this._titleWord(words[0] || '');
+                modelo = words.slice(1).join(' ');
+            }
+            marca = marca.replace(/\s+/g, ' ').trim();
+            modelo = modelo.replace(/\b(?:de|del|un|una|el|la)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+            if (!marca && !modelo) return { error: 'Indícame al menos marca y modelo del dispositivo.' };
+            const tipo = /\b(ipad|tablet|tableta)\b/i.test(devicePart) ? 'tablet'
+                : /\b(macbook|portatil|portátil|ordenador|laptop|pc|sobremesa)\b/i.test(devicePart) ? 'ordenador'
+                : /\b(playstation|xbox|switch|consola)\b/i.test(devicePart) ? 'consola' : 'movil';
+            return { client, payload: { cliente_id: client ? client.id : null, tipoDispositivo: tipo, marca, modelo, problema: problema || 'Revisar', notas: '' } };
+        }
+
+        _parseDocumentDraft(raw, clientes, kind) {
+            const n = norm(raw);
+            const verb = /\b(crea(?:me)?|crear|creo|haz(?:me)?|hacer|emite|emitir|genera|generar|nuevo|nueva|alta|prepara|preparar)\b/.test(n);
+            if (!verb) return null;
+            let amount = null;
+            const moneyMatches = [...raw.matchAll(/(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?|eur)\b/gi)];
+            if (moneyMatches.length) {
+                const vals = moneyMatches.map(m => parseFloat(m[1].replace(',', '.'))).filter(v => Number.isFinite(v) && v > 0 && v < 1000000);
+                if (vals.length) amount = vals[vals.length - 1];
+            }
+            if (amount == null) {
+                const m = raw.match(/\b(?:de|por|importe(?:\s+de)?|total(?:\s+de)?|valor(?:\s+de)?)\s+(\d{1,6}(?:[.,]\d{1,2})?)\b/i);
+                if (m) {
+                    const v = parseFloat(m[1].replace(',', '.'));
+                    if (Number.isFinite(v) && v > 0 && v < 1000000) amount = v;
+                }
+            }
+            if (amount == null) return { error: kind === 'budget' ? 'Indícame el importe del presupuesto, por ejemplo: «haz un presupuesto para Juan de 200 euros».' : 'Indícame el importe de la factura, por ejemplo: «crea una factura para Juan por 121 euros».' };
+            const client = this._matchClientFromText(raw, clientes);
+            if (!client) return { error: kind === 'budget' ? '¿Para qué cliente es el presupuesto? Indícame su nombre tal como está en la app.' : '¿Para qué cliente es la factura? Indícame su nombre tal como está en la app.' };
+            let concepto = kind === 'budget' ? 'Trabajo presupuestado' : 'Trabajo de taller';
+            const cM = raw.match(/\b(?:concepto|por)\s+([A-Za-zÁÉÍÓÚÑáéíóúñ][^,;]*?)(?=\s+(?:a|para)\s+|\s+\d+(?:[.,]\d+)?\s*(?:€|euros?|eur)?\b|\s*$)/i);
+            if (cM) {
+                const cand = cM[1].trim();
+                if (cand && !/^\d/.test(cand) && norm(cand) !== 'favor') concepto = this._titleWord(cand);
+            }
+            const total = round2(amount);
+            const pct = 21;
+            const base = round2(total / (1 + pct / 100));
+            const iva = round2(total - base);
+            const lineas = [{ descripcion: concepto, concepto, cantidad: 1, precio: total, precioUnitario: total, total }];
+            return { client, concepto, lineas, base, iva, total, pct };
+        }
         async _buscarWeb(consulta) {
             try {
                 if (!window.api || !window.api.web || typeof window.api.web.search !== 'function') {
@@ -621,50 +826,74 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 return { type: 'action', action: { type: 'change_status', label: `Cambiar ${this.deviceName(match)} a estado ${estadoLabel(estado)}`, payload: { repairId: match.id, estado } } };
             }
 
-            // Crear cliente
-            const clientVerb = /\b(crea|crear|creo|nuevo|nueva|alta|registra|registrar|anade|añade|apunta|guarda|agrega)\b/i.test(n);
-            const clientWord = /\bcliente\b/.test(n);
-            const contact = this._extractContact(raw);
-            const looseClient = !clientVerb && (contact.dni || contact.phone || contact.email) && /\d{6,}/.test(raw) && !/reparacion|movil|iphone|samsung|pantalla|bateria/i.test(n);
-            if ((clientVerb && clientWord) || looseClient) {
-                let rest = raw.replace(/\b(crea|crear|creo|nuevo|nueva|alta|registra|registrar|anade|añade|apunta|guarda|agrega|cliente|clienta)\b/gi, ' ')
-                    .replace(contact.email, ' ').replace(/\b\d{8}[A-Za-z]\b|\b[XYZxyz]\d{7}[A-Za-z]\b|\b[A-Za-z]\d{7}[A-Za-z]\b/g, ' ').replace(/\+?\d[\d\s-]{7,14}\d/g, ' ')
-                    .replace(/[,;:]/g, ' ').replace(/\s+/g, ' ').trim();
-                if (!rest) rest = contact.email || contact.phone || contact.dni || '';
-                if (rest) {
-                    const parts = rest.split(' ').filter(Boolean);
-                    const nombre = parts.shift() || 'Cliente';
-                    const apellidos = parts.join(' ');
-                    const payload = { nombre, apellidos, dni: contact.dni || '', telefono: contact.phone || '', email: contact.email || '' };
-                    return { type: 'action', action: { type: 'create_client', label: `Crear cliente: ${nombre} ${apellidos}${payload.telefono ? ' · ' + payload.telefono : ''}${payload.dni ? ' · ' + payload.dni : ''}`, payload } };
+            // Crear factura / presupuesto
+            const docVerb = /\b(crea(?:me)?|crear|creo|haz(?:me)?|hacer|emite|emitir|genera|generar|nuevo|nueva|alta|prepara|preparar)\b/i.test(n);
+            const isBudgetDoc = /\bpresupuestos?\b/i.test(n) && docVerb;
+            const isInvoiceDoc = /\bfacturas?\b/i.test(n) && !isBudgetDoc && docVerb;
+            if (isBudgetDoc || isInvoiceDoc) {
+                const d = await this.loadData();
+                const kind = isBudgetDoc ? 'budget' : 'invoice';
+                const parsed = this._parseDocumentDraft(raw, d.clientes || [], kind);
+                if (parsed && parsed.error) return { type: 'answer', answer: parsed.error };
+                if (parsed) {
+                    const cli = parsed.client;
+                    const cliName = `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim();
+                    if (kind === 'invoice') {
+                        const numero = await db.generateNextInvoiceNumber();
+                        const payload = {
+                            kind, clienteId: cli.id, clienteNombre: cliName, numero,
+                            lineas: parsed.lineas, base: parsed.base, iva: parsed.iva, total: parsed.total,
+                            porcentajeIVA: parsed.pct, concepto: parsed.concepto,
+                            notas: `Creada con IASISTENTE: ${raw}`.slice(0, 300)
+                        };
+                        return { type: 'action', action: { type: 'create_invoice', label: `Crear factura: ${numero} · ${cliName} · ${money(parsed.total)} €`, payload } };
+                    }
+                    const existingBudgets = await db.getAllPresupuestos().catch(() => []);
+                    const year = new Date().getFullYear();
+                    let maxSeq = 0;
+                    for (const b of existingBudgets || []) {
+                        const mm = String(b.numero || '').match(/(\d+)$/);
+                        if (mm) maxSeq = Math.max(maxSeq, parseInt(mm[1], 10));
+                    }
+                    const numero = `PRE-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
+                    const payload = {
+                        kind, clienteId: cli.id, clienteNombre: cliName, numero,
+                        lineas: parsed.lineas, base: parsed.base, iva: parsed.iva, total: parsed.total,
+                        porcentajeIVA: parsed.pct, concepto: parsed.concepto,
+                        notas: `Creado con IASISTENTE: ${raw}`.slice(0, 300)
+                    };
+                    return { type: 'action', action: { type: 'create_budget', label: `Crear presupuesto: ${numero} · ${cliName} · ${money(parsed.total)} €`, payload } };
                 }
             }
 
+            // Crear cliente
+            const clientVerb = /\b(crea(?:me)?|crear|creo|nuevo|nueva|alta|registra(?:me)?|registrar|anade|añade|apunta(?:me)?|guarda(?:me)?|agrega|agregame|da(?:me)? de alta)\b/i.test(n);
+            const clientWord = /\b(clientes?|clientas?)\b/i.test(n);
+            const contact = this._extractContact(raw);
+            const looseClient = !clientVerb && (contact.dni || contact.phone || contact.email) && /\d{6,}/.test(raw) && !/reparacion|movil|iphone|samsung|pantalla|bateria/i.test(n);
+            const esOrdenReparacion = /\b(reparacion|reparar|arreglar)\b/i.test(n);
+            if (!esOrdenReparacion && ((clientVerb && clientWord) || looseClient)) {
+                const draft = this._parseClientDraft(raw);
+                if (!draft) return { type: 'answer', answer: 'Indícame el nombre del cliente y al menos un dato (teléfono, DNI o email). Por ejemplo: «crea un cliente Juan Pérez 600111222».' };
+                return { type: 'action', action: { type: 'create_client', label: `Crear cliente: ${draft.nombre} ${draft.apellidos}${draft.telefono ? ' · ' + draft.telefono : ''}${draft.dni ? ' · ' + draft.dni : ''}`, payload: draft } };
+            }
+
             // Crear reparación
-            if (/\b(crea|crear|nuevo|nueva|alta|registra|anade|añade|apunta)\b/i.test(n) && /\b(reparacion|reparar|arreglar)\b/i.test(n)) {
-                const brands = ['iphone','samsung','xiaomi','redmi','huawei','honor','oppo','realme','oneplus','motorola','nokia','pixel','sony','ipad','macbook','tablet','movil','portatil','ordenador','playstation','xbox','nintendo','switch','surface','asus','acer','hp','dell','lenovo'];
-                let rest = raw.replace(/\b(crea|crear|nuevo|nueva|alta|registra|registrar|anade|añade|apunta|una|un|reparacion|reparación|de|del|para|el|la)\b/gi, ' ').replace(/[,.;:]/g, ' ').replace(/\s+/g, ' ').trim();
-                const words = rest.split(' ').filter(Boolean);
-                let marca = '', modelo = '';
-                const idxBrand = words.findIndex(w => brands.includes(norm(w)));
-                if (idxBrand >= 0) {
-                    marca = words[idxBrand];
-                    modelo = words.slice(idxBrand + 1).filter(w => !/^(pantalla|bateria|no|rota|roto|falla|carga|mojado|problema)$/i.test(w)).slice(0, 2).join(' ');
-                } else {
-                    marca = words[0] || '';
-                    modelo = words[1] || '';
-                }
-                if (!marca) return { type: 'answer', answer: 'Indícame al menos marca y modelo, por ejemplo: «crea reparación iPhone 13 pantalla rota».' };
-                const problema = raw.replace(new RegExp(`.*?(?:reparacion|reparación|reparar)\\s*`, 'i'), '').replace(new RegExp(`${marca.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s*${modelo.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`, 'i'), '').replace(/^[\s,.:-]+/, '').trim() || 'Revisar';
-                const contactRep = this._extractContact(raw);
+            if (/\b(reparacion|reparar|arreglar)\b/i.test(n) && /\b(crea|crear|creo|nuevo|nueva|alta|registra|anade|añade|apunta|haz|hacer|mete)\b/i.test(n)) {
                 const d = await this.loadData();
-                const cliMatch = d.clientes.find(c => {
-                    const name = norm(this.clientName(c));
-                    return name.split(' ').some(t => t.length > 2 && norm(raw).includes(t));
-                });
-                const clientId = cliMatch?.id || (d.clientes.find(c => String(c.id) === 'CLIENTE_GENERAL')?.id) || null;
-                const payload = { cliente_id: clientId, marca, modelo, problema, telefono: contactRep.phone || '' };
-                return { type: 'action', action: { type: 'create_repair', label: `Crear reparación: ${marca} ${modelo} — ${problema}${cliMatch ? ' (cliente ' + this.clientName(cliMatch) + ')' : ''}`, payload } };
+                const parsed = this._parseRepairDraft(raw, d.clientes || []);
+                if (parsed && parsed.error) return { type: 'answer', answer: parsed.error };
+                if (parsed) {
+                    const cli = parsed.client;
+                    let clientId = cli ? cli.id : null;
+                    if (!clientId) {
+                        const general = (d.clientes || []).find(c => String(c.id) === 'CLIENTE_GENERAL');
+                        clientId = general ? general.id : null;
+                    }
+                    const payload = { ...parsed.payload, cliente_id: clientId, telefono: parsed.payload.telefono || '' };
+                    const cliName = cli ? `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim() : '';
+                    return { type: 'action', action: { type: 'create_repair', label: `Crear reparación: ${payload.marca} ${payload.modelo} — ${payload.problema}${cliName ? ' (' + cliName + ')' : ''}`, payload } };
+                }
             }
 
             // Chips directos
@@ -695,13 +924,56 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const now = Date.now();
             try {
                 if (a.type === 'create_client') {
+                    const sid = this._activeBranchId();
                     const client = {
                         nombre: p.nombre || 'Cliente', apellidos: p.apellidos || '', apellido: p.apellidos || '',
                         dni: p.dni || '', telefono: p.telefono || '', email: p.email || '',
-                        fecha_creacion: now, ultima_modificacion: now, deleted: 0
+                        fecha_creacion: now, ultima_modificacion: now, deleted: 0,
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {})
                     };
-                    await db.saveCliente(client);
+                    const saved = await db.saveCliente(client);
                     return `✅ Cliente creado: ${client.nombre} ${client.apellidos}`.trim();
+                }
+                if (a.type === 'create_invoice') {
+                    const cliente = p.clienteId ? await db.getCliente(p.clienteId) : null;
+                    if (!cliente) return '❌ No encontré el cliente para la factura.';
+                    const sid = this._activeBranchId();
+                    const numero = p.numero || await db.generateNextInvoiceNumber();
+                    const f = {
+                        cliente_id: p.clienteId, reparacion_id: null,
+                        tipo: 'factura', numero, fecha: now,
+                        lineas: p.lineas || [], subtotal: p.base, base_imponible: p.base, baseImponible: p.base,
+                        iva: p.iva, irpf: 0, impuestos: p.porcentajeIVA ?? 21, porcentajeIVA: p.porcentajeIVA ?? 21,
+                        porcentaje_iva: p.porcentajeIVA ?? 21, retencion: 0, porcentajeIRPF: 0, porcentaje_irpf: 0,
+                        tax_label: 'IVA', ret_label: 'IRPF', total: p.total,
+                        notas: p.notas || null, metodo_pago: 'EFECTIVO', pagada: false, cobrado_efectivo: false,
+                        excluido_fiscal: false, excluidoFiscal: false,
+                        tipo_documento: 'FAC', tipoDocumento: 'FAC',
+                        monedaSimbolo: '€', monedaCodigo: 'EUR',
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {}),
+                        ultima_modificacion: now, deleted: 0
+                    };
+                    const saved = await db.saveFactura(f);
+                    if (window.app && typeof app.showToast === 'function') app.showToast(`Factura ${numero} creada`, 'success');
+                    return `✅ Factura creada: ${numero} · ${(cliente.nombre || '')} ${(cliente.apellidos || cliente.apellido || '')} · ${money(p.total)} €`.trim();
+                }
+                if (a.type === 'create_budget') {
+                    const cliente = p.clienteId ? await db.getCliente(p.clienteId) : null;
+                    if (!cliente) return '❌ No encontré el cliente para el presupuesto.';
+                    const sid = this._activeBranchId();
+                    const numero = p.numero || `PRE-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+                    const b = {
+                        numero, clienteId: p.clienteId, clienteNombre: p.clienteNombre || `${cliente.nombre || ''} ${cliente.apellidos || cliente.apellido || ''}`.trim(),
+                        fecha: now, lineas: p.lineas || [], total: p.total,
+                        subtotal: p.base, baseImponible: p.base, iva: p.iva, porcentajeIVA: p.porcentajeIVA ?? 21,
+                        validez: new Date(now + 15 * DAY).toISOString().slice(0, 10),
+                        notas: p.notas || null, estado: 'pendiente',
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {}),
+                        ultima_modificacion: now, deleted: 0
+                    };
+                    const saved = await db.savePresupuesto(b);
+                    if (window.app && typeof app.showToast === 'function') app.showToast(`Presupuesto ${numero} creado`, 'success');
+                    return `✅ Presupuesto creado: ${numero} · ${b.clienteNombre} · ${money(p.total)} €`.trim();
                 }
                 if (a.type === 'create_reminder') {
                     const rem = {
