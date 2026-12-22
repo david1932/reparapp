@@ -716,6 +716,34 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             return null;
         }
 
+        async _llmExtract(kind, raw) {
+            try {
+                const cfg = await this.getConfig();
+                if (!cfg || !cfg.enabled || !cfg.model || !window.api || !window.api.ai || !window.api.ai.chat) return null;
+                let schema, rules;
+                if (kind === 'client') {
+                    schema = '{"nombre":"","apellidos":"","telefono":"","dni":"","email":"","tipoVia":"","direccion":"","cp":"","notas":""}';
+                    rules = "No inventes datos: si algo no se dice, vacío. Escribe los valores sin etiquetas. dni solo documento válido (8 cifras y letra, o NIE X/Y/Z + 7 cifras + letra); si no hay, vacío. Teléfono solo 9 dígitos. Si dicta un nombre completo sin decir nombre/apellidos, la primera palabra es nombre y el resto apellidos. Ignora verbos y relleno (crea, un, cliente, llamado...).";
+                } else {
+                    schema = '{"clienteNombre":"","clienteDni":"","clienteTelefono":"","tipoDispositivo":"","marca":"","modelo":"","imei":"","problema":"","color":"","contrasena":"","accesorios":[],"presupuesto":null,"presupuestoMaximo":null,"manoObra":null,"garantiaMeses":null,"notas":""}';
+                    rules = "No inventes datos. tipoDispositivo: MOVIL, TABLET, ORDENADOR, CONSOLA u OTRO. Reconoce marca y modelo aunque no se etiqueten (iPhone 13, Samsung A54, Xiaomi Redmi Note 12). IMEI solo si son 15 cifras. presupuesto/manoObra/garantiaMeses solo números. accesorios solo de: cargador, cable_usb, auricular, funda, mica, adaptador, teclado, lapiz, fuente, raton, mando. problema en 2-5 palabras.";
+                }
+                const system = `Eres un extractor de datos para ReparApp (taller). Devuelve SOLO un objeto JSON válido, sin markdown ni texto adicional, con este esquema exacto: ${schema}. ${rules}`;
+                const res = await window.api.ai.chat({
+                    baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model,
+                    messages: [{ role: 'system', content: system }, { role: 'user', content: String(raw || '') }],
+                    maxTokens: kind === 'repair' ? 260 : 200, temperature: 0
+                });
+                if (!res || !res.success || !res.text) return null;
+                let txt = String(res.text).replace(/```(?:json)?/gi, '').trim();
+                const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+                if (a < 0 || b <= a) return null;
+                txt = txt.slice(a, b + 1);
+                const obj = JSON.parse(txt);
+                return obj && typeof obj === 'object' ? obj : null;
+            } catch (_) { return null; }
+        }
+
         _parseClientDraft(raw) {
             const contact = this._extractContact(raw);
             let work = String(raw || '');
@@ -1179,7 +1207,20 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const looseClient = !clientVerb && (contact.dni || contact.phone || contact.email) && /\d{6,}/.test(raw) && !/reparacion|movil|iphone|samsung|pantalla|bateria/i.test(n);
             const esOrdenReparacion = /\b(reparacion|reparar|arreglar)\b/i.test(n);
             if (!esOrdenReparacion && ((clientVerb && clientWord) || looseClient)) {
-                const draft = this._parseClientDraft(raw);
+                let draft = this._parseClientDraft(raw);
+                if (!draft) {
+                    const llm = await this._llmExtract('client', raw);
+                    if (llm && (llm.nombre || llm.apellidos)) {
+                        draft = {
+                            nombre: this._titleWord(llm.nombre || llm.apellidos || 'Cliente'), apellidos: llm.nombre ? (llm.apellidos || '') : '',
+                            dni: String(llm.dni || '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                            telefono: String(llm.telefono || '').replace(/\D/g, ''),
+                            email: String(llm.email || '').trim().toLowerCase(),
+                            direccion: llm.direccion || '', tipoVia: llm.tipoVia || '', tipo_via: llm.tipoVia || '',
+                            cp: String(llm.cp || '').replace(/\D/g, '').slice(0, 5), notas: llm.notas || ''
+                        };
+                    }
+                }
                 if (!draft) return { type: 'answer', answer: 'Indícame el nombre del cliente y al menos un dato (teléfono, DNI o email). Por ejemplo: «crea un cliente Juan Pérez 600111222».' };
                 return { type: 'action', action: { type: 'create_client', label: `Crear cliente: ${draft.nombre} ${draft.apellidos}${draft.telefono ? ' · ' + draft.telefono : ''}${draft.dni ? ' · ' + draft.dni : ''}`, payload: draft } };
             }
@@ -1187,8 +1228,30 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             // Crear reparación
             if (/\b(reparacion|reparar|arreglar)\b/i.test(n) && /\b(crea|crear|creo|nuevo|nueva|alta|registra|anade|añade|apunta|haz|hacer|mete)\b/i.test(n)) {
                 const d = await this.loadData();
-                const parsed = this._parseRepairDraft(raw, d.clientes || []);
-                if (parsed && parsed.error) return { type: 'answer', answer: parsed.error };
+                let parsed = this._parseRepairDraft(raw, d.clientes || []);
+                if (!parsed || parsed.error) {
+                    const llm = await this._llmExtract('repair', raw);
+                    if (llm && (llm.marca || llm.modelo || llm.problema)) {
+                        const cli2 = this._matchClientFromText(raw, d.clientes || []);
+                        const numOrNull = (v) => { if (v == null || v === '') return null; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+                        parsed = {
+                            client: cli2,
+                            payload: {
+                                cliente_id: cli2 ? cli2.id : null,
+                                tipoDispositivo: String(llm.tipoDispositivo || 'movil').toLowerCase(),
+                                marca: String(llm.marca || ''), modelo: String(llm.modelo || ''),
+                                problema: String(llm.problema || 'Revisar'), imei: String(llm.imei || '').replace(/\D/g, ''),
+                                color: String(llm.color || ''), contrasena: String(llm.contrasena || ''),
+                                garantiaMeses: numOrNull(llm.garantiaMeses), precioTotal: numOrNull(llm.presupuesto),
+                                presupuestoMaximo: numOrNull(llm.presupuestoMaximo), manoObra: numOrNull(llm.manoObra),
+                                accesorios: Array.isArray(llm.accesorios) ? llm.accesorios.map(String) : [],
+                                notas: String(llm.notas || ''), telefono: String(llm.clienteTelefono || '').replace(/\D/g, '')
+                            }
+                        };
+                    } else if (parsed && parsed.error) {
+                        return { type: 'answer', answer: parsed.error };
+                    }
+                }
                 if (parsed) {
                     const cli = parsed.client;
                     let clientId = cli ? cli.id : null;
