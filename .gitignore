@@ -6,3 +6,16 @@ Thumbs.db
 
 # Engram local project config
 .engram/
+
+# Auditoría / artefactos temporales
+.atl/
+.codegraph/
+.pi/
+openspec/
+check_*.js
+apply_licencias_data.js
+inspect_table_triggers.js
+print_table_counts.js
+test_android_activaciones.js
+test_final_rpcs.js
+fix_database*.sql
