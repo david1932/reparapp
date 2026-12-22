@@ -39,7 +39,9 @@ class VerifactuAeat {
     static money(v) {
         const n = Number(v);
         const safe = Number.isFinite(n) ? n : 0;
-        const r = Math.round(safe * 100) / 100;
+        // Redondeo HALF_UP robusto frente a binario (1.005 -> 1.01; 12.345 -> 12.35)
+        const bump = Math.sign(safe) * Number.EPSILON * Math.max(1, Math.abs(safe));
+        const r = Math.round((safe + bump) * 100) / 100;
         if (Object.is(r, -0) || r === 0) return '0.00';
         return r.toFixed(2);
     }
