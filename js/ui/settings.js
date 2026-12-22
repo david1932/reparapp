@@ -1355,8 +1355,20 @@ class SettingsUI {
      */
     async loadAutoLaunch() {
         const el = document.getElementById('auto-launch-toggle');
-        if (!el || !window.api?.app?.getAutoLaunch) return;
-        try { el.checked = !!(await window.api.app.getAutoLaunch()); } catch (_) {}
+        if (el && window.api?.app?.getAutoLaunch) {
+            try { el.checked = !!(await window.api.app.getAutoLaunch()); } catch (_) {}
+        }
+        const ct = document.getElementById('close-to-tray-toggle');
+        if (ct && window.api?.app?.getCloseToTray) {
+            try { ct.checked = await window.api.app.getCloseToTray(); } catch (_) {}
+        }
+    }
+    async toggleCloseToTray(enabled) {
+        try {
+            const res = await window.api?.app?.setCloseToTray?.(!!enabled);
+            if (!res || !res.success) throw new Error((res && res.error) || 'No se pudo guardar');
+            app.showToast(enabled ? 'Cerrar ventana seguirá en segundo plano (bandeja)' : 'Cerrar ventana saldrá de la app', 'success');
+        } catch (e) { app.showToast('Error: ' + (e.message || e), 'error'); }
     }
 
     async toggleAutoLaunch(enabled) {

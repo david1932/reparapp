@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -8,6 +8,8 @@ const licenseHandler = require('./src/main/license-handler');
 const electronOAuth = require('./src/main/electron-oauth');
 
 let mainWindow;
+let tray = null;
+let isQuitting = false;
 let staticServer = null;
 const STATIC_SERVER_PORT = 3456; // Fixed port to keep consistent IndexedDB origin
 
@@ -86,25 +88,79 @@ function startStaticServer() {
     });
 }
 
+function windowPrefsPath() {
+    try { return path.join(app.getPath('userData'), 'window-prefs.json'); } catch (_) { return null; }
+}
+function getCloseToTray() {
+    try {
+        const p = windowPrefsPath();
+        if (p && fs.existsSync(p)) {
+            const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+            if (typeof j.closeToTray === 'boolean') return j.closeToTray;
+        }
+    } catch (_) {}
+    return true;
+}
+function setCloseToTray(enabled) {
+    try {
+        const p = windowPrefsPath();
+        if (p) {
+            fs.mkdirSync(path.dirname(p), { recursive: true });
+            let cur = {};
+            try { if (fs.existsSync(p)) cur = JSON.parse(fs.readFileSync(p, 'utf8')) || {}; } catch (_) {}
+            cur.closeToTray = !!enabled;
+            fs.writeFileSync(p, JSON.stringify(cur), 'utf8');
+        }
+        return true;
+    } catch (e) { console.warn('[Tray] save pref:', e.message); return false; }
+}
+function showMainWindow() {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+        createWindow(STATIC_SERVER_PORT);
+        return;
+    }
+    try {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+    } catch (_) {}
+}
 function createTray() {
     if (tray) return;
     try {
         const iconPath = path.join(__dirname, 'assets', 'icon.png');
-        const icon = nativeImage.createFromPath(iconPath);
+        let icon = nativeImage.createFromPath(iconPath);
+        if (!icon || icon.isEmpty()) {
+            const icon2 = path.join(__dirname, 'icon.png');
+            icon = nativeImage.createFromPath(icon2);
+        }
         tray = new Tray(icon && !icon.isEmpty() ? icon : nativeImage.createEmpty());
-        const showWindow = () => {
-            if (!mainWindow) createWindow(STATIC_SERVER_PORT);
-            if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+        const syncNow = () => {
+            try {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.executeJavaScript("(function(){ if (window.syncManager && typeof window.syncManager.sync === 'function') { try { window.syncManager.sync(false); } catch (e) {} } if (window.realtimeSync && typeof window.realtimeSync.pullNow === 'function') { try { window.realtimeSync.pullNow(); } catch (e) {} } return true; })()").catch(() => {});
+                }
+            } catch (_) {}
+        };
+        const backupNow = () => {
+            try {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.executeJavaScript("(function(){ if (window.settingsUI && typeof window.settingsUI.performAutoBackup === 'function') { window.settingsUI.performAutoBackup(false); return true; } return false; })()").catch(() => {});
+                }
+            } catch (_) {}
         };
         const contextMenu = Menu.buildFromTemplate([
-            { label: 'Abrir ReparApp Premium', click: showWindow },
+            { label: 'Abrir ReparApp Premium', click: showMainWindow },
+            { type: 'separator' },
+            { label: 'Sincronizar ahora', click: syncNow },
+            { label: 'Crear backup ahora', click: backupNow },
             { type: 'separator' },
             { label: 'Salir', click: () => { isQuitting = true; app.quit(); } }
         ]);
         tray.setToolTip('ReparApp Premium');
         tray.setContextMenu(contextMenu);
-        tray.on('click', showWindow);
-        tray.on('double-click', showWindow);
+        tray.on('click', showMainWindow);
+        tray.on('double-click', showMainWindow);
     } catch (e) { console.warn('No se pudo crear la bandeja del sistema:', e.message); }
 }
 
@@ -133,6 +189,22 @@ function createWindow(serverPort) {
 
     mainWindow.once('ready-to-show', () => {
         mainWindow.show();
+    });
+
+    mainWindow.on('close', (event) => {
+        if (isQuitting) return;
+        if (getCloseToTray() && tray) {
+            event.preventDefault();
+            try { mainWindow.hide(); } catch (_) {}
+            try {
+                if (!mainWindow._trayHintShown) {
+                    mainWindow._trayHintShown = true;
+                    if (Notification && Notification.isSupported && Notification.isSupported()) {
+                        new Notification({ title: 'ReparApp Premium', body: 'Sigue en segundo plano para sincronizar y avisar de recordatorios. Usa el icono de la bandeja para abrir o salir.' }).show();
+                    }
+                }
+            } catch (_) {}
+        }
     });
 
     // OPEN LINKS IN BROWSER
@@ -181,6 +253,7 @@ app.whenReady().then(async () => {
 
     const port = await startStaticServer();
     createWindow(port);
+    createTray();
 
     // Periodic license revalidation (every 2 hours, like Android LicenseWorker)
     setInterval(() => {
@@ -269,6 +342,7 @@ function startSignatureServer() {
 app.on('before-quit', function () { isQuitting = true; });
 
 app.on('window-all-closed', function () {
+    if (!isQuitting && tray) return; // mantener en segundo plano / bandeja
     if (staticServer) {
         staticServer.close();
         staticServer = null;
@@ -337,6 +411,10 @@ ipcMain.handle('app:set-auto-launch', (event, enabled) => {
         return { success: true };
     } catch (e) { return { success: false, error: e.message }; }
 });
+ipcMain.handle('app:get-close-to-tray', () => getCloseToTray());
+ipcMain.handle('app:set-close-to-tray', (event, enabled) => ({ success: setCloseToTray(!!enabled), enabled: !!enabled }));
+ipcMain.handle('app:show-window', () => { showMainWindow(); return { success: true }; });
+ipcMain.handle('app:quit', () => { isQuitting = true; app.quit(); return { success: true }; });
 
 ipcMain.handle('app:get-local-ip', async () => {
     const interfaces = os.networkInterfaces();

@@ -17,7 +17,10 @@ contextBridge.exposeInMainWorld('api', {
         toggleFullScreen: () => ipcRenderer.send('app:toggle-fullscreen'),
         quit: () => ipcRenderer.send('app:quit'),
         getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
-        setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', enabled)
+        setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', enabled),
+        getCloseToTray: () => ipcRenderer.invoke('app:get-close-to-tray'),
+        setCloseToTray: (enabled) => ipcRenderer.invoke('app:set-close-to-tray', enabled),
+        showWindow: () => ipcRenderer.invoke('app:show-window')
     },
     printer: {
         openDrawer: (printerName, pinMode = 2) => ipcRenderer.invoke('printer:open-drawer', printerName, pinMode),
