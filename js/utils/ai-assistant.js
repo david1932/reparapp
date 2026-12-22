@@ -54,6 +54,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
     class AiAssistant {
         constructor() {
             this.DEFAULT_BASE_URL = 'http://127.0.0.1:11434/v1';
+            this._cart = [];
         }
 
         // ── Carga de datos de la sucursal activa ──
@@ -79,6 +80,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 reparaciones: branchFilter(repsRaw).filter(r => !r.deleted),
                 clientes: branchFilter(clientesRaw).filter(c => !c.deleted),
                 productos: branchFilter(productsRaw).filter(p => !p.deleted),
+                products: branchFilter(productsRaw).filter(p => !p.deleted),
                 cajaSessions: branchFilter(cajaSessionsRaw),
                 cajaMovs: branchFilter(cajaMovsRaw),
                 recordatorios: branchFilter(remindersRaw).filter(r => !r.deleted),
@@ -468,6 +470,208 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
         }
 
         // ── Comandos con confirmación ──
+        _findProducts(query, products) {
+            const stop = new Set(['de','del','la','el','los','las','un','una','unos','unas','para','por','con','y','a','al','en','que','cuesta','cuesta','precio','euros','euro']);
+            const tokens = norm(query).split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !stop.has(t)).map(t => t.replace(/s$/, ''));
+            if (!tokens.length) return [];
+            const list = Array.isArray(products) ? products : [];
+            const scored = list.map(p => {
+                const hay = norm(`${p.nombre || p.name || ''} ${p.marca || ''} ${p.modelo || ''} ${p.categoria || p.category || ''} ${p.descripcion || ''}`);
+                const score = tokens.reduce((a, t) => a + (hay.includes(t) ? 1 : 0), 0);
+                return { p, score };
+            }).filter(x => x.score === tokens.length).sort((a, b) => String(a.p.nombre || a.p.name || '').length - String(b.p.nombre || b.p.name || '').length);
+            return scored.map(x => x.p);
+        }
+
+        _findRepair(ref, d) {
+            const tokens = norm(ref).split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !['el','la','de','del','a','en','para','reparacion','reparación','orden','cliente'].includes(t));
+            if (!tokens.length) return null;
+            const clientes = new Map((d.clientes || []).map(c => [String(c.id), c]));
+            const list = d.reparaciones || [];
+            let best = null, bestScore = 0;
+            for (const r of list) {
+                if (['entregado','entregada','cancelado','cancelada'].includes(String(r.estado || '').toLowerCase())) continue;
+                const cli = clientes.get(String(r.cliente_id || r.clienteId)) || {};
+                const hay = norm([
+                    r.id, r.numero_reparacion, r.numeroReparacion, r.marca, r.modelo, r.dispositivo, r.problema, r.imei,
+                    cli.nombre, cli.apellidos, cli.apellido, cli.telefono
+                ].filter(Boolean).join(' '));
+                const score = tokens.reduce((a, t) => a + (hay.includes(t) ? 1 : 0), 0);
+                if (score > bestScore && score >= Math.min(2, tokens.length)) { best = r; bestScore = score; }
+            }
+            return best;
+        }
+
+        _parseFechaHora(raw) {
+            const n = norm(raw);
+            const now = new Date();
+            const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+            let hasDay = false;
+            if (/pasado manana/.test(n)) { base.setDate(base.getDate() + 2); hasDay = true; }
+            else if (/\bmanana\b/.test(n)) { base.setDate(base.getDate() + 1); hasDay = true; }
+            else if (/\bhoy\b/.test(n)) { hasDay = true; }
+            else {
+                const dias = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+                const dm = n.match(/\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)\b/);
+                if (dm) {
+                    const target = dias[dm[1]];
+                    let diff = (target - base.getDay() + 7) % 7;
+                    if (diff === 0) diff = 7;
+                    base.setDate(base.getDate() + diff); hasDay = true;
+                } else {
+                    const fM = raw.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
+                    if (fM) {
+                        let y = fM[3] ? parseInt(fM[3], 10) : now.getFullYear();
+                        if (y < 100) y += 2000;
+                        const dd = parseInt(fM[1], 10), mm = parseInt(fM[2], 10);
+                        if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) { base.setFullYear(y, mm - 1, dd); hasDay = true; }
+                    }
+                }
+            }
+            const tM = raw.match(/\b(?:a\s+las?|a la|a)\s+(\d{1,2})(?::(\d{2}))?\b/i) || raw.match(/\b(\d{1,2}):(\d{2})\b/);
+            if (!hasDay || !tM) return { error: 'Indícame día y hora, por ejemplo: «cita a Juan mañana a las 10:30».' };
+            const hh = parseInt(tM[1], 10), mm = parseInt(tM[2] || '0', 10);
+            if (hh > 23 || mm > 59) return { error: 'La hora no es válida.' };
+            base.setHours(hh, mm, 0, 0);
+            return { ts: base.getTime(), hasDay: true };
+        }
+
+        _parseCitaDraft(raw, d) {
+            const n = norm(raw);
+            if (!/\b(cita|agendar|agenda|reserva|reservar)\b/.test(n)) return null;
+            const client = this._matchClientFromText(raw, d.clientes || []);
+            if (!client) return { error: 'No encuentro al cliente para la cita. Indícame su nombre tal como está en la app.' };
+            const fh = this._parseFechaHora(raw);
+            if (fh.error) return { error: fh.error };
+            const paraM = raw.match(/\bpara\s+(.+)$/i);
+            const servicio = paraM ? paraM[1].trim() : 'Cita taller';
+            return { client, ts: fh.ts, servicio };
+        }
+
+        _parseCajaDraft(raw) {
+            const n = norm(raw);
+            if (!/\bcaja\b/.test(n)) return null;
+            let accion = null;
+            if (/\b(abre|abrir|abreme|apertura)\b/.test(n)) accion = 'abrir';
+            else if (/\b(cierra|cerrar|cierre)\b/.test(n)) accion = 'cerrar';
+            else if (/\b(retira|retirar|saca|sacar)\b/.test(n)) accion = 'retirar';
+            else if (/\b(mete|meter|ingresa|ingresar|anade|añade|agrega)\b/.test(n)) accion = 'ingresar';
+            if (!accion) return null;
+            const m = raw.match(/\b(\d{1,6}(?:[.,]\d{1,2})?)\b/);
+            const importe = m ? parseFloat(m[1].replace(',', '.')) : 0;
+            return { accion, importe };
+        }
+
+        _parseEdicionDraft(raw, d) {
+            const n = norm(raw);
+            if (!/\b(pon|ponle|cambia|cambiar|actualiza|actualizar|anade|añade|agrega|apunta|modifica|modificar|sube|baja|deja|corrige|corregir)\b/.test(n)) return null;
+            let m = raw.match(/(?:cambia(?:r)?|actualiza(?:r)?|pon(?:le)?)\s+(?:el\s+)?(?:tel[eé]fono|m[oó]vil|movil|email|correo)\s+de\s+(.+?)\s+(?:a|por)\s+(\S+)/i);
+            if (m) {
+                const cli = this._matchClientFromText(m[1], d.clientes || []);
+                if (!cli) return { error: `No encuentro al cliente «${m[1].trim()}».` };
+                const campo = /email|correo/i.test(raw) ? 'email' : 'telefono';
+                const valor = m[2].replace(/[^\d+@A-Za-z._%-]/g, '');
+                return { type: 'contact', cliente: cli, campo, valor };
+            }
+            m = raw.match(/(?:anade|añade|agrega|apunta|pon|ponle)\s+(?:una\s+)?nota\s+(?:en|a|de|para)\s+(.+?)\s*:\s*(.+)$/i) || raw.match(/(?:nota|notas)\s+(?:en|para|a)\s+(.+?)\s*:\s*(.+)$/i);
+            if (m) {
+                const rep = this._findRepair(m[1], d);
+                if (!rep) return { error: `No encuentro la reparación «${m[1].trim()}».` };
+                return { type: 'note', repair: rep, texto: m[2].trim() };
+            }
+            m = raw.match(/(?:pon(?:le)?|cambia(?:r)?|actualiza(?:r)?|sube|baja|deja|corrige)\s+(?:el\s+)?(?:precio|importe|presupuesto|total)\s+(?:a|de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?)?\s*(?:a|para|en|de)\s+(.+)$/i) || raw.match(/\bpon\s+(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?)?\s+a\s+(.+)$/i);
+            if (m) {
+                const precio = parseFloat(m[1].replace(',', '.'));
+                const rep = this._findRepair(m[2], d);
+                if (!rep) return { error: `No encuentro la reparación «${m[2].trim()}».` };
+                return { type: 'price', repair: rep, precio };
+            }
+            return null;
+        }
+
+        _parseInventarioDraft(raw, d) {
+            const n = norm(raw);
+            if (/\bcaja\b/.test(n) || /carrito|cesta/.test(n)) return null;
+            if (/^(?:.*\s)?(?:suma(?:r)?|sumale|anade|añade|agrega|mete|repone|repon|reponer|entraron|entro|llegaron|recibi)\b/.test(n)) {
+                const restRaw = raw.replace(/^.*?\b(?:suma(?:r)?|sumale|anade|añade|agrega|mete|repone|repon|reponer|entraron|entro|llegaron|recibi)\b\s*/i, '').trim();
+                const cntM = restRaw.match(/^(\d+)\s*(.*)$/);
+                const cantidad = cntM ? (parseInt(cntM[1], 10) || 1) : 1;
+                const q = (cntM ? cntM[2] : restRaw).replace(/\b(?:al|en el|de)?\s*stock\b/gi, '').trim();
+                const found = this._findProducts(q, d.products || []);
+                if (!found.length) return { error: `No encuentro «${q}» en el inventario. Créalo con «crea repuesto ${q} coste 10 venta 20 stock 5».` };
+                if (found.length > 1) return { error: `Hay varios: ${found.slice(0, 3).map(p => p.nombre || p.name).join(', ')}. Dime el nombre exacto.` };
+                const p = found[0];
+                return { action: { type: 'stock_add', label: `Sumar ${cantidad} a ${p.nombre || p.name}`, payload: { productId: p.id, cantidad } } };
+            }
+            if (/\b(crea(?:r)?|nuevo|nueva|alta)\b/.test(n) && /\b(repuesto|producto|articulo|artículo|pieza|item)\b/.test(n)) {
+                const nameM = raw.match(/^(?:crea(?:r)?|nuevo|nueva|alta)\s+(?:un\s+|una\s+)?(?:repuesto|producto|articulo|artículo|pieza|item)\s+(.+?)(?=\s+(?:coste|costo|compra|venta|pvp|precio|stock|cantidad|minimo|mínimo|alerta)\b|$)/i);
+                if (!nameM) return { error: 'Indícame el nombre del artículo.' };
+                const numOf = (re) => { const mm = raw.match(re); return mm ? parseFloat(mm[1].replace(',', '.')) : null; };
+                const coste = numOf(/\b(?:coste|costo|compra)\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)/i) ?? 0;
+                const venta = numOf(/\b(?:venta|pvp|precio)\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)/i) ?? 0;
+                const stockM = raw.match(/\b(?:stock|cantidad|unidades)\s*(?:inicial\s*)?(?:de)?\s*(\d+)/i);
+                const minM = raw.match(/\b(?:minimo|mínimo|alerta)\s*(?:de)?\s*(\d+)/i);
+                return { action: { type: 'product_create', label: `Crear artículo: ${nameM[1].trim()} · coste ${money(coste)} € · venta ${money(venta)} € · stock ${stockM ? stockM[1] : 1}`, payload: { nombre: nameM[1].trim(), coste, venta, stock: stockM ? parseInt(stockM[1], 10) : 1, stockMinimo: minM ? parseInt(minM[1], 10) : 0 } } };
+            }
+            if (/\b(asigna(?:r)?|vincula(?:r)?|pon(?:le)?)\b/.test(n) && /\breparacion\b/.test(n)) {
+                const m = raw.match(/(?:asigna(?:r)?|vincula(?:r)?|pon(?:le)?)\s+(\d+)?\s*(.+?)\s+(?:a|en|para)\s+(?:la\s+)?reparaci[oó]n\s+(?:de\s+)?(.+)$/i);
+                if (!m) return { error: 'Indícame pieza, cantidad y reparación.' };
+                const cantidad = m[1] ? parseInt(m[1], 10) || 1 : 1;
+                const piezas = this._findProducts(m[2], d.products || []);
+                const rep = this._findRepair(m[3], d);
+                if (!piezas.length) return { error: `No encuentro la pieza «${m[2].trim()}» en el inventario.` };
+                if (piezas.length > 1) return { error: `Hay varias piezas: ${piezas.slice(0, 3).map(p => p.nombre || p.name).join(', ')}.` };
+                if (!rep) return { error: `No encuentro la reparación «${m[3].trim()}».` };
+                const p = piezas[0];
+                return { action: { type: 'assign_piece', label: `Asignar ${cantidad} × ${p.nombre || p.name} a ${rep.marca || ''} ${rep.modelo || ''}`.trim(), payload: { productId: p.id, repairId: rep.id, cantidad } } };
+            }
+            return null;
+        }
+
+        _parseVentaDraft(raw, d) {
+            const n = norm(raw);
+            const productos = async () => (d.products || []).filter(p => !p.es_servicio && p.type !== 'service');
+            if (/\b(vacia(?:r)?|vaciame|limpia(?:r)?|limpiame)\b/.test(n) && /carrito|carro|cesta/.test(n)) {
+                this._cart = [];
+                return { type: 'answer', answer: 'Carrito vaciado.' };
+            }
+            if (/\b(quita(?:r)?|elimina(?:r)?|borra(?:r)?|saca(?:r)?)\b/.test(n) && /carrito|carro|cesta/.test(n)) {
+                const rest = raw.replace(/^.*?\b(?:quita(?:r)?|elimina(?:r)?|borra(?:r)?|saca(?:r)?)\b\s*/i, '').replace(/\b(?:del?|el|la)?\s*(?:carrito|carro|cesta)\b/gi, '').trim();
+                const toks = norm(rest).split(/[^a-z0-9]+/).filter(t => t.length >= 2);
+                const idx = this._cart.findIndex(it => toks.every(t => norm(it.nombre).includes(t)));
+                if (idx < 0) return { type: 'answer', answer: `No está en el carrito: «${rest}».` };
+                const removed = this._cart.splice(idx, 1)[0];
+                return { type: 'answer', answer: `Quitado del carrito: ${removed.nombre}.` };
+            }
+            if (/^(cobra|cobrar|cobrame|cobralo|cobrala)\b/.test(n)) {
+                if (!this._cart.length) return { type: 'answer', answer: 'El carrito está vacío. Añade artículos con «vende 2 cables usb».' };
+                const metodo = /bizum/.test(n) ? 'BIZUM' : /transferencia/.test(n) ? 'TRANSFERENCIA' : /tarjeta|visa|datafono/.test(n) ? 'TARJETA' : 'EFECTIVO';
+                const total = round2(this._cart.reduce((sum, it) => sum + num(it.precio) * num(it.cantidad, 1), 0));
+                const etiqueta = { EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', BIZUM: 'Bizum', TRANSFERENCIA: 'Transferencia' }[metodo];
+                return { type: 'action', action: { type: 'checkout_sale', label: `Cobrar ${money(total)} € con ${etiqueta} (${this._cart.reduce((a, it) => a + num(it.cantidad, 1), 0)} artículos)`, payload: { items: this._cart.map(x => ({ ...x })), metodo, total } } };
+            }
+            const addM = raw.match(/^(?:vende(?:me)?|vender|anade|añade|agrega|mete)\s+(.+)$/i);
+            if (addM || (/carrito|cesta/.test(n) && /\b(mete|anade|añade|agrega|pon)\b/.test(n))) {
+                let body = addM ? addM[1].trim() : raw.replace(/^.*?\b(?:mete|anade|añade|agrega|pon)\b\s*/i, '').replace(/\b(?:al|en el|del?)?\s*(?:carrito|carro|cesta)\b/gi, '').trim();
+                let precio = null;
+                const priceM = body.match(/\b(?:a|por)\s+(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?|eur)?/i) || body.match(/(\d{1,6}[.,]\d{1,2})\s*(?:€|euros?)/i);
+                if (priceM) { precio = parseFloat(priceM[1].replace(',', '.')); body = body.replace(priceM[0], ' ').trim(); }
+                const cntM = body.match(/^(\d+)\s*(.+)$/);
+                const cantidad = cntM ? (parseInt(cntM[1], 10) || 1) : 1;
+                const q = cntM ? cntM[2] : body;
+                const found = this._findProducts(q, d.products || []);
+                if (!found.length) return { type: 'answer', answer: `No encuentro el producto «${q}» en el inventario.` };
+                if (found.length > 1) return { type: 'answer', answer: `Hay varios: ${found.slice(0, 3).map(p => p.nombre || p.name).join(', ')}. Dime el nombre exacto.` };
+                const p = found[0];
+                const pvp = precio != null ? precio : num(p.precioVenta ?? p.precio_venta ?? p.precio ?? p.price, 0);
+                const idx = this._cart.findIndex(it => it.productId === p.id && num(it.precio) === pvp);
+                if (idx >= 0) this._cart[idx].cantidad += cantidad;
+                else this._cart.push({ productId: p.id, nombre: p.nombre || p.name, cantidad, precio: pvp });
+                return { type: 'answer', answer: `Añadido al carrito: ${p.nombre || p.name} x${cantidad}${precio != null ? ' a ' + money(precio) + ' €' : ''}. Di «cobra» para cerrar la venta.` };
+            }
+            return null;
+        }
+
         _extractContact(text) {
             const email = (text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i) || [''])[0];
             const phone = (text.match(/(?:\+?\d[\d\s-]{7,14}\d)/) || [''])[0].replace(/\D/g, '');
@@ -514,10 +718,29 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
 
         _parseClientDraft(raw) {
             const contact = this._extractContact(raw);
-            let tokens = String(raw || '').replace(/[(),.;:]/g, ' ').split(/\s+/).map(t => t.trim()).filter(Boolean);
+            let work = String(raw || '');
+            let direccion = '', tipoVia = '', cp = '', notas = '';
+            // Dirección etiquetada o con tipo de vía
+            let dirM = work.match(/\b(?:direccion|dirección|domicilio)\s*[:=]?\s*(.+?)(?=\s+(?:cp|c[oó]digo postal|telefono|teléfono|tel|movil|móvil|email|correo|dni|nif|documento|notas?|observaciones)\b|[,;]|$)/i);
+            if (!dirM) dirM = work.match(/\b(calle|avenida|avda|plaza|pza|paseo|camino|carretera)\s+([^,;]+?)(?=\s+(?:cp|c[oó]digo postal|telefono|teléfono|tel|movil|móvil|email|correo|dni|nif|documento|notas?)\b|[,;]|\s+\d{5}\b|$)/i);
+            if (dirM) {
+                if (dirM[2] !== undefined) { tipoVia = this._titleWord(dirM[1]); direccion = dirM[2].trim(); }
+                else direccion = dirM[1].trim();
+                const lowDir = norm(direccion);
+                if (lowDir.startsWith('calle ')) { tipoVia = 'Calle'; direccion = direccion.slice(6).trim(); }
+                else if (lowDir.startsWith('avenida ')) { tipoVia = 'Avenida'; direccion = direccion.slice(8).trim(); }
+                else if (lowDir.startsWith('plaza ')) { tipoVia = 'Plaza'; direccion = direccion.slice(6).trim(); }
+                else if (lowDir.startsWith('paseo ')) { tipoVia = 'Paseo'; direccion = direccion.slice(6).trim(); }
+                work = work.replace(dirM[0], ' ');
+            }
+            const cpM = work.match(/\b(?:cp|c[oó]digo postal)\s*[:=]?\s*(\d{5})\b/i) || work.match(/\b(\d{5})\b/);
+            if (cpM) { cp = cpM[1]; work = work.replace(cpM[0], ' '); }
+            const notasM = raw.match(/\b(?:notas?|observaciones)\s*[:=]?\s*(.+)$/i);
+            if (notasM) { notas = notasM[1].trim(); work = work.replace(notasM[0], ' '); }
+            let tokens = work.replace(/[(),.;:]/g, ' ').split(/\s+/).map(t => t.trim()).filter(Boolean);
             const remove = new Set(['crea','crear','creo','creame','creame','nuevo','nueva','alta','da','dame','dar','registra','registrar','registrame','anade','añade','anademe','añademe','apunta','apuntame','guarda','guardame','agrega','agregame','un','una','unos','unas','el','la','los','las','cliente','clienta','clientes','clientas','llamado','llamada','llamados','llamadas','que','se','llama','nombre','nombres','apellidos','apellido','con','y','e','para','por','favor','telefono','teléfono','tel','movil','móvil','celular','email','correo','e-mail','dni','nif','documento','direccion','dirección','domicilio','cp','codigo','código','postal','tiene','es','su','al','a','en','mi','me','quiero','necesito']);
             const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
-            const dataTokens = new Set([norm(contact.dni), norm(contact.phone), norm(contact.email)].filter(Boolean));
+            const dataTokens = new Set([norm(contact.dni), norm(contact.phone), norm(contact.email), norm(cp)].filter(Boolean));
             tokens = tokens.filter(tok => {
                 const low = norm(tok);
                 if (!low) return false;
@@ -531,19 +754,16 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             });
             while (tokens.length && ['de','del','la','las','los','y','e','con','para','por','al','a'].includes(norm(tokens[0]))) tokens.shift();
             while (tokens.length && ['de','del','la','las','los','y','e','con','para','por','al','a'].includes(norm(tokens[tokens.length - 1]))) tokens.pop();
-            // etiquetas explícitas nombre / apellidos
             let nombreLabel = '', apellidosLabel = '';
             const nomM = raw.match(/\bnombres?\s*[:=]?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ]+)/i);
-            const apeM = raw.match(/\bapellidos?\s*[:=]?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ ]+?)(?=\s+(?:con|y|telefono|teléfono|movil|móvil|email|correo|dni|nif|documento|direccion|dirección)\b|[,;]|$)/i);
+            const apeM = raw.match(/\bapellidos?\s*[:=]?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ ]+?)(?=\s+(?:con|y|telefono|teléfono|movil|móvil|email|correo|dni|nif|documento|direccion|dirección|cp)\b|[,;]|$)/i);
             if (nomM) nombreLabel = nomM[1].trim();
             if (apeM) apellidosLabel = apeM[1].trim();
-            if (nombreLabel) {
-                tokens = [nombreLabel, ...(apellidosLabel ? apellidosLabel.split(/\s+/) : [])];
-            }
+            if (nombreLabel) tokens = [nombreLabel, ...(apellidosLabel ? apellidosLabel.split(/\s+/) : [])];
             if (!tokens.length) return null;
             const nombre = this._titleWord(tokens[0]);
             const apellidos = tokens.slice(1).map(w => this._titleWord(w)).join(' ');
-            return { nombre, apellidos, dni: contact.dni || '', telefono: contact.phone || '', email: contact.email || '' };
+            return { nombre, apellidos, dni: contact.dni || '', telefono: contact.phone || '', email: contact.email || '', direccion, tipoVia, tipo_via: tipoVia, cp, notas };
         }
 
         _parseRepairDraft(raw, clientes) {
@@ -551,11 +771,32 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const n = norm(rawTrim);
             if (!/\b(reparacion|reparar|arreglar|averia|avería)\b/.test(n)) return null;
             if (!/\b(crea|crear|creo|creame|nuevo|nueva|alta|registra|registrar|anade|añade|apunta|haz|hazme|hacer|mete)\b/.test(n)) return null;
+            // Datos extra (Android parity): IMEI, color, PIN/patrón, garantía, importes, accesorios, notas
+            const imeiM = rawTrim.match(/\b(\d{15})\b/);
+            const colorM = rawTrim.match(/\b(?:color\s+)?(negro|negra|blanco|blanca|azul|rojo|roja|verde|gris|amarillo|dorada?|platead[oa]|rosa|morad[oa])\b/i);
+            const pinM = rawTrim.match(/\b(?:pin|patron|patrón|contrasena|contraseña|clave)\s*[:=]?\s*([^\s,;]+)/i);
+            const garM = rawTrim.match(/\b(?:garantia|garantía)[^0-9]{0,12}(\d{1,2})\s*(?:meses?)?\b/i) || rawTrim.match(/\b(\d{1,2})\s*meses?\s*(?:de\s*)?garantia/i);
+            const precioM = rawTrim.match(/\b(?:precio|presupuesto|total|coste|mano\s+de\s+obra)\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?)?/i);
+            const maxM = rawTrim.match(/\bpresupuesto\s+m[aá]ximo\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)/i);
+            const accList = [];
+            for (const acc of ['cargador','cable usb','cable','funda','mica','protector de pantalla','auriculares','auricular','teclado','raton','ratón','adaptador','lapiz','lápiz','fuente']) {
+                if (new RegExp('\\b' + acc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(rawTrim)) accList.push(acc);
+            }
+            const notasM = rawTrim.match(/\b(?:notas?|observaciones)\s*[:=]?\s*(.+?)(?=\s+(?:para|cliente|precio|presupuesto|garantia|garantía|color|pin|patron|patrón|contrasena|contraseña|imei)\b|$)/i);
             let body = rawTrim
                 .replace(/^\s*(?:por favor[, ]*)?(?:crea(?:me)?|crear|creo|nuevo|nueva|da(?:me)? de alta|alta|registra(?:me)?|registrar|anade|añade|apunta(?:me)?|guarda(?:me)?|haz(?:me)?|hacer|mete)\b/i, ' ')
                 .replace(/^\s*(?:una?|el|la)?\s*(?:reparaci[oó]n|reparacion|orden\s+de\s+trabajo|orden)\b/i, ' ')
                 .replace(/^\s*(?:de|del|para)\s+/i, ' ')
                 .replace(/\s+/g, ' ').trim();
+            // quitar metadatos extra del texto del dispositivo
+            if (imeiM) body = body.replace(imeiM[0], ' ');
+            if (pinM) body = body.replace(pinM[0], ' ');
+            if (garM) body = body.replace(garM[0], ' ');
+            if (precioM) body = body.replace(precioM[0], ' ');
+            if (maxM) body = body.replace(maxM[0], ' ');
+            if (colorM) body = body.replace(new RegExp('\\b' + colorM[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), ' ');
+            if (notasM) body = body.replace(notasM[0], ' ');
+            body = body.replace(/\s+/g, ' ').trim();
             const client = this._matchClientFromText(rawTrim, clientes);
             if (client) {
                 const full = `${client.nombre || ''} ${client.apellidos || client.apellido || ''}`.trim();
@@ -588,10 +829,8 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             }
             if (!problema) {
                 const conM = body.match(/^(.*?)\s+con\s+(.+)$/i);
-                if (conM) {
-                    devicePart = conM[1].trim();
-                    problema = conM[2].trim();
-                } else {
+                if (conM) { devicePart = conM[1].trim(); problema = conM[2].trim(); }
+                else {
                     const porM = body.match(/^(.*?)\s+(?:por|tiene|problema)\s+(.+)$/i);
                     if (porM) { devicePart = porM[1].trim(); problema = porM[2].trim(); }
                     else problema = 'Revisar';
@@ -615,24 +854,22 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             ];
             const words = devicePart.split(/\s+/).filter(Boolean);
             while (words.length && ['un','una','el','la','los','las','de','del','al','a'].includes(norm(words[0]))) words.shift();
+            const niceWord = (w) => {
+                if (!w) return '';
+                if (/[A-Z]/.test(w.slice(1))) return w;
+                const lw = w.toLowerCase();
+                const known = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', playstation: 'PlayStation', xbox: 'Xbox', switch: 'Switch', galaxy: 'Galaxy', redmi: 'Redmi', pixel: 'Pixel' };
+                return known[lw] || this._titleWord(w);
+            };
             let marca = '', modelo = '', idxBrand = -1, def = null, aliasMatched = '';
             for (let i = 0; i < words.length; i++) {
                 const w = norm(words[i]);
-                for (const d of brandDefs) {
-                    if (d.aliases.includes(w)) { idxBrand = i; def = d; aliasMatched = w; break; }
-                }
+                for (const d of brandDefs) { if (d.aliases.includes(w)) { idxBrand = i; def = d; aliasMatched = w; break; } }
                 if (def) break;
             }
             if (def) {
                 marca = def.brand;
                 const rest = words.slice(idxBrand + (def.keep && def.keep.includes(aliasMatched) ? 0 : 1));
-                const niceWord = (w) => {
-                    if (!w) return '';
-                    if (/[A-Z]/.test(w.slice(1))) return w;
-                    const lw = w.toLowerCase();
-                    const known = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', playstation: 'PlayStation', xbox: 'Xbox', switch: 'Switch', galaxy: 'Galaxy', redmi: 'Redmi', pixel: 'Pixel' };
-                    return known[lw] || this._titleWord(w);
-                };
                 modelo = rest.map((w, i) => i === 0 ? niceWord(w) : w).join(' ');
             } else {
                 marca = this._titleWord(words[0] || '');
@@ -644,7 +881,15 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const tipo = /\b(ipad|tablet|tableta)\b/i.test(devicePart) ? 'tablet'
                 : /\b(macbook|portatil|portátil|ordenador|laptop|pc|sobremesa)\b/i.test(devicePart) ? 'ordenador'
                 : /\b(playstation|xbox|switch|consola)\b/i.test(devicePart) ? 'consola' : 'movil';
-            return { client, payload: { cliente_id: client ? client.id : null, tipoDispositivo: tipo, marca, modelo, problema: problema || 'Revisar', notas: '' } };
+            const payload = {
+                cliente_id: client ? client.id : null, tipoDispositivo: tipo, marca, modelo, problema: problema || 'Revisar',
+                imei: imeiM ? imeiM[1] : '', color: colorM ? colorM[1].toLowerCase() : '',
+                contrasena: pinM ? pinM[1] : '', garantiaMeses: garM ? parseInt(garM[1], 10) : null,
+                precioTotal: precioM ? parseFloat(precioM[1].replace(',', '.')) : null,
+                presupuestoMaximo: maxM ? parseFloat(maxM[1].replace(',', '.')) : null,
+                accesorios: accList, notas: notasM ? notasM[1].trim() : ''
+            };
+            return { client, payload };
         }
 
         _parseDocumentDraft(raw, clientes, kind) {
@@ -734,7 +979,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const pideWeb = /^(?:busca(?:me|r)?|b[uú]scame|investiga(?:me)?|consulta(?:me)?|mira(?:me)?)\b/i.test(raw) && (
                 /\b(?:internet|web|google|online|en la red|tutorial|gu[ií]a|pasos|c[oó]mo)\b/i.test(raw) ||
                 /^(?:busca(?:me|r)?|b[uú]scame|investiga(?:me)?|consulta(?:me)?|mira(?:me)?)\s+(?:c[oó]mo|qu[eé]|cu[aá]l|d[oó]nde|por qu[eé]|reparar|arreglar|cambiar|solucionar)/i.test(raw)
-            ) || /^(?:c[oó]mo\s+)?(?:se\s+)?(?:repara|reparar|arregla|arreglar|cambia|cambiar|soluciona|solucionar)\b/i.test(raw);
+            ) || /^(?:c[oó]mo\s+)(?:se\s+)?(?:repara|reparar|arregla|arreglar|cambia|cambiar|soluciona|solucionar)\b/i.test(raw);
             const pideCsv = /(migrar|migraci[oó]n|importar|transformar|convertir).*(csv|clientes|facturaci[oó]n|facturas|datos)/i.test(raw) || /^csv\b/i.test(raw);
             if (pideWeb && !pideCsv) {
                 let consulta = raw
@@ -754,7 +999,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 return { type: 'answer', answer: r || `No encontré ningún cliente que coincida con «${fichaMatch[1].trim()}».` };
             }
             const stockMatch = raw.match(/stock\s+(?:de\s+)?(.+)/i);
-            if (stockMatch) {
+            if (stockMatch && !/\b(crea(?:r)?|suma(?:r)?|anade|añade|agrega|vende(?:r)?|mete|repone|repon|alta|nuevo|nueva)\b/i.test(n)) {
                 const r = await this.stockDe(stockMatch[1]);
                 return { type: 'answer', answer: r || `No encontré stock para «${stockMatch[1].trim()}».` };
             }
@@ -768,6 +1013,67 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             if (/recordatorios|mis recordatorios/i.test(raw)) return { type: 'answer', answer: await this.recordatoriosPendientes() };
             if (/\biva\b|trimestre|hacienda/i.test(raw)) return { type: 'answer', answer: await this.resumenFiscalTrimestre() };
             if (/que tengo que pedir|prevision de pedido|pedidos a proveedor/i.test(raw)) { const p = await this.previsionPedidos(); return { type: 'answer', answer: p.texto }; }
+
+            // Citas
+            if (/\b(cita|agendar|agenda|reserva|reservar)\b/i.test(n)) {
+                const d = await this.loadData();
+                const cita = this._parseCitaDraft(raw, d);
+                if (cita && cita.error) return { type: 'answer', answer: cita.error };
+                if (cita) {
+                    const cliName = `${cita.client.nombre || ''} ${cita.client.apellidos || cita.client.apellido || ''}`.trim();
+                    const hours = new Date(cita.ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                    const dateStr2 = new Date(cita.ts).toLocaleDateString('es-ES');
+                    return { type: 'action', action: { type: 'create_appointment', label: `Crear cita: ${cliName} · ${dateStr2} ${hours} · ${cita.servicio}`, payload: { clienteId: cita.client.id, clienteNombre: cliName, inicio: cita.ts, servicio: cita.servicio, duracionMinutos: 60 } } };
+                }
+            }
+            // Caja
+            const cajaOp = this._parseCajaDraft(raw);
+            if (cajaOp) {
+                const active = await db.getActiveSession();
+                if (cajaOp.accion === 'abrir') {
+                    if (active) return { type: 'answer', answer: 'La caja ya está abierta.' };
+                    return { type: 'action', action: { type: 'caja_operacion', label: `Abrir caja con ${money(cajaOp.importe)} € de fondo`, payload: { accion: 'abrir', importe: cajaOp.importe } } };
+                }
+                if (!active) return { type: 'answer', answer: 'No hay caja abierta. Abre la caja primero: «abre la caja con 200».' };
+                if (cajaOp.accion === 'cerrar') return { type: 'action', action: { type: 'caja_operacion', label: `Cerrar caja con ${money(cajaOp.importe)} € contados`, payload: { accion: 'cerrar', importe: cajaOp.importe } } };
+                return { type: 'action', action: { type: 'caja_operacion', label: `${cajaOp.accion === 'retirar' ? 'Retirar' : 'Ingresar'} ${money(cajaOp.importe)} € ${cajaOp.accion === 'retirar' ? 'de' : 'en'} la caja`, payload: { accion: cajaOp.accion, importe: cajaOp.importe } } };
+            }
+            // Edición (precio, nota, contacto)
+            {
+                const d = await this.loadData();
+                const ed = this._parseEdicionDraft(raw, d);
+                if (ed && ed.error) return { type: 'answer', answer: ed.error };
+                if (ed) {
+                    if (ed.type === 'price') {
+                        const repName = `${ed.repair.marca || ''} ${ed.repair.modelo || ''}`.trim() || 'reparación';
+                        return { type: 'action', action: { type: 'edit_repair_price', label: `Cambiar precio de ${repName} a ${money(ed.precio)} €`, payload: { repairId: ed.repair.id, precio: ed.precio } } };
+                    }
+                    if (ed.type === 'note') {
+                        const repName = `${ed.repair.marca || ''} ${ed.repair.modelo || ''}`.trim() || 'reparación';
+                        return { type: 'action', action: { type: 'edit_repair_note', label: `Añadir nota a ${repName}: «${ed.texto}»`, payload: { repairId: ed.repair.id, texto: ed.texto } } };
+                    }
+                    if (ed.type === 'contact') {
+                        const cliName = `${ed.cliente.nombre || ''} ${ed.cliente.apellidos || ed.cliente.apellido || ''}`.trim();
+                        return { type: 'action', action: { type: 'edit_client_contact', label: `Cambiar ${ed.campo} de ${cliName} a ${ed.valor}`, payload: { clienteId: ed.cliente.id, campo: ed.campo, valor: ed.valor } } };
+                    }
+                }
+            }
+            // Inventario
+            {
+                const d = await this.loadData();
+                const inv = this._parseInventarioDraft(raw, d);
+                if (inv && inv.error) return { type: 'answer', answer: inv.error };
+                if (inv && inv.action) return { type: 'action', action: inv.action };
+            }
+            // Venta rápida / carrito
+            {
+                const d = await this.loadData();
+                const venta = this._parseVentaDraft(raw, d);
+                if (venta) {
+                    if (venta.type === 'action') return venta;
+                    return { type: 'answer', answer: venta.answer };
+                }
+            }
 
             // Crear recordatorio
             if (/^(recuerdame|recordarme|recordatorio|ponme un recordatorio)/i.test(n)) {
@@ -928,6 +1234,8 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                     const client = {
                         nombre: p.nombre || 'Cliente', apellidos: p.apellidos || '', apellido: p.apellidos || '',
                         dni: p.dni || '', telefono: p.telefono || '', email: p.email || '',
+                        direccion: p.direccion || '', tipoVia: p.tipoVia || p.tipo_via || '', tipo_via: p.tipoVia || p.tipo_via || '',
+                        cp: p.cp || '', notas: p.notas || '',
                         fecha_creacion: now, ultima_modificacion: now, deleted: 0,
                         ...(sid ? { sucursal_id: sid, sucursalId: sid } : {})
                     };
@@ -975,6 +1283,138 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                     if (window.app && typeof app.showToast === 'function') app.showToast(`Presupuesto ${numero} creado`, 'success');
                     return `✅ Presupuesto creado: ${numero} · ${b.clienteNombre} · ${money(p.total)} €`.trim();
                 }
+                if (a.type === 'create_appointment') {
+                    const sid = this._activeBranchId();
+                    const cita = {
+                        cliente_id: p.clienteId, cliente_nombre: p.clienteNombre, clienteNombre: p.clienteNombre,
+                        fechaInicio: p.inicio, fechaFin: p.inicio + num(p.duracionMinutos, 60) * 60000,
+                        duracion: num(p.duracionMinutos, 60), duracionMinutos: num(p.duracionMinutos, 60),
+                        estado: 'pendiente', servicio: p.servicio || 'Cita taller', notas: '',
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {}),
+                        fecha_creacion: now, ultima_modificacion: now, deleted: 0
+                    };
+                    const saved = await db.saveCita(cita);
+                    return `✅ Cita creada: ${p.clienteNombre} · ${new Date(p.inicio).toLocaleString('es-ES')} — ${p.servicio || 'Cita taller'}`;
+                }
+                if (a.type === 'caja_operacion') {
+                    const sid = this._activeBranchId() || 'default';
+                    if (p.accion === 'abrir') {
+                        const ses = await db.createCajaSession(num(p.importe, 0), sid, 'Apertura por IASISTENTE');
+                        await db.addCajaMovimiento({ sesionId: ses.id, tipo: 'APERTURA', cantidad: num(p.importe, 0), concepto: 'Fondo de apertura (IASISTENTE)', fecha: now, sucursal_id: sid, sucursalId: sid });
+                        return `✅ Caja abierta con ${money(p.importe)} € de fondo.`;
+                    }
+                    const active = await db.getActiveSession(sid);
+                    if (!active) return '❌ No hay caja abierta.';
+                    if (p.accion === 'cerrar') {
+                        const closed = await db.closeCajaSession(active.id, num(p.importe, 0), 'Cierre por IASISTENTE');
+                        return `✅ Caja cerrada. Contado: ${money(closed.saldoFinalReal)} € · Esperado: ${money(closed.saldoFinalEsperado)} € · Diferencia: ${money(closed.diferencia)} €`;
+                    }
+                    const tipo = p.accion === 'retirar' ? 'RETIRO' : 'INGRESO';
+                    await db.addCajaMovimiento({ sesionId: active.id, tipo, cantidad: num(p.importe, 0), concepto: tipo === 'RETIRO' ? 'Retirada de caja (IASISTENTE)' : 'Ingreso en caja (IASISTENTE)', fecha: now, sucursal_id: active.sucursal_id || active.sucursalId || sid, sucursalId: active.sucursal_id || active.sucursalId || sid });
+                    return `✅ ${tipo === 'RETIRO' ? 'Retirados' : 'Ingresados'} ${money(p.importe)} € en la caja.`;
+                }
+                if (a.type === 'edit_repair_price') {
+                    const rep = await db.getReparacion(p.repairId);
+                    if (!rep) return '❌ No encontré la reparación.';
+                    rep.precio = num(p.precio, 0); rep.precio_final = num(p.precio, 0); rep.mano_obra = num(p.precio, 0);
+                    rep.ultima_modificacion = now;
+                    await db.saveReparacion(rep);
+                    return `✅ Precio actualizado a ${money(p.precio)} € en ${rep.marca || ''} ${rep.modelo || ''}.`.trim();
+                }
+                if (a.type === 'edit_repair_note') {
+                    const rep = await db.getReparacion(p.repairId);
+                    if (!rep) return '❌ No encontré la reparación.';
+                    rep.notas = (rep.notas ? rep.notas + '\n' : '') + p.texto;
+                    rep.ultima_modificacion = now;
+                    await db.saveReparacion(rep);
+                    return `✅ Nota añadida a ${rep.marca || ''} ${rep.modelo || ''}: «${p.texto}»`.trim();
+                }
+                if (a.type === 'edit_client_contact') {
+                    const cli = await db.getCliente(p.clienteId);
+                    if (!cli) return '❌ No encontré el cliente.';
+                    if (p.campo === 'email') cli.email = p.valor; else cli.telefono = p.valor;
+                    cli.ultima_modificacion = now;
+                    await db.saveCliente(cli);
+                    const nombre = `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim();
+                    return `✅ ${p.campo === 'email' ? 'Email' : 'Teléfono'} de ${nombre} actualizado a ${p.valor}.`;
+                }
+                if (a.type === 'stock_add') {
+                    const pdt = await db.getProduct(p.productId);
+                    if (!pdt) return '❌ No encontré el artículo.';
+                    const oldStock = parseInt(pdt.stock ?? pdt.cantidad ?? 0, 10) || 0;
+                    const newStock = oldStock + num(p.cantidad, 0);
+                    pdt.stock = newStock; pdt.cantidad = newStock;
+                    await db.saveProduct(pdt);
+                    await db.addStockMovement({ productId: pdt.id, productoNombre: pdt.nombre || pdt.name, cantidad: Math.abs(num(p.cantidad, 0)), tipo: 'ENTRADA', stockAnterior: oldStock, stockNuevo: newStock });
+                    return `✅ Stock actualizado: ${pdt.nombre || pdt.name} ${oldStock} → ${newStock}.`;
+                }
+                if (a.type === 'product_create') {
+                    const sid = this._activeBranchId();
+                    const prod = {
+                        nombre: p.nombre, name: p.nombre, precioCompra: num(p.coste, 0), precio_compra: num(p.coste, 0), cost: num(p.coste, 0),
+                        precioVenta: num(p.venta, 0), precio_venta: num(p.venta, 0), precio: num(p.venta, 0), price: num(p.venta, 0),
+                        stock: num(p.stock, 0), cantidad: num(p.stock, 0), stock_minimo: num(p.stockMinimo, 0), stockMinimo: num(p.stockMinimo, 0),
+                        categoria: 'Recambios', category: 'Recambios', type: 'product', es_servicio: false,
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {}),
+                        fecha_creacion: now, ultima_modificacion: now, deleted: 0
+                    };
+                    const saved = await db.saveProduct(prod);
+                    return `✅ Artículo creado: ${prod.nombre} · stock ${prod.stock} · venta ${money(prod.precioVenta)} €.`;
+                }
+                if (a.type === 'assign_piece') {
+                    const pdt = await db.getProduct(p.productId);
+                    const rep = await db.getReparacion(p.repairId);
+                    if (!pdt) return '❌ No encontré la pieza.';
+                    if (!rep) return '❌ No encontré la reparación.';
+                    const oldStock = parseInt(pdt.stock ?? pdt.cantidad ?? 0, 10) || 0;
+                    const cant = num(p.cantidad, 1);
+                    const newStock = Math.max(0, oldStock - cant);
+                    pdt.stock = newStock; pdt.cantidad = newStock;
+                    await db.saveProduct(pdt);
+                    await db.addStockMovement({ productId: pdt.id, productoNombre: pdt.nombre || pdt.name, cantidad: cant, tipo: 'SALIDA', motivo: 'Reparación', reparacionId: rep.id, stockAnterior: oldStock, stockNuevo: newStock });
+                    const parts = Array.isArray(rep.parts) ? rep.parts.slice() : [];
+                    parts.push({ nombre: pdt.nombre || pdt.name, cantidad: cant, precio: num(pdt.precioCompra ?? pdt.precio_compra, 0) });
+                    rep.parts = parts; rep.items = parts; rep.piezas = parts; rep.ultima_modificacion = now;
+                    await db.saveReparacion(rep);
+                    return `✅ Asignada ${cant} × ${pdt.nombre || pdt.name} a ${rep.marca || ''} ${rep.modelo || ''}. Stock: ${oldStock} → ${newStock}.`.trim();
+                }
+                if (a.type === 'checkout_sale') {
+                    const sids = await db.getActiveSession(this._activeBranchId() || null).catch(() => null);
+                    if (!sids) return '❌ Abre la caja antes de cobrar (di «abre la caja con 200»).';
+                    const sid = this._activeBranchId() || sids.sucursal_id || sids.sucursalId || 'default';
+                    const clienteGeneral = (await db.getAllClientes() || []).find(c => String(c.id) === 'CLIENTE_GENERAL') || (await db.getAllClientes() || [])[0];
+                    if (!clienteGeneral) return '❌ No encontré el cliente general para la venta.';
+                    const numero = await db.generateNextInvoiceNumber();
+                    const total = round2(num(p.total, 0));
+                    const base = round2(total / 1.21);
+                    const iva = round2(total - base);
+                    const lineas = (p.items || []).map(it => ({ concepto: it.nombre, cantidad: num(it.cantidad, 1), precio: num(it.precio, 0) }));
+                    const f = {
+                        cliente_id: clienteGeneral.id, reparacion_id: null, tipo: 'ticket', numero, fecha: now,
+                        lineas, subtotal: base, base_imponible: base, baseImponible: base, iva, irpf: 0, impuestos: 21,
+                        porcentajeIVA: 21, porcentaje_iva: 21, retencion: 0, porcentajeIRPF: 0, tax_label: 'IVA', ret_label: 'IRPF',
+                        total, metodo_pago: p.metodo || 'EFECTIVO', cobrado_efectivo: p.metodo === 'EFECTIVO', pagada: true,
+                        excluido_fiscal: false, excluidoFiscal: false, tipo_documento: 'T', tipoDocumento: 'T',
+                        monedaSimbolo: '€', monedaCodigo: 'EUR', sucursal_id: sid, sucursalId: sid,
+                        ultima_modificacion: now, deleted: 0
+                    };
+                    const saved = await db.saveFactura(f);
+                    for (const it of (p.items || [])) {
+                        try {
+                            const pdt = await db.getProduct(it.productId);
+                            if (pdt) {
+                                const oldS = parseInt(pdt.stock ?? pdt.cantidad ?? 0, 10) || 0;
+                                const newS = Math.max(0, oldS - num(it.cantidad, 1));
+                                pdt.stock = newS; pdt.cantidad = newS; await db.saveProduct(pdt);
+                                await db.addStockMovement({ productId: pdt.id, productoNombre: pdt.nombre || pdt.name, cantidad: num(it.cantidad, 1), tipo: 'SALIDA', motivo: 'Venta', referenciaId: saved?.id || f.id, stockAnterior: oldS, stockNuevo: newS });
+                            }
+                        } catch (_) {}
+                    }
+                    const tipoCaja = p.metodo === 'TARJETA' ? 'VENTA_TARJETA' : p.metodo === 'BIZUM' ? 'VENTA_BIZUM' : p.metodo === 'TRANSFERENCIA' ? 'VENTA_TRANSFERENCIA' : 'VENTA_EFECTIVO';
+                    await db.addCajaMovimiento({ sesionId: sids.id, tipo: tipoCaja, cantidad: total, concepto: `Venta ${numero}`, referenciaId: saved?.id || f.id, fecha: now, sucursal_id: sid, sucursalId: sid });
+                    this._cart = [];
+                    return `✅ Venta cobrada: ${numero} · ${money(total)} € · ${p.metodo || 'EFECTIVO'}.`;
+                }
                 if (a.type === 'create_reminder') {
                     const rem = {
                         titulo: p.message || 'Recordatorio', title: p.message || 'Recordatorio',
@@ -986,11 +1426,22 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                     return `✅ Recordatorio creado para el ${new Date(rem.fecha).toLocaleString('es-ES')}.`;
                 }
                 if (a.type === 'create_repair') {
+                    const sid = this._activeBranchId();
+                    const precioTotal = p.precioTotal != null ? num(p.precioTotal, 0) : 0;
+                    const garantia = p.garantiaMeses != null ? p.garantiaMeses : 3;
                     const repair = {
                         cliente_id: p.cliente_id || null,
-                        dispositivo: 'movil', marca: p.marca || '', modelo: p.modelo || '', problema: p.problema || 'Revisar',
-                        estado: 'recibido', precio: 0, precio_final: 0, fecha_creacion: now, fecha_entrega: null,
-                        telefono: p.telefono || '', garantia_meses: 3, fecha_fin_garantia: null,
+                        tipoDispositivo: p.tipoDispositivo || 'movil', dispositivo: p.tipoDispositivo || 'movil',
+                        marca: p.marca || '', modelo: p.modelo || '', problema: p.problema || 'Revisar',
+                        imei: p.imei || '', imei_serial: p.imei || '', imeiSerial: p.imei || '',
+                        color: p.color || null, contrasena: p.contrasena || '', pin: p.contrasena || '',
+                        accesorios_entregados: Array.isArray(p.accesorios) ? p.accesorios.join(', ') : (p.accesorios || ''),
+                        presupuesto_maximo_autorizado: p.presupuestoMaximo != null ? p.presupuestoMaximo : null,
+                        notas: p.notas || '',
+                        estado: 'recibido', precio: precioTotal, precio_final: precioTotal, mano_obra: precioTotal,
+                        fecha_creacion: now, fecha_entrega: null, telefono: p.telefono || '',
+                        garantia_meses: garantia, fecha_fin_garantia: null,
+                        ...(sid ? { sucursal_id: sid, sucursalId: sid } : {}),
                         ultima_modificacion: now, deleted: 0
                     };
                     await db.saveReparacion(repair);
