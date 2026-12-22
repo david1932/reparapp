@@ -92,6 +92,10 @@ class SettingsUI {
     escAlert(v) {
         return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+    escapeHtml(v) {
+        return this.escAlert(v);
+    }
+
 
     _defaultFiscalAlerts() {
         return [
@@ -404,6 +408,13 @@ class SettingsUI {
         const verifactuSystemId = (document.getElementById('verifactu-system-id')?.value || '').trim().slice(0,2);
         const verifactuSystemVersion = (document.getElementById('verifactu-system-version')?.value || '').trim();
         const verifactuInstallationId = (document.getElementById('verifactu-installation-id')?.value || '').trim();
+        if (verifactuMode === 'VERIFACTU') {
+            const certThumb = String(await db.getConfig('verifactu_cert_thumbprint') || '').trim();
+            if (!certThumb) {
+                app.showToast('Para activar VERI*FACTU debes importar o seleccionar un certificado digital.', 'error');
+                return;
+            }
+        }
 
         // Tax values
         const taxIva = document.getElementById('company-tax-iva')?.value || '21';
@@ -602,6 +613,9 @@ class SettingsUI {
         document.getElementById('btn-upload-invoice-logo')?.addEventListener('click', () => document.getElementById('invoice-logo-input')?.click());
         document.getElementById('invoice-logo-input')?.addEventListener('change', (e) => this.handleLogoUpload(e, 'invoice'));
         document.getElementById('btn-delete-invoice-logo')?.addEventListener('click', () => this.deleteLogo('invoice'));
+
+        this.initVerifactuCertificateUI();
+        try { await this.refreshVerifactuCertificateUI(); } catch(e) { console.error('Error cargando certificados:', e); }
 
         // Listeners Régimen Entidad
         document.getElementById('btn-entity-autonomo')?.addEventListener('click', () => this.setEntityMode('autonomo'));
@@ -809,6 +823,173 @@ class SettingsUI {
     /**
      * Carga configuración guardada
      */
+    // ============================================
+    // VERIFACTU: CERTIFICADO DIGITAL (genérico, sin certificados embebidos)
+    // ============================================
+    async refreshVerifactuCertificateUI(preferredThumb = null) {
+        const statusEl = document.getElementById('verifactu-cert-status');
+        const selectEl = document.getElementById('verifactu-cert-select');
+        const detailEl = document.getElementById('verifactu-cert-detail');
+        if (!selectEl || !statusEl) return;
+        const savedThumb = preferredThumb || (await db.getConfig('verifactu_cert_thumbprint')) || '';
+        if (!window.api?.verifactu?.listCertificates) {
+            statusEl.textContent = 'Gestión de certificados no disponible en este entorno.';
+            return;
+        }
+        const res = await window.api.verifactu.listCertificates().catch(e => ({ success: false, error: e.message }));
+        if (!res || !res.success) {
+            statusEl.textContent = 'No se pudo leer el almacén de certificados: ' + (res?.error || 'error desconocido');
+            return;
+        }
+        let certs = res.certificates || [];
+        if (!Array.isArray(certs)) certs = certs ? [certs] : [];
+        certs = certs.filter(c => c && c.thumbprint && c.hasPrivateKey);
+        this._verifactuCerts = certs;
+        selectEl.innerHTML = '<option value="">— Selecciona un certificado —</option>';
+        certs.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.thumbprint;
+            const exp = c.expired ? ' · CADUCADO' : ' · hasta ' + String(c.notAfter || '').slice(0,10);
+            opt.textContent = (c.subject || 'Certificado') + (c.nif ? ' · NIF ' + c.nif : '') + exp;
+            selectEl.appendChild(opt);
+        });
+        if (savedThumb) {
+            const exists = certs.some(c => c.thumbprint === savedThumb);
+            if (!exists) {
+                const opt = document.createElement('option');
+                opt.value = savedThumb;
+                opt.textContent = 'Certificado guardado no encontrado en este PC';
+                selectEl.appendChild(opt);
+            }
+            selectEl.value = savedThumb;
+        } else {
+            selectEl.value = '';
+        }
+        const sel = certs.find(c => c.thumbprint === (savedThumb || selectEl.value));
+        if (sel) {
+            statusEl.innerHTML = sel.expired
+                ? '⚠️ Certificado seleccionado caducado: ' + this.escapeHtml(sel.subject || '')
+                : '✅ Certificado seleccionado: <b>' + this.escapeHtml(sel.subject || '') + '</b>';
+            if (detailEl) detailEl.innerHTML =
+                'NIF: <b>' + this.escapeHtml(sel.nif || '—') + '</b> · Válido hasta: ' + this.escapeHtml(String(sel.notAfter || '').slice(0,10)) +
+                '<br>Huella: <code style="font-size:0.72rem;">' + this.escapeHtml(sel.thumbprint) + '</code>';
+        } else {
+            statusEl.textContent = savedThumb
+                ? '⚠️ Certificado guardado no disponible en este PC. Importa o selecciona otro.'
+                : 'Sin certificado seleccionado. Importa un archivo .pfx / .p12 o selecciona uno instalado.';
+            if (detailEl) detailEl.textContent = '';
+        }
+    }
+
+    async handleVerifactuCertSelection(thumbprint) {
+        thumbprint = String(thumbprint || '').trim();
+        if (!thumbprint) {
+            await db.saveConfig('verifactu_cert_thumbprint', '');
+            await db.saveConfig('verifactu_cert_subject', '');
+            await db.saveConfig('verifactu_cert_nif', '');
+            await db.saveConfig('verifactu_cert_not_after', '');
+            await this.refreshVerifactuCertificateUI('');
+            return;
+        }
+        const cert = (this._verifactuCerts || []).find(c => c.thumbprint === thumbprint);
+        if (!cert) { app.showToast('Certificado no encontrado en el almacén', 'error'); return; }
+        if (cert.expired) { app.showToast('Ese certificado está caducado', 'error'); await this.refreshVerifactuCertificateUI(); return; }
+        await db.saveConfig('verifactu_cert_thumbprint', cert.thumbprint);
+        await db.saveConfig('verifactu_cert_subject', cert.subject || '');
+        await db.saveConfig('verifactu_cert_nif', cert.nif || '');
+        await db.saveConfig('verifactu_cert_not_after', cert.notAfter || '');
+        const companyDni = String(await db.getConfig('company_dni') || '').trim().toUpperCase();
+        if (cert.nif && companyDni && cert.nif !== companyDni) {
+            app.showToast('Aviso: el NIF del certificado (' + cert.nif + ') no coincide con el NIF de la empresa (' + companyDni + ').', 'warning');
+        } else {
+            app.showToast('Certificado seleccionado', 'success');
+        }
+        await this.refreshVerifactuCertificateUI(cert.thumbprint);
+    }
+
+    async importVerifactuPfxFile(file) {
+        const pwdEl = document.getElementById('verifactu-pfx-password');
+        const password = pwdEl?.value || '';
+        if (!file) return;
+        if (!window.api?.verifactu?.importPfx) { app.showToast('Importación de certificados no disponible en este entorno', 'error'); return; }
+        const base64 = await new Promise((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result || '').split(',')[1] || '');
+            fr.onerror = () => reject(new Error('No se pudo leer el archivo'));
+            fr.readAsDataURL(file);
+        }).catch(e => { app.showToast(e.message, 'error'); return ''; });
+        if (!base64) return;
+        this.showVerifactuCertBusy('Importando certificado...');
+        const res = await window.api.verifactu.importPfx(base64, password).catch(e => ({ success: false, error: e.message }));
+        if (pwdEl) pwdEl.value = '';
+        const fileInput = document.getElementById('verifactu-pfx-file');
+        if (fileInput) fileInput.value = '';
+        if (!res || !res.success) {
+            app.showToast('No se pudo importar el certificado: ' + (res?.error || 'archivo o contraseña incorrectos'), 'error');
+            await this.refreshVerifactuCertificateUI();
+            return;
+        }
+        const cert = res.certificate || res;
+        await db.saveConfig('verifactu_cert_thumbprint', cert.thumbprint || '');
+        await db.saveConfig('verifactu_cert_subject', cert.subject || '');
+        await db.saveConfig('verifactu_cert_nif', cert.nif || '');
+        await db.saveConfig('verifactu_cert_not_after', cert.notAfter || '');
+        app.showToast('Certificado importado y seleccionado', 'success');
+        await this.refreshVerifactuCertificateUI(cert.thumbprint);
+    }
+
+    showVerifactuCertBusy(text) {
+        const el = document.getElementById('verifactu-cert-probe-result');
+        if (el) el.textContent = text || '';
+    }
+
+    async probeVerifactuCertificate() {
+        const thumb = await db.getConfig('verifactu_cert_thumbprint') || '';
+        const out = document.getElementById('verifactu-cert-probe-result');
+        if (!thumb) { app.showToast('Selecciona o importa primero un certificado', 'error'); return; }
+        if (!window.api?.verifactu?.probeCertificate) { app.showToast('Prueba no disponible en este entorno', 'error'); return; }
+        const entorno = document.getElementById('verifactu-environment')?.value === 'pruebas' ? 'pruebas' : 'produccion';
+        if (out) out.textContent = 'Comprobando conexión con AEAT (' + entorno + ')...';
+        const res = await window.api.verifactu.probeCertificate(thumb, entorno).catch(e => ({ success: false, error: e.message }));
+        if (res && res.success) {
+            if (out) out.textContent = '✅ Conexión TLS con AEAT correcta (' + entorno + ') · HTTP ' + res.httpStatus + ' · ' + (res.endpoint || '');
+            app.showToast('Conexión con AEAT correcta', 'success');
+        } else {
+            const err = res?.error || 'Error de conexión';
+            if (out) out.textContent = '❌ ' + err;
+            app.showToast('Error de conexión AEAT: ' + err, 'error');
+        }
+    }
+
+    initVerifactuCertificateUI() {
+        const importBtn = document.getElementById('btn-verifactu-import-pfx');
+        const fileInput = document.getElementById('verifactu-pfx-file');
+        const selectEl = document.getElementById('verifactu-cert-select');
+        if (!importBtn) return;
+        importBtn.addEventListener('click', () => {
+            const pwd = document.getElementById('verifactu-pfx-password')?.value || '';
+            if (!pwd) { app.showToast('Escribe la contraseña del archivo .pfx / .p12 antes de importarlo.', 'error'); return; }
+            fileInput?.click();
+        });
+        fileInput?.addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) await this.importVerifactuPfxFile(file);
+        });
+        selectEl?.addEventListener('change', async (e) => {
+            await this.handleVerifactuCertSelection(e.target.value);
+        });
+        document.getElementById('btn-verifactu-refresh-certs')?.addEventListener('click', async () => {
+            await this.refreshVerifactuCertificateUI();
+        });
+        document.getElementById('btn-verifactu-clear-cert')?.addEventListener('click', async () => {
+            const sel = document.getElementById('verifactu-cert-select');
+            if (sel) sel.value = '';
+            await this.handleVerifactuCertSelection('');
+            app.showToast('Certificado deseleccionado', 'info');
+        });
+        document.getElementById('btn-verifactu-probe-cert')?.addEventListener('click', () => this.probeVerifactuCertificate());
+    }
+
     async loadSettings() {
         // Cargar PIN
         const pinConfig = await db.getConfig('security_pin');

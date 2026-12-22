@@ -1070,6 +1070,55 @@ ipcMain.handle('oauth:revoke', async (event, token) => {
 // ==========================================
 // ERROR HANDLING
 // ==========================================
+
+// ==========================================
+// VERIFACTU: CERTIFICADO (almacén Windows) Y SOAP AEAT
+// ==========================================
+const VERIFACTU_PS_SCRIPT = "$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n$ProgressPreference = 'SilentlyContinue'\n$payload = Get-Content -Raw -Encoding UTF8 $env:REPARAPP_VF_PAYLOAD | ConvertFrom-Json\nfunction Get-CertMeta($c) {\n  $nif = ''\n  if ($c.Subject -match 'SERIALNUMBER=IDCES-([A-Z0-9]+)') { $nif = $Matches[1] }\n  elseif ($c.Subject -match '- ([A-Z0-9]{9})(,|$)') { $nif = $Matches[1] }\n  [pscustomobject]@{\n    subject = $c.Subject\n    thumbprint = $c.Thumbprint\n    nif = $nif\n    notBefore = $c.NotBefore.ToString('o')\n    notAfter = $c.NotAfter.ToString('o')\n    expired = ($c.NotAfter -lt (Get-Date))\n    hasPrivateKey = $c.HasPrivateKey\n  }\n}\nfunction Get-OpenStore([bool]$write) {\n  $st = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')\n  $flags = if ($write) { [System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite } else { [System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly }\n  $st.Open($flags)\n  return $st\n}\nfunction Get-CertByThumb([string]$thumb) {\n  $st = Get-OpenStore $false\n  try { $c = $st.Certificates | Where-Object { $_.Thumbprint -eq $thumb } | Select-Object -First 1 } finally { $st.Close() }\n  if (-not $c) { throw 'Certificado no encontrado en el almacén de Windows' }\n  if (-not $c.HasPrivateKey) { throw 'El certificado no tiene clave privada disponible' }\n  if ($c.NotAfter -lt (Get-Date)) { throw 'El certificado está caducado' }\n  return $c\n}\ntry {\n  switch ($payload.action) {\n    'list' {\n      $st = Get-OpenStore $false\n      $list = @()\n      try {\n        foreach ($c in $st.Certificates) {\n          if ($c.HasPrivateKey) { $list += (Get-CertMeta $c) }\n        }\n      } finally { $st.Close() }\n      @{ success = $true; certificates = $list } | ConvertTo-Json -Depth 6 -Compress\n    }\n    'import' {\n      if (-not $payload.base64) { throw 'Archivo de certificado vacío' }\n      $bytes = [Convert]::FromBase64String([string]$payload.base64)\n      $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet -bor [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::PersistKeySet\n      $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($bytes, [string]$payload.password, $flags)\n      if (-not $cert.HasPrivateKey) { throw 'El archivo no contiene una clave privada válida' }\n      $st = Get-OpenStore $true\n      try { $st.Add($cert) } finally { $st.Close() }\n      @{ success = $true; certificate = (Get-CertMeta $cert) } | ConvertTo-Json -Depth 6 -Compress\n    }\n    'probe' {\n      $cert = Get-CertByThumb ([string]$payload.thumbprint)\n      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\n      Add-Type -AssemblyName System.Net.Http\n      $handler = [System.Net.Http.HttpClientHandler]::new()\n      $handler.ClientCertificateOptions = [System.Net.Http.ClientCertificateOption]::Manual\n      $handler.ClientCertificates.Add($cert) | Out-Null\n      $client = [System.Net.Http.HttpClient]::new($handler)\n      $client.Timeout = [TimeSpan]::FromSeconds(25)\n      $base = if ([string]$payload.entorno -eq 'pruebas') { 'https://prewww1.aeat.es' } else { 'https://www1.agenciatributaria.gob.es' }\n      $url = $base + '/wlpl/TIKE-CONT/ws/SistemaFacturacion/VerifactuSOAP'\n      try {\n        $resp = $client.GetAsync($url).GetAwaiter().GetResult()\n        @{ success = $true; httpStatus = [int]$resp.StatusCode; endpoint = $url } | ConvertTo-Json -Depth 4 -Compress\n      } catch {\n        if ($_.Exception.InnerException) { throw $_.Exception.InnerException.Message } else { throw $_.Exception.Message }\n      }\n    }\n    'send' {\n      $cert = Get-CertByThumb ([string]$payload.thumbprint)\n      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\n      Add-Type -AssemblyName System.Net.Http\n      $handler = [System.Net.Http.HttpClientHandler]::new()\n      $handler.ClientCertificateOptions = [System.Net.Http.ClientCertificateOption]::Manual\n      $handler.ClientCertificates.Add($cert) | Out-Null\n      $client = [System.Net.Http.HttpClient]::new($handler)\n      $client.Timeout = [TimeSpan]::FromSeconds(60)\n      $rawXml = ([string]$payload.xml) -replace '^<\\?xml[^>]*\\?>', ''\n      $soap = '<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Header/><soapenv:Body>' + $rawXml + '</soapenv:Body></soapenv:Envelope>'\n      $content = [System.Net.Http.StringContent]::new($soap, [System.Text.Encoding]::UTF8, 'text/xml')\n      $base = if ([string]$payload.entorno -eq 'pruebas') { 'https://prewww1.aeat.es' } else { 'https://www1.agenciatributaria.gob.es' }\n      $url = $base + '/wlpl/TIKE-CONT/ws/SistemaFacturacion/VerifactuSOAP'\n      $resp = $client.PostAsync($url, $content).GetAwaiter().GetResult()\n      $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()\n      @{ success = $true; httpStatus = [int]$resp.StatusCode; responseXml = $body } | ConvertTo-Json -Depth 4 -Compress\n    }\n    default { throw 'Acción de certificado no reconocida' }\n  }\n} catch {\n  $msg = $_.Exception.Message\n  if ($_.Exception.InnerException -and $_.Exception.InnerException.Message) { $msg = $_.Exception.InnerException.Message }\n  @{ success = $false; error = $msg } | ConvertTo-Json -Depth 4 -Compress\n}\n";
+function runVerifactuPs(action, payload = {}, timeout = 70000) {
+    return new Promise((resolve) => {
+        const tmp = path.join(os.tmpdir(), 'reparapp-vf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json');
+        try { fs.writeFileSync(tmp, JSON.stringify({ action, ...payload }), 'utf8'); }
+        catch (e) { return resolve({ success: false, error: 'No se pudo preparar la operación: ' + e.message }); }
+        const encoded = Buffer.from(VERIFACTU_PS_SCRIPT, 'utf16le').toString('base64');
+        const cleanup = () => { try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {} };
+        try {
+            execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+                env: { ...process.env, REPARAPP_VF_PAYLOAD: tmp },
+                timeout,
+                windowsHide: true,
+                encoding: 'utf8',
+                maxBuffer: 20 * 1024 * 1024
+            }, (err, stdout, stderr) => {
+                cleanup();
+                const out = String(stdout || '').trim();
+                const lines = out.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                let parsed = null;
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    try { parsed = JSON.parse(lines[i]); break; } catch (_) {}
+                }
+                if (parsed) return resolve(parsed);
+                if (err) return resolve({ success: false, error: String(stderr || err.message || '').trim().slice(0, 500) });
+                return resolve({ success: false, error: 'Respuesta no válida del servicio de certificados' });
+            });
+        } catch (e) { cleanup(); resolve({ success: false, error: e.message }); }
+    });
+}
+ipcMain.handle('verifactu:list-certificates', async () => runVerifactuPs('list', {}, 30000));
+ipcMain.handle('verifactu:import-pfx', async (event, payload = {}) => {
+    if (!payload.base64) return { success: false, error: 'No se recibió el archivo del certificado' };
+    return runVerifactuPs('import', { base64: String(payload.base64), password: String(payload.password || '') }, 60000);
+});
+ipcMain.handle('verifactu:probe-certificate', async (event, payload = {}) => {
+    if (!payload.thumbprint) return { success: false, error: 'Selecciona un certificado' };
+    return runVerifactuPs('probe', { thumbprint: String(payload.thumbprint), entorno: payload.entorno === 'pruebas' ? 'pruebas' : 'produccion' }, 40000);
+});
+ipcMain.handle('verifactu:send', async (event, payload = {}) => {
+    if (!payload.thumbprint) return { success: false, error: 'No hay certificado configurado' };
+    if (!payload.xml) return { success: false, error: 'XML AEAT vacío' };
+    return runVerifactuPs('send', { thumbprint: String(payload.thumbprint), xml: String(payload.xml), entorno: payload.entorno === 'pruebas' ? 'pruebas' : 'produccion' }, 70000);
+});
+
 process.on('uncaughtException', (error) => {
     console.error('Uncaught Exception:', error);
 });

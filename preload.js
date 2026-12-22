@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('api', {
         chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
         transcribe: (payload) => ipcRenderer.invoke('ai:transcribe', payload),
         speak: (text) => ipcRenderer.invoke('ai:speak', text)
+    },
+    verifactu: {
+        listCertificates: () => ipcRenderer.invoke('verifactu:list-certificates'),
+        importPfx: (base64, password) => ipcRenderer.invoke('verifactu:import-pfx', { base64, password }),
+        probeCertificate: (thumbprint, entorno) => ipcRenderer.invoke('verifactu:probe-certificate', { thumbprint, entorno }),
+        send: (thumbprint, xml, entorno) => ipcRenderer.invoke('verifactu:send', { thumbprint, xml, entorno })
     }
 });
 
