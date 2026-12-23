@@ -31,10 +31,21 @@ class AuthUI {
     updateCurrentUserDisplay(name, role) {
         const nameEl = document.getElementById('sidebar-user-name');
         const roleEl = document.getElementById('sidebar-user-role');
-        if (nameEl) nameEl.textContent = name || '---';
+        const isAdmin = role === 'admin';
+        const roleText = isAdmin ? '🛡️ Admin' : '🔧 Técnico';
+        const cleanName = String(name || '').trim();
+        const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+        const nameNorm = norm(cleanName);
+        const roleAliases = isAdmin
+            ? ['admin', 'administrador', 'administradora', 'jefe', 'jefa', 'gerente', 'owner']
+            : ['tecnico', 'tecnica', 'empleado', 'empleada', 'trabajador', 'trabajadora'];
+        const duplicateRole = !!nameNorm && (nameNorm === norm(roleText) || roleAliases.includes(nameNorm));
+        if (nameEl) {
+            nameEl.textContent = cleanName || '---';
+            nameEl.style.display = duplicateRole ? 'none' : '';
+        }
         if (roleEl) {
-            const isAdmin = role === 'admin';
-            roleEl.textContent = isAdmin ? '🛡️ Admin' : '🔧 Técnico';
+            roleEl.textContent = roleText;
             roleEl.className = 'user-badge-role';
             roleEl.classList.add(isAdmin ? 'role-admin' : 'role-tech');
         }
