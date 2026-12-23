@@ -55,7 +55,7 @@ class AiUI {
         const isA = this.tab === 'assistant';
         container.innerHTML = `
             <header class="content-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                <h1 class="page-title">🤖 Inteligencia Artificial</h1>
+                <h1 class="page-title">IASISTENTE REPARAPP</h1>
                 <div style="display:flex;gap:8px;">
                     <button type="button" class="btn btn-sm ${isA ? 'btn-primary' : 'btn-secondary'}" id="ai-tab-assistant">💬 IASISTENTE</button>
                     <button type="button" class="btn btn-sm ${!isA ? 'btn-primary' : 'btn-secondary'}" id="ai-tab-scanner">📷 Escáner de Tickets</button>
