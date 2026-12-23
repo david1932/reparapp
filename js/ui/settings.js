@@ -1197,6 +1197,9 @@ class SettingsUI {
         if (elLabelPrinterName) elLabelPrinterName.value = labelPrinterName || '';
 
         await this.loadDocumentPrinterOptions();
+        const savedPdfFolder = await db.getConfig('pdf_save_folder') || '';
+        const elPdfFolder = document.getElementById('pdf-save-folder');
+        if (elPdfFolder) elPdfFolder.value = savedPdfFolder;
 
         const rawPosConnectionType = await db.getConfig('pos_connection_type') || 'system';
         const posConnectionType = this.normalizePrinterConnectionType(rawPosConnectionType);
@@ -1456,6 +1459,29 @@ class SettingsUI {
             if (devEl) devEl.textContent = document.getElementById('lic-devices-count')?.textContent || '--';
             if (brEl) brEl.textContent = (await db.getAllSucursales()).length;
         } catch (_) {}
+    }
+
+    async choosePdfFolder() {
+        try {
+            if (!window.api?.pdf?.chooseFolder) throw new Error('Selector de carpeta no disponible');
+            const current = await db.getConfig('pdf_save_folder') || '';
+            const res = await window.api.pdf.chooseFolder(current);
+            if (!res || res.canceled) return;
+            if (!res.success) throw new Error(res.error || 'No se pudo elegir la carpeta');
+            await db.saveConfig('pdf_save_folder', res.path);
+            const el = document.getElementById('pdf-save-folder');
+            if (el) el.value = res.path;
+            app.showToast('Carpeta PDF guardada: ' + res.path, 'success');
+        } catch (e) {
+            app.showToast('Error al elegir carpeta PDF: ' + (e.message || e), 'error');
+        }
+    }
+
+    async clearPdfFolder() {
+        await db.saveConfig('pdf_save_folder', '');
+        const el = document.getElementById('pdf-save-folder');
+        if (el) el.value = '';
+        app.showToast('Carpeta PDF restablecida a Descargas\\ReparApp', 'info');
     }
 
     async loadDocumentPrinterOptions() {

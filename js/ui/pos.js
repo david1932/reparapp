@@ -38,6 +38,21 @@ class POSUI {
             this.searchQuery = e.target.value.toLowerCase();
             this.renderProducts();
         });
+        document.getElementById('pos-search')?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const q = String(e.target.value || '').trim().toLowerCase();
+            if (!q) return;
+            const p = (this.products || []).find(x => [x.id, x.sku, x.barcode, x.codigoBarras, x.name, x.nombre]
+                .some(v => String(v || '').trim().toLowerCase() === q));
+            if (p) {
+                this.addToCart(p);
+                e.target.value = '';
+                this.searchQuery = '';
+                this.renderProducts();
+                app.showToast('Producto añadido: ' + (p.name || p.nombre), 'success');
+            }
+        });
 
         // Category Filter
         document.getElementById('pos-category-filter')?.addEventListener('change', (e) => {
@@ -1122,9 +1137,11 @@ class POSUI {
         for (let i = 0; i < bytes.length; i += CHUNK) {
             binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length)));
         }
+        const customFolder = String(await db.getConfig('pdf_save_folder') || '').trim();
         const res = await window.api.pdf.saveAuto({
             kind: this.lastSaleIsInvoice ? 'invoice' : 'ticket',
             filename: doc.filename,
+            folder: customFolder,
             base64: btoa(binary)
         });
         if (res && res.success) app.showToast('PDF guardado automáticamente en ' + res.path, 'success');

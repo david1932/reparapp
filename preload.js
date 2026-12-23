@@ -37,7 +37,8 @@ contextBridge.exposeInMainWorld('api', {
         testRoute: (payload) => ipcRenderer.invoke('printer:test-route', payload)
     },
     pdf: {
-        saveAuto: (payload) => ipcRenderer.invoke('pdf:save-auto', payload)
+        saveAuto: (payload) => ipcRenderer.invoke('pdf:save-auto', payload),
+        chooseFolder: (current) => ipcRenderer.invoke('pdf:choose-folder', current)
     },
     security: {
         checkOSSecurity: () => ipcRenderer.invoke('security:check-os')

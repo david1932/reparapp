@@ -3086,6 +3086,15 @@
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testDocumentPrinter()">🖨️ PROBAR IMPRESORA FACTURAS</button>
                                 </div>
                                 <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Facturas, presupuestos y órdenes A4 se envían directamente aquí sin pedir dispositivo. Los tickets y recibos siguen saliendo por la impresora térmica de arriba.</small>
+                                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-color);">
+                                    <label for="pdf-save-folder" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Carpeta para guardar PDFs automáticamente</label>
+                                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                        <input type="text" id="pdf-save-folder" class="form-input" readonly placeholder="Descargas\ReparApp (predeterminada)" style="padding: 8px; flex:1; min-width:180px;">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.choosePdfFolder()">📁 Elegir carpeta</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.clearPdfFolder()">Usar predeterminada</button>
+                                    </div>
+                                    <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Si está vacía se usa Descargas\ReparApp\Tickets y Descargas\ReparApp\Facturas. Con carpeta elegida se crean subcarpetas Tickets/Facturas dentro.</small>
+                                </div>
                             </div>
                             <div style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
                                 <label for="pos-drawer-pin" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Pin del cajón portamonedas</label>

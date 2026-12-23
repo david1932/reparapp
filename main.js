@@ -1529,10 +1529,26 @@ function runVerifactuPs(action, payload = {}, timeout = 70000) {
         } catch (e) { cleanup(); resolve({ success: false, error: e.message }); }
     });
 }
+ipcMain.handle('pdf:choose-folder', async (event, current = '') => {
+    try {
+        const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
+        const res = await dialog.showOpenDialog(win, {
+            title: 'Elegir carpeta para guardar PDFs de tickets y facturas',
+            defaultPath: String(current || '').trim() || app.getPath('downloads'),
+            properties: ['openDirectory', 'createDirectory']
+        });
+        if (res.canceled || !res.filePaths || !res.filePaths.length) return { success: false, canceled: true };
+        return { success: true, path: res.filePaths[0] };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
 ipcMain.handle('pdf:save-auto', async (event, payload = {}) => {
     try {
         const kind = payload.kind === 'invoice' ? 'Facturas' : 'Tickets';
-        const dir = path.join(app.getPath('downloads'), 'ReparApp', kind);
+        const customFolder = String(payload.folder || '').trim();
+        const dir = customFolder ? path.join(customFolder, kind) : path.join(app.getPath('downloads'), 'ReparApp', kind);
         fs.mkdirSync(dir, { recursive: true });
         const rawName = String(payload.filename || 'documento.pdf');
         const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'documento.pdf';
