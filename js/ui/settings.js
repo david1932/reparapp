@@ -1924,7 +1924,7 @@ class SettingsUI {
         const delivery = i18n.t('tpl_default_delivery');
         const deliveryDomicilio = i18n.t('tpl_default_delivery_domicilio');
         return {
-            pendiente: reception !== 'tpl_default_reception' ? reception : '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí: {TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
+            pendiente: reception !== 'tpl_default_reception' ? reception : '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí:\n{TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
             entregado: delivery !== 'tpl_default_delivery' ? delivery : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!',
             entregado_domicilio: deliveryDomicilio !== 'tpl_default_delivery_domicilio' ? deliveryDomicilio : '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 En breve lo recibirá en su domicilio.\n¡Gracias por su confianza!',
             cita_reminder: '🔧 Recordatorio: Tienes una cita en {EMPRESA} el {FECHA} a las {HORA}.\n📍 Dirección: {DIRECCION}\n\n👤 Cliente: {CLIENTE}\n📞 Teléfono: {TELEFONO}\n📋 Motivo: {MOTIVO}\n📝 Notas: {NOTAS}',

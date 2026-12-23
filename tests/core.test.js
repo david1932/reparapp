@@ -4,6 +4,7 @@ global.window = {};
 const BackupCrypto = require('../js/utils/backup-crypto.js');
 const AiCsvConverter = require('../js/utils/ai-csv-converter.js');
 const TrackingLink = require('../js/utils/tracking-link.js');
+const fs = require('node:fs');
 
 test('BackupCrypto.buildPortablePlainWrapper conserva data portable sin checksum interno', () => {
     const data = { clientes: [{ id: 'c1', nombre: 'Ana' }], facturas: [] };
@@ -78,4 +79,10 @@ test('Enlace de seguimiento usa el mismo default canónico que Android', () => {
         TrackingLink.simplify(canonical + '?id=rep-1&u=ZW5jb2RlZA%3D%3D&k=Y2xhdmU%3D'),
         canonical + '?id=rep-1'
     );
+});
+
+
+test('La plantilla de recepción coloca el enlace de seguimiento en su propia línea', () => {
+    const es = fs.readFileSync(require('node:path').join(__dirname, '../js/locales/es.js'), 'utf8');
+    assert.ok(es.includes('🔍 Siga su reparación aquí:\\n{TRACKING_LINK}'));
 });

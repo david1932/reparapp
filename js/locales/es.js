@@ -377,7 +377,7 @@ const es = {
     'set_tpl_budget_placeholder': 'Hola {CLIENTE}, ya tenemos el presupuesto...',
     'set_tpl_ready_placeholder': 'Hola {CLIENTE}, tu equipo está listo...',
     'set_tpl_delivered_placeholder': 'Gracias por confiar en nosotros...',
-    'tpl_default_reception': '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí: {TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
+    'tpl_default_reception': '🎉Hola {CLIENTE}, bienvenido a nuestro servicio técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Fecha: {FECHA_ADMISION}\n✅Hemos recibido su dispositivo.\n🔍 Siga su reparación aquí:\n{TRACKING_LINK}\n🔧 Le informaremos cuando esté listo.',
     'tpl_default_delivery': '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Recójalo en nuestro taller.\n¡Gracias por su confianza!',
     'tpl_default_delivery_domicilio': '📱Hola {CLIENTE}, su {MODELO} ya está listo.\n✅Reparación: {SOLUCION}\n💰 Total: {PRECIO}\n📅 En breve lo recibirá en su domicilio.\n¡Gracias por su confianza!',
     'tpl_reset_confirm_title': 'Restaurar Plantillas',
