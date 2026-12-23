@@ -64,23 +64,23 @@ class AiUI {
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                         <span style="font-size:1.15rem;">🤖</span>
                         <div style="min-width:0;">
-                            <div style="font-weight:700;font-size:0.9rem;color:var(--text-primary);line-height:1.15;">IASISTENTE</div>
-                            <div style="font-size:0.68rem;color:var(--text-muted);">Asistente del taller</div>
+                            <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);line-height:1.15;">IASISTENTE</div>
+                            <div style="font-size:0.80rem;color:var(--text-muted);">Asistente del taller</div>
                         </div>
                     </div>
                     <div style="display:flex;align-items:center;gap:4px;">
-                        <button type="button" class="btn btn-secondary btn-sm" id="ai-tts-toggle" title="Leer respuestas en voz alta" style="padding:4px 8px;font-size:0.78rem;">${this.ttsEnabled ? '🔊' : '🔇'}</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="ai-open-help" title="Ayuda" style="padding:4px 8px;font-size:0.78rem;">❓</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear-chat" title="Nueva conversación" style="padding:4px 8px;font-size:0.78rem;">🆕</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-tts-toggle" title="Leer respuestas en voz alta" style="padding:4px 8px;font-size:0.88rem;">${this.ttsEnabled ? '🔊' : '🔇'}</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-open-help" title="Ayuda" style="padding:4px 8px;font-size:0.88rem;">❓</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear-chat" title="Nueva conversación" style="padding:4px 8px;font-size:0.88rem;">🆕</button>
                     </div>
                 </div>
                 <div id="ai-chat-messages" style="flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg-primary);"></div>
                 <div id="ai-chat-chips" style="display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:7px 10px;border-top:1px solid var(--border-color);background:var(--card-bg);scrollbar-width:none;">
-                    ${chips.map(([k,label]) => `<button type="button" class="btn btn-secondary btn-sm ai-chip" data-ai-chip="${k}" style="flex:0 0 auto;font-size:0.73rem;padding:4px 10px;border-radius:999px;">${label}</button>`).join('')}
+                    ${chips.map(([k,label]) => `<button type="button" class="btn btn-secondary btn-sm ai-chip" data-ai-chip="${k}" style="flex:0 0 auto;font-size:0.84rem;padding:5px 11px;border-radius:999px;">${label}</button>`).join('')}
                 </div>
                 <div style="display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--border-color);align-items:flex-end;background:var(--card-bg);">
                     <button type="button" class="btn btn-secondary btn-sm" id="ai-plus-btn" title="Escanear ticket/factura" style="border-radius:999px;padding:6px 10px;">＋</button>
-                    <textarea id="ai-chat-input" class="form-input" rows="1" placeholder="Escribe un mensaje…" style="flex:1;resize:none;min-height:38px;max-height:110px;border-radius:20px;padding:8px 12px;"></textarea>
+                    <textarea id="ai-chat-input" class="form-input" rows="1" placeholder="Escribe un mensaje…" style="flex:1;resize:none;min-height:38px;max-height:110px;border-radius:20px;padding:8px 12px;font-size:1.04rem;"></textarea>
                     <button type="button" class="btn btn-secondary btn-sm" id="ai-mic-btn" title="Dictar por voz" style="border-radius:999px;padding:6px 10px;">🎤</button>
                     <button type="button" class="btn btn-primary btn-sm" id="ai-send-btn" style="border-radius:999px;padding:8px 14px;">➤</button>
                 </div>
@@ -118,7 +118,7 @@ class AiUI {
         const box = document.getElementById('ai-chat-messages');
         if (!box) return;
         if (this.messages.length === 0) {
-            box.innerHTML = `<div style="margin:auto;max-width:460px;text-align:center;color:var(--text-muted);font-size:0.85rem;line-height:1.5;padding:24px 12px;">
+            box.innerHTML = `<div style="margin:auto;max-width:460px;text-align:center;color:var(--text-muted);font-size:0.98rem;line-height:1.55;padding:24px 12px;">
                 <div style="font-size:2rem;margin-bottom:6px;">🤖</div>
                 <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">¿En qué te ayudo?</div>
                 <div>Escribe o dicta una pregunta, un comando o pídeme migrar un CSV.</div>
@@ -127,11 +127,11 @@ class AiUI {
         }
         box.innerHTML = this.messages.map((m, idx) => {
             if (m.role === 'user') {
-                return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:0.86rem;line-height:1.4;word-break:break-word;">${this.esc(m.text)}</div>`;
+                return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:1.12rem;line-height:1.48;word-break:break-word;">${this.esc(m.text)}</div>`;
             }
             if (m.pending) {
                 const preview = m.action ? this._renderActionPreview(m.action, idx) : '';
-                return `<div style="align-self:flex-start;width:${m.action ? '46%' : 'auto'};max-width:${m.action ? '460px' : '84%'};min-width:${m.action ? '300px' : '0'};box-sizing:border-box;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
+                return `<div style="align-self:flex-start;width:${m.action ? '46%' : 'auto'};max-width:${m.action ? '460px' : '84%'};min-width:${m.action ? '300px' : '0'};box-sizing:border-box;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:1.06rem;line-height:1.45;">
                     <div style="white-space:pre-wrap;">${this.esc(m.text)}</div>
                     ${preview}
                     ${m.action ? `<div style="margin-top:8px;display:flex;gap:6px;">
@@ -140,7 +140,7 @@ class AiUI {
                     </div>` : ''}
                 </div>`;
             }
-            return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:7px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;font-size:0.86rem;line-height:1.45;word-break:break-word;">${this.esc(m.text)}</div>`;
+            return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:7px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;font-size:1.12rem;line-height:1.5;word-break:break-word;">${this.esc(m.text)}</div>`;
         }).join('');
         box.querySelectorAll('[data-ai-confirm]').forEach(btn => btn.addEventListener('click', () => this._confirmAction(parseInt(btn.dataset.aiConfirm, 10))));
         box.querySelectorAll('[data-ai-cancel]').forEach(btn => btn.addEventListener('click', () => this._cancelAction(parseInt(btn.dataset.aiCancel, 10))));
@@ -396,16 +396,16 @@ class AiUI {
         const renderEditor = (f, extra = '') => {
             let editor;
             if (f.type === 'select') {
-                editor = `<select id="ai-field-input" class="form-input" style="padding:4px 6px;font-size:0.78rem;min-width:90px;flex:1;">${(f.options || []).map(o => `<option value="${this.esc(String(o.value))}" ${String(f.value ?? '') === String(o.value) ? 'selected' : ''}>${this.esc(o.label)}</option>`).join('')}</select>`;
+                editor = `<select id="ai-field-input" class="form-input" style="padding:5px 7px;font-size:0.95rem;min-width:90px;flex:1;">${(f.options || []).map(o => `<option value="${this.esc(String(o.value))}" ${String(f.value ?? '') === String(o.value) ? 'selected' : ''}>${this.esc(o.label)}</option>`).join('')}</select>`;
             } else {
                 const inputType = f.type === 'number' ? 'number' : (f.type === 'datetime-local' ? 'datetime-local' : 'text');
-                editor = `<input id="ai-field-input" class="form-input" type="${inputType}" ${f.type === 'number' ? 'step="any"' : ''} value="${this.esc(f.editValue ?? '')}" style="padding:4px 6px;font-size:0.78rem;min-width:90px;flex:1;" />`;
+                editor = `<input id="ai-field-input" class="form-input" type="${inputType}" ${f.type === 'number' ? 'step="any"' : ''} value="${this.esc(f.editValue ?? '')}" style="padding:5px 7px;font-size:0.95rem;min-width:90px;flex:1;" />`;
             }
             return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--bg-secondary,rgba(127,127,127,.08));border:1px solid var(--primary,#2563eb);border-radius:6px;padding:3px 5px;${extra}">
-                <span style="font-size:0.65rem;color:var(--text-muted);min-width:82px;flex:0 0 82px;">${this.esc(f.label)}</span>
+                <span style="font-size:0.84rem;color:var(--text-muted);min-width:104px;flex:0 0 104px;">${this.esc(f.label)}</span>
                 ${editor}
-                <button type="button" class="btn btn-primary btn-sm" data-ai-field-save="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Guardar cambio" style="padding:2px 6px;font-size:0.72rem;">✓</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-ai-field-cancel="${idx}" title="Cancelar edición" style="padding:2px 6px;font-size:0.72rem;">✕</button>
+                <button type="button" class="btn btn-primary btn-sm" data-ai-field-save="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Guardar cambio" style="padding:2px 7px;font-size:0.82rem;">✓</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-ai-field-cancel="${idx}" title="Cancelar edición" style="padding:2px 7px;font-size:0.82rem;">✕</button>
             </div>`;
         };
         const renderRow = (f) => {
@@ -414,10 +414,10 @@ class AiUI {
             const empty = valTxt === '—';
             return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:5px;background:var(--bg-secondary,rgba(127,127,127,.05));border:1px solid var(--border-color);border-radius:6px;padding:2px 5px;">
                 <div style="display:flex;align-items:baseline;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere;">
-                    <span style="font-size:0.65rem;color:var(--text-muted);min-width:92px;flex:0 0 92px;line-height:1.2;">${this.esc(f.label)}</span>
-                    <span style="font-size:0.77rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.28;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
+                    <span style="font-size:0.84rem;color:var(--text-muted);min-width:120px;flex:0 0 120px;line-height:1.25;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.98rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.35;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
                 </div>
-                ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 5px;font-size:0.70rem;line-height:1;flex:0 0 auto;">✏️</button>`}
+                ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:3px 6px;font-size:0.78rem;line-height:1;flex:0 0 auto;">✏️</button>`}
             </div>`;
         };
         const renderChecklistGrid = (items) => {
@@ -427,13 +427,13 @@ class AiUI {
                 const empty = valTxt === '—';
                 const color = empty ? 'var(--text-muted)' : (f.value === 'true' ? '#16a34a' : (f.value === 'false' ? '#dc2626' : 'var(--text-primary)'));
                 return `<div style="display:flex;align-items:center;gap:3px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:5px;padding:2px 4px;min-width:0;">
-                    <span style="font-size:0.64rem;color:var(--text-muted);line-height:1.15;flex:1;min-width:0;overflow-wrap:anywhere;">${this.esc(f.label)}</span>
-                    <span style="font-size:0.67rem;font-weight:600;color:${color};white-space:nowrap;line-height:1.15;">${empty ? '—' : this.esc(valTxt)}</span>
-                    ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:1px 4px;font-size:0.66rem;line-height:1;flex:0 0 auto;">✏️</button>`}
+                    <span style="font-size:0.81rem;color:var(--text-muted);line-height:1.2;flex:1;min-width:0;overflow-wrap:anywhere;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.84rem;font-weight:600;color:${color};white-space:nowrap;line-height:1.2;">${empty ? '—' : this.esc(valTxt)}</span>
+                    ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 4px;font-size:0.72rem;line-height:1;flex:0 0 auto;">✏️</button>`}
                 </div>`;
             }).join('');
             return `<div style="border:1px solid var(--border-color);border-radius:7px;padding:4px;background:var(--bg-secondary,rgba(127,127,127,.04));">
-                <div style="font-size:0.65rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:0 1px 3px;">🔧 Diagnóstico hardware / checklist</div>
+                <div style="font-size:0.76rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:0 1px 4px;">🔧 Diagnóstico hardware / checklist</div>
                 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;">${cells}</div>
             </div>`;
         };
@@ -449,7 +449,7 @@ class AiUI {
             if (f.section && /checklist/i.test(f.section)) continue;
             flushChecklist();
             if (f.section) {
-                blocks.push(`<div style="font-size:0.67rem;font-weight:700;color:var(--text-muted);margin:5px 0 1px;text-transform:uppercase;letter-spacing:.03em;">${this.esc(f.section)}</div>`);
+                blocks.push(`<div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin:6px 0 1px;text-transform:uppercase;letter-spacing:.03em;">${this.esc(f.section)}</div>`);
             } else {
                 blocks.push(renderRow(f));
             }
@@ -457,8 +457,8 @@ class AiUI {
         flushChecklist();
         return `<div style="margin-top:7px;border-top:1px dashed var(--border-color);padding-top:6px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
-                <span style="font-size:0.70rem;font-weight:700;color:var(--text-secondary);">📋 Vista previa · revisa los datos antes de confirmar</span>
-                <span style="font-size:0.64rem;color:var(--text-muted);">✏️ editar campo</span>
+                <span style="font-size:0.90rem;font-weight:700;color:var(--text-secondary);">📋 Vista previa · revisa los datos antes de confirmar</span>
+                <span style="font-size:0.80rem;color:var(--text-muted);">✏️ editar campo</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:3px;">${blocks.join('')}</div>
         </div>`;
