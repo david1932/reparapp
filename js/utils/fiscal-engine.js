@@ -194,12 +194,16 @@ class FiscalEngine {
         return Math.round((utc2 - utc1) / 86400000) + 1;
     }
 
+    static _cuotaAnualBase(asset) {
+        return FiscalEngine.valorAmortizable(asset) * (FiscalEngine._porcentajeAnual(asset) / 100);
+    }
+
     static _cuotaEntre(asset, desde, hasta) {
         const dias = FiscalEngine._diasNaturales(desde, hasta);
         if (dias <= 0) return 0;
-        const valor = FiscalEngine.valorAmortizable(asset);
-        const pct = FiscalEngine._porcentajeAnual(asset);
-        return (valor * (pct / 100) / 365) * dias;
+        const anual = FiscalEngine._cuotaAnualBase(asset);
+        // Un año natural completo (incluido bisiesto) nunca supera la cuota anual lineal.
+        return dias >= 365 ? anual : (anual / 365) * dias;
     }
 
     static _acumuladoAntesDe(asset, year) {
@@ -999,3 +1003,4 @@ class FiscalEngine {
 }
 
 window.FiscalEngine = FiscalEngine;
+if (typeof module !== 'undefined' && module.exports) module.exports = FiscalEngine;
