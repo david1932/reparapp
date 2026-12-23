@@ -805,10 +805,55 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             const pinM = rawTrim.match(/\b(?:pin|patron|patrón|contrasena|contraseña|clave)\s*[:=]?\s*([^\s,;]+)/i);
             const garM = rawTrim.match(/\b(?:garantia|garantía)[^0-9]{0,12}(\d{1,2})\s*(?:meses?)?\b/i) || rawTrim.match(/\b(\d{1,2})\s*meses?\s*(?:de\s*)?garantia/i);
             const precioM = rawTrim.match(/\b(?:precio|presupuesto|total|coste|mano\s+de\s+obra)\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?)?/i);
-            const maxM = rawTrim.match(/\bpresupuesto\s+m[aá]ximo\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)/i);
+            const maxM = rawTrim.match(/\bpresupuesto\s+m[aá]ximo\s*(?:de)?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?)?/i);
+            // Diagnóstico hardware: captura texto y checklist por componente (igual que Android)
+            let diagnosticoRaw = '';
+            const diagM = rawTrim.match(/\b(?:diagnostico|diagnóstico)(?:\s+(?:de\s+)?(?:hardware|hw))?\s*[:=]?\s*(.+?)(?=\s+(?:accesorios?|notas?|garantia|garantía|presupuesto\s+m[aá]ximo|color|pin|patr[oó]n|contrasen[nñ]a|clave|imei|precio|mano\s+de\s+obra|para|cliente)\b|$)/i);
+            if (diagM) diagnosticoRaw = diagM[1].trim();
+            const diagAlias = [
+                ['screen', /(pantalla|screen)/i], ['touch', /(t[aá]ctil|touch)/i], ['speaker', /(altavoz|altavoces|speaker)/i],
+                ['mic', /(micr[oó]fono|microfono|mic)/i], ['buttons', /(botones|bot[oó]n|buttons)/i],
+                ['back_camera', /(c[aá]mara\s+trasera|camara\s+trasera|back_camera)/i], ['front_camera', /(c[aá]mara\s+frontal|camara\s+frontal|front_camera)/i],
+                ['wifi', /(wifi|wi-?fi)/i], ['bluetooth', /(bluetooth)/i], ['battery', /(bater[ií]a|bateria|battery)/i],
+                ['charging_port', /(puerto\s+de\s+carga|conector\s+de\s+carga|puerto\s+carga|carga)/i], ['earpiece', /(auricular|earpiece)/i],
+                ['vibration', /(vibraci[oó]n|vibracion|vibration)/i], ['flash', /(flash|linterna)/i], ['sensors', /(sensores|sensors)/i],
+                ['back_cover', /(tapa\s+trasera|tapa|carcasa|back_cover)/i]
+            ];
+            const checklist = {};
+            if (diagnosticoRaw) {
+                const valorRe = /(ok|bien|funciona|correct[oa]|bueno|buena|falla|fallo|mal|rota?|roto|averiad[oa]|no\s+funciona|ko)/i;
+                // Parsear por segmentos separados por coma, punto y coma, punto o " y "
+                const segments = diagnosticoRaw.split(/\s*[,;.]\s*|\s+y\s+/i).filter(Boolean);
+                for (const seg of segments) {
+                    const alias = diagAlias.find(([k, re]) => re.test(seg));
+                    const vm = seg.match(valorRe);
+                    if (!alias || !vm) continue;
+                    const okVal = /^(ok|bien|funciona|correct|buen)/i.test(vm[1]);
+                    checklist[alias[0]] = okVal;
+                }
+                // Si no había separadores claros, buscar pares componente+estado en todo el texto
+                if (!Object.keys(checklist).length) {
+                    for (const [key, re] of diagAlias) {
+                        const re2 = new RegExp(re.source + '\\s*[:=]?\\s*(ok|bien|funciona|correct[oa]|falla|fallo|mal|rota?|roto|averiad[oa]|no\\s+funciona|ko)', 'i');
+                        const mm = diagnosticoRaw.match(re2);
+                        if (mm) checklist[key] = /^(ok|bien|funciona|correct)/i.test(mm[1]);
+                    }
+                }
+            }
+            // Accesorios: frase etiquetada o palabras sueltas
+            const accFraseM = rawTrim.match(/\baccesorios?\s*[:=]?\s*(.+?)(?=\s+(?:diagnostico|diagnóstico|notas?|garantia|garantía|presupuesto\s+m[aá]ximo|color|pin|patr[oó]n|contrasen[nñ]a|clave|imei|precio|mano\s+de\s+obra|para|cliente)\b|$)/i);
+            const accSource = accFraseM ? accFraseM[1] : rawTrim;
             const accList = [];
-            for (const acc of ['cargador','cable usb','cable','funda','mica','protector de pantalla','auriculares','auricular','teclado','raton','ratón','adaptador','lapiz','lápiz','fuente']) {
-                if (new RegExp('\\b' + acc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(rawTrim)) accList.push(acc);
+            const accSeen = new Set();
+            const accDefs = [
+                ['cargador', /(cargador|charger)/i], ['cable usb', /(cable\s+usb|cable usb|usb)/i], ['cable', /(cable(?!\s+usb))/i],
+                ['funda', /(funda|case)/i], ['mica', /(mica|protector(?:\s+de\s+pantalla)?|cristal)/i],
+                ['auriculares', /(auriculares|auricular|earphones?)/i], ['teclado', /(teclado|keyboard)/i],
+                ['raton', /(rat[oó]n|mouse)/i], ['adaptador', /(adaptador|adapter)/i], ['lapiz', /(l[aá]piz|stylus)/i],
+                ['fuente', /(fuente|power supply)/i], ['tarjeta sim', /(tarjeta\s+sim|sim)/i], ['microsd', /(microsd|sd)/i]
+            ];
+            for (const [nombre, re] of accDefs) {
+                if (re.test(accSource) && !accSeen.has(nombre)) { accSeen.add(nombre); accList.push(nombre); }
             }
             const notasM = rawTrim.match(/\b(?:notas?|observaciones)\s*[:=]?\s*(.+?)(?=\s+(?:para|cliente|precio|presupuesto|garantia|garantía|color|pin|patron|patrón|contrasena|contraseña|imei)\b|$)/i);
             let body = rawTrim
@@ -822,9 +867,15 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
             if (garM) body = body.replace(garM[0], ' ');
             if (precioM) body = body.replace(precioM[0], ' ');
             if (maxM) body = body.replace(maxM[0], ' ');
+            if (diagM) body = body.replace(diagM[0], ' ');
+            if (accFraseM) body = body.replace(accFraseM[0], ' ');
             if (colorM) body = body.replace(new RegExp('\\b' + colorM[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), ' ');
             if (notasM) body = body.replace(notasM[0], ' ');
-            body = body.replace(/\s+/g, ' ').trim();
+            // quitar nombres de accesorios sueltos que no sean marca/modelo
+            if (!accFraseM && accList.length) {
+                for (const acc of accList) body = body.replace(new RegExp('\\b' + acc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'), ' ');
+            }
+            body = body.replace(/[,;:]+/g, ' ').replace(/\b(?:imei|color|garant[ií]a|precio|presupuesto\s+m[aá]ximo|accesorios?|diagnostico|diagnóstico|hardware|hw)\b/gi, ' ').replace(/\s+/g, ' ').trim();
             const client = this._matchClientFromText(rawTrim, clientes);
             if (client) {
                 const full = `${client.nombre || ''} ${client.apellidos || client.apellido || ''}`.trim();
@@ -836,6 +887,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                         .replace(/\s+/g, ' ').trim();
                 }
             }
+            body = body.replace(/[,;:]+/g, ' ').replace(/\b(?:imei|color|garant[ií]a|precio|presupuesto\s+m[aá]ximo|accesorios?|diagnostico|diagnóstico|hardware|hw)\b/gi, ' ').replace(/\s+/g, ' ').trim();
             const problems = [
                 /(?:pantalla\s+(?:rota|roto|partida|dañada|danada)|cambiar\s+(?:la\s+)?pantalla|pantalla)/i,
                 /(?:cambiar\s+(?:la\s+)?bater[ií]a|bater[ií]a|bateria)/i,
@@ -915,7 +967,8 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 contrasena: pinM ? pinM[1] : '', garantiaMeses: garM ? parseInt(garM[1], 10) : null,
                 precioTotal: precioM ? parseFloat(precioM[1].replace(',', '.')) : null,
                 presupuestoMaximo: maxM ? parseFloat(maxM[1].replace(',', '.')) : null,
-                accesorios: accList, notas: notasM ? notasM[1].trim() : ''
+                accesorios: accList, checklist, diagnosticoResumen: diagnosticoRaw,
+                notas: notasM ? notasM[1].trim() : ''
             };
             return { client, payload };
         }
@@ -1162,7 +1215,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
 
             // Crear factura / presupuesto
             const docVerb = /\b(crea(?:me)?|crear|creo|haz(?:me)?|hacer|emite|emitir|genera|generar|nuevo|nueva|alta|prepara|preparar)\b/i.test(n);
-            const isBudgetDoc = /\bpresupuestos?\b/i.test(n) && docVerb;
+            const isBudgetDoc = /\bpresupuestos?\b(?!\s+m[aá]ximo)/i.test(n) && docVerb;
             const isInvoiceDoc = /\bfacturas?\b/i.test(n) && !isBudgetDoc && docVerb;
             if (isBudgetDoc || isInvoiceDoc) {
                 const d = await this.loadData();
@@ -1498,8 +1551,25 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                         marca: p.marca || '', modelo: p.modelo || '', problema: p.problema || 'Revisar',
                         imei: p.imei || '', imei_serial: p.imei || '', imeiSerial: p.imei || '',
                         color: p.color || null, contrasena: p.contrasena || '', pin: p.contrasena || '',
-                        accesorios_entregados: Array.isArray(p.accesorios) ? p.accesorios.join(', ') : (p.accesorios || ''),
+                        accesorios_entregados: (() => {
+                            const list = Array.isArray(p.accesorios) ? p.accesorios : String(p.accesorios || '').split(',').map(x => x.trim()).filter(Boolean);
+                            if (!list.length) return null;
+                            const obj = {}; list.forEach(a => { obj[String(a).toLowerCase().replace(/\s+/g, '_')] = true; });
+                            return JSON.stringify(obj);
+                        })(),
+                        accesoriosEntregados: (() => {
+                            const list = Array.isArray(p.accesorios) ? p.accesorios : String(p.accesorios || '').split(',').map(x => x.trim()).filter(Boolean);
+                            if (!list.length) return null;
+                            const obj = {}; list.forEach(a => { obj[String(a).toLowerCase().replace(/\s+/g, '_')] = true; });
+                            return JSON.stringify(obj);
+                        })(),
                         presupuesto_maximo_autorizado: p.presupuestoMaximo != null ? p.presupuestoMaximo : null,
+                        presupuestoMaximoAutorizado: p.presupuestoMaximo != null ? p.presupuestoMaximo : null,
+                        checklist: p.checklist || {},
+                        diagnostico_hw: p.diagnosticoResumen || (p.checklist && Object.keys(p.checklist).length ? JSON.stringify(p.checklist) : null),
+                        diagnosticoHw: p.diagnosticoResumen || (p.checklist && Object.keys(p.checklist).length ? JSON.stringify(p.checklist) : null),
+                        diagnostico_resumen: p.diagnosticoResumen || '',
+                        garantia_meses: garantia,
                         notas: p.notas || '',
                         estado: 'recibido', precio: precioTotal, precio_final: precioTotal, mano_obra: precioTotal,
                         fecha_creacion: now, fecha_entrega: null, telefono: p.telefono || '',
