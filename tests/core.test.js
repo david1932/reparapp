@@ -74,4 +74,8 @@ test('Enlace de seguimiento usa el mismo default canónico que Android', () => {
     assert.equal(TrackingLink.resolve('http://127.0.0.1:3456/tracking.html'), canonical);
     assert.equal(TrackingLink.resolve('https://mi-taller.es/track/'), 'https://mi-taller.es/track/');
     assert.equal(TrackingLink.build('https://reparapp-track.pages.dev/track.html', 'rep-1'), canonical + '?id=rep-1');
+    assert.equal(
+        TrackingLink.simplify(canonical + '?id=rep-1&u=ZW5jb2RlZA%3D%3D&k=Y2xhdmU%3D'),
+        canonical + '?id=rep-1'
+    );
 });

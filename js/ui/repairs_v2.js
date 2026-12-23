@@ -500,19 +500,6 @@ class RepairsUI {
             const separator = this.trackingUrl.includes('?') ? '&' : '?';
             trackUrl = `${this.trackingUrl}${separator}id=${reparacion.id}`;
 
-            // UNIVERSAL TRACKING: Enviar credenciales (Base64) para que el hosting central funcione
-            const sUrl = window.supabaseClient?.url;
-            const sKey = window.supabaseClient?.anonKey;
-            if (sUrl && sKey && sUrl !== '' && sKey !== '') {
-                try {
-                    // Usar encodeURIComponent para evitar que caracteres + y / rompan la URL
-                    const uEncoded = encodeURIComponent(btoa(sUrl));
-                    const kEncoded = encodeURIComponent(btoa(sKey));
-                    trackUrl += `&u=${uEncoded}&k=${kEncoded}`;
-                } catch (e) {
-                    console.warn('Could not encode credentials for tracking URL');
-                }
-            }
         }
 
         let whatsappLink = '';
@@ -893,18 +880,6 @@ class RepairsUI {
         const separator = trackUrl.includes('?') ? '&' : '?';
         trackUrl += `${separator}id=${reparacion.id}`;
 
-        // UNIVERSAL TRACKING: Enviar credenciales (Base64) para que el hosting funcione dinámicamente
-        const sUrl = window.supabaseClient?.url;
-        const sKey = window.supabaseClient?.anonKey;
-        if (sUrl && sKey && sUrl !== '' && sKey !== '') {
-            try {
-                const uEncoded = encodeURIComponent(btoa(sUrl));
-                const kEncoded = encodeURIComponent(btoa(sKey));
-                trackUrl += `&u=${uEncoded}&k=${kEncoded}`;
-            } catch (e) {
-                console.warn('Could not encode credentials for tracking URL');
-            }
-        }
 
         try {
             await navigator.clipboard.writeText(trackUrl);
@@ -2970,13 +2945,6 @@ class RepairsUI {
         let trackUrl = this.trackingUrl || (window.TrackingLink?.DEFAULT || 'https://reparapp-track.pages.dev/track.html');
         const separator = trackUrl.includes('?') ? '&' : '?';
         trackUrl += `${separator}id=${rep.id}`;
-        const sUrl = window.supabaseClient?.url;
-        const sKey = window.supabaseClient?.anonKey;
-        if (sUrl && sKey && sUrl !== '' && sKey !== '') {
-            try {
-                trackUrl += `&u=${encodeURIComponent(btoa(sUrl))}&k=${encodeURIComponent(btoa(sKey))}`;
-            } catch (e) { /* ignore */ }
-        }
 
         const defaults = {
             pendiente: i18n.t('tpl_default_reception'),

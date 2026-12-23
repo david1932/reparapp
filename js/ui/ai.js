@@ -22,6 +22,24 @@ class AiUI {
         return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     }
 
+    _simplifyTrackingUrls(text) {
+        const s = String(text == null ? '' : text);
+        return s.replace(/https?:\/\/[^\s<>"']+/g, (rawUrl) => {
+            if (!/track(?:ing)?\.html/i.test(rawUrl)) return rawUrl;
+            try {
+                if (window.TrackingLink && typeof window.TrackingLink.simplify === 'function') {
+                    return window.TrackingLink.simplify(rawUrl);
+                }
+                const u = new URL(rawUrl);
+                u.searchParams.delete('u');
+                u.searchParams.delete('k');
+                return u.toString();
+            } catch (_) {
+                return rawUrl.replace(/([?&])(?:u|k)=[^&\s]*/gi, '$1').replace(/[?&]+$/, '');
+            }
+        });
+    }
+
     toast(msg, type = 'info') {
         if (window.app && window.app.showToast) window.app.showToast(msg, type);
     }
@@ -127,12 +145,12 @@ class AiUI {
         }
         box.innerHTML = this.messages.map((m, idx) => {
             if (m.role === 'user') {
-                return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:1.12rem;line-height:1.48;word-break:break-word;">${this.esc(m.text)}</div>`;
+                return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:1.12rem;line-height:1.48;word-break:break-word;">${this.esc(this._simplifyTrackingUrls(m.text))}</div>`;
             }
             if (m.pending) {
                 const preview = m.action ? this._renderActionPreview(m.action, idx) : '';
                 return `<div style="align-self:flex-start;width:${m.action ? '46%' : 'auto'};max-width:${m.action ? '460px' : '84%'};min-width:${m.action ? '300px' : '0'};box-sizing:border-box;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:1.06rem;line-height:1.45;">
-                    <div style="white-space:pre-wrap;">${this.esc(m.text)}</div>
+                    <div style="white-space:pre-wrap;">${this.esc(this._simplifyTrackingUrls(m.text))}</div>
                     ${preview}
                     ${m.action ? `<div style="margin-top:8px;display:flex;gap:6px;">
                         <button type="button" class="btn btn-primary btn-sm" data-ai-confirm="${idx}">✅ Confirmar</button>
@@ -140,7 +158,7 @@ class AiUI {
                     </div>` : ''}
                 </div>`;
             }
-            return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:7px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;font-size:1.12rem;line-height:1.5;word-break:break-word;">${this.esc(m.text)}</div>`;
+            return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:7px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;font-size:1.12rem;line-height:1.5;word-break:break-word;">${this.esc(this._simplifyTrackingUrls(m.text))}</div>`;
         }).join('');
         box.querySelectorAll('[data-ai-confirm]').forEach(btn => btn.addEventListener('click', () => this._confirmAction(parseInt(btn.dataset.aiConfirm, 10))));
         box.querySelectorAll('[data-ai-cancel]').forEach(btn => btn.addEventListener('click', () => this._cancelAction(parseInt(btn.dataset.aiCancel, 10))));
@@ -417,7 +435,7 @@ class AiUI {
             return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:5px;background:var(--bg-secondary,rgba(127,127,127,.05));border:1px solid var(--border-color);border-radius:6px;padding:2px 5px;">
                 <div style="display:flex;align-items:baseline;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere;">
                     <span style="font-size:0.84rem;color:var(--text-muted);min-width:120px;flex:0 0 120px;line-height:1.25;">${this.esc(f.label)}</span>
-                    <span style="font-size:0.98rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.35;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
+                    <span style="font-size:0.98rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.35;word-break:break-word;white-space:pre-wrap;">${this.esc(this._simplifyTrackingUrls(valTxt))}</span>
                 </div>
                 ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:3px 6px;font-size:0.78rem;line-height:1;flex:0 0 auto;">✏️</button>`}
             </div>`;

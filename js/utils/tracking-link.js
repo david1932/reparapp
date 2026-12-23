@@ -23,7 +23,19 @@
         const sep = base.includes('?') ? '&' : '?';
         return `${base}${sep}id=${encodeURIComponent(String(id == null ? '' : id))}`;
     }
-    const api = { DEFAULT, resolve, build };
+    function simplify(raw) {
+        const value = String(raw == null ? '' : raw).trim();
+        if (!value) return '';
+        try {
+            const u = new URL(value);
+            u.searchParams.delete('u');
+            u.searchParams.delete('k');
+            return u.toString();
+        } catch (_) {
+            return value.replace(/([?&])(?:u|k)=[^&\s]*/gi, '$1').replace(/[?&]+$/, '');
+        }
+    }
+    const api = { DEFAULT, resolve, build, simplify };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof window !== 'undefined') window.TrackingLink = api;
 })();
