@@ -601,7 +601,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 if (!found.length) return { error: `No encuentro «${q}» en el inventario. Créalo con «crea repuesto ${q} coste 10 venta 20 stock 5».` };
                 if (found.length > 1) return { error: `Hay varios: ${found.slice(0, 3).map(p => p.nombre || p.name).join(', ')}. Dime el nombre exacto.` };
                 const p = found[0];
-                return { action: { type: 'stock_add', label: `Sumar ${cantidad} a ${p.nombre || p.name}`, payload: { productId: p.id, cantidad } } };
+                return { action: { type: 'stock_add', label: `Sumar ${cantidad} a ${p.nombre || p.name}`, payload: { productId: p.id, productoNombre: p.nombre || p.name || '', cantidad } } };
             }
             if (/\b(crea(?:r)?|nuevo|nueva|alta)\b/.test(n) && /\b(repuesto|producto|articulo|artículo|pieza|item)\b/.test(n)) {
                 const nameM = raw.match(/^(?:crea(?:r)?|nuevo|nueva|alta)\s+(?:un\s+|una\s+)?(?:repuesto|producto|articulo|artículo|pieza|item)\s+(.+?)(?=\s+(?:coste|costo|compra|venta|pvp|precio|stock|cantidad|minimo|mínimo|alerta)\b|$)/i);
@@ -623,7 +623,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 if (piezas.length > 1) return { error: `Hay varias piezas: ${piezas.slice(0, 3).map(p => p.nombre || p.name).join(', ')}.` };
                 if (!rep) return { error: `No encuentro la reparación «${m[3].trim()}».` };
                 const p = piezas[0];
-                return { action: { type: 'assign_piece', label: `Asignar ${cantidad} × ${p.nombre || p.name} a ${rep.marca || ''} ${rep.modelo || ''}`.trim(), payload: { productId: p.id, repairId: rep.id, cantidad } } };
+                return { action: { type: 'assign_piece', label: `Asignar ${cantidad} × ${p.nombre || p.name} a ${rep.marca || ''} ${rep.modelo || ''}`.trim(), payload: { productId: p.id, repairId: rep.id, piezaNombre: p.nombre || p.name || '', reparacionNombre: `${rep.marca || ''} ${rep.modelo || ''}`.trim(), cantidad } } };
             }
             return null;
         }
@@ -1127,15 +1127,15 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 if (ed) {
                     if (ed.type === 'price') {
                         const repName = `${ed.repair.marca || ''} ${ed.repair.modelo || ''}`.trim() || 'reparación';
-                        return { type: 'action', action: { type: 'edit_repair_price', label: `Cambiar precio de ${repName} a ${money(ed.precio)} €`, payload: { repairId: ed.repair.id, precio: ed.precio } } };
+                        return { type: 'action', action: { type: 'edit_repair_price', label: `Cambiar precio de ${repName} a ${money(ed.precio)} €`, payload: { repairId: ed.repair.id, equipoNombre: repName, precio: ed.precio } } };
                     }
                     if (ed.type === 'note') {
                         const repName = `${ed.repair.marca || ''} ${ed.repair.modelo || ''}`.trim() || 'reparación';
-                        return { type: 'action', action: { type: 'edit_repair_note', label: `Añadir nota a ${repName}: «${ed.texto}»`, payload: { repairId: ed.repair.id, texto: ed.texto } } };
+                        return { type: 'action', action: { type: 'edit_repair_note', label: `Añadir nota a ${repName}: «${ed.texto}»`, payload: { repairId: ed.repair.id, equipoNombre: repName, texto: ed.texto } } };
                     }
                     if (ed.type === 'contact') {
                         const cliName = `${ed.cliente.nombre || ''} ${ed.cliente.apellidos || ed.cliente.apellido || ''}`.trim();
-                        return { type: 'action', action: { type: 'edit_client_contact', label: `Cambiar ${ed.campo} de ${cliName} a ${ed.valor}`, payload: { clienteId: ed.cliente.id, campo: ed.campo, valor: ed.valor } } };
+                        return { type: 'action', action: { type: 'edit_client_contact', label: `Cambiar ${ed.campo} de ${cliName} a ${ed.valor}`, payload: { clienteId: ed.cliente.id, clienteNombre: cliName, campo: ed.campo, valor: ed.valor } } };
                     }
                 }
             }
@@ -1189,7 +1189,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                 const d = await this.loadData();
                 const cli = d.clientes.find(c => norm(this.clientName(c)).includes(norm(target).split(' ')[0])) || null;
                 if (!cli || !cli.telefono) return { type: 'answer', answer: `No encontré un cliente con teléfono que coincida con «${target}».` };
-                return { type: 'action', action: { type: 'whatsapp', label: `Enviar WhatsApp a ${this.clientName(cli)} (${cli.telefono}): «${msg}»`, payload: { phone: cli.telefono, message: msg } } };
+                return { type: 'action', action: { type: 'whatsapp', label: `Enviar WhatsApp a ${this.clientName(cli)} (${cli.telefono}): «${msg}»`, payload: { phone: cli.telefono, clienteNombre: this.clientName(cli), message: msg } } };
             }
 
             // Cambiar estado
@@ -1210,7 +1210,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                     return eq && norm(this.clientName(cli)).includes(norm(clientQ).split(' ')[0]);
                 });
                 if (!match) return { type: 'answer', answer: `No encontré una reparación abierta que coincida con «${deviceQ}${clientQ ? ' de ' + clientQ : ''}».` };
-                return { type: 'action', action: { type: 'change_status', label: `Cambiar ${this.deviceName(match)} a estado ${estadoLabel(estado)}`, payload: { repairId: match.id, estado } } };
+                return { type: 'action', action: { type: 'change_status', label: `Cambiar ${this.deviceName(match)} a estado ${estadoLabel(estado)}`, payload: { repairId: match.id, equipoNombre: this.deviceName(match), estado } } };
             }
 
             // Crear factura / presupuesto
@@ -1312,7 +1312,7 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
                         const general = (d.clientes || []).find(c => String(c.id) === 'CLIENTE_GENERAL');
                         clientId = general ? general.id : null;
                     }
-                    const payload = { ...parsed.payload, cliente_id: clientId, telefono: parsed.payload.telefono || '' };
+                    const payload = { ...parsed.payload, cliente_id: clientId, clienteNombre: cli ? `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim() : '', telefono: parsed.payload.telefono || '' };
                     const cliName = cli ? `${cli.nombre || ''} ${cli.apellidos || cli.apellido || ''}`.trim() : '';
                     return { type: 'action', action: { type: 'create_repair', label: `Crear reparación: ${payload.marca} ${payload.modelo} — ${payload.problema}${cliName ? ' (' + cliName + ')' : ''}`, payload } };
                 }

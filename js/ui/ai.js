@@ -15,6 +15,7 @@ class AiUI {
         this.lastReceipt = null;
         this.scanImageDataUrl = null;
         this._listening = false;
+        this._editingField = null;
     }
 
     esc(v) {
@@ -129,8 +130,10 @@ class AiUI {
                 return `<div style="align-self:flex-end;max-width:78%;background:var(--primary,#2563eb);color:#fff;padding:7px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;font-size:0.86rem;line-height:1.4;word-break:break-word;">${this.esc(m.text)}</div>`;
             }
             if (m.pending) {
-                return `<div style="align-self:flex-start;max-width:84%;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
+                const preview = m.action ? this._renderActionPreview(m.action, idx) : '';
+                return `<div style="align-self:flex-start;max-width:${m.action ? '92%' : '84%'};background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
                     <div style="white-space:pre-wrap;">${this.esc(m.text)}</div>
+                    ${preview}
                     ${m.action ? `<div style="margin-top:8px;display:flex;gap:6px;">
                         <button type="button" class="btn btn-primary btn-sm" data-ai-confirm="${idx}">✅ Confirmar</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-ai-cancel="${idx}">Cancelar</button>
@@ -141,8 +144,463 @@ class AiUI {
         }).join('');
         box.querySelectorAll('[data-ai-confirm]').forEach(btn => btn.addEventListener('click', () => this._confirmAction(parseInt(btn.dataset.aiConfirm, 10))));
         box.querySelectorAll('[data-ai-cancel]').forEach(btn => btn.addEventListener('click', () => this._cancelAction(parseInt(btn.dataset.aiCancel, 10))));
+        box.querySelectorAll('[data-ai-field-edit]').forEach(btn => btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const idx = parseInt(btn.dataset.aiFieldEdit, 10);
+            const key = btn.dataset.aiFieldKey;
+            this._editingField = { idx, key };
+            this._renderMessages();
+            const inp = document.getElementById('ai-field-input');
+            if (inp) { inp.focus(); if (inp.select) inp.select(); }
+        }));
+        box.querySelectorAll('[data-ai-field-cancel]').forEach(btn => btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            this._editingField = null;
+            this._renderMessages();
+        }));
+        box.querySelectorAll('[data-ai-field-save]').forEach(btn => btn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            await this._saveFieldEdit(parseInt(btn.dataset.aiFieldSave, 10), btn.dataset.aiFieldKey);
+        }));
+        const editInput = document.getElementById('ai-field-input');
+        if (editInput) {
+            editInput.addEventListener('keydown', async (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const st = this._editingField;
+                    if (st) await this._saveFieldEdit(st.idx, st.key);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this._editingField = null;
+                    this._renderMessages();
+                }
+            });
+        }
         box.scrollTop = box.scrollHeight;
     }
+
+    _fmtMoney(v) {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return '—';
+        return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+
+    _fmtDateTime(ms) {
+        const d = new Date(Number(ms));
+        if (!Number.isFinite(d.getTime())) return '—';
+        return d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    _toLocalInput(ms) {
+        const d = new Date(Number(ms));
+        if (!Number.isFinite(d.getTime())) return '';
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    _previewFields(action) {
+        const a = action || {};
+        const p = a.payload || {};
+        const fields = [];
+        const text = (key, label, val, opts = {}) => ({
+            key, label, type: 'text', value: val ?? '',
+            display: (val == null || val === '') ? '—' : String(val),
+            editValue: (val == null) ? '' : String(val), ...opts
+        });
+        const numberField = (key, label, val, opts = {}) => ({
+            key, label, type: 'number', value: val ?? '',
+            display: (val == null || val === '') ? '—' : (opts.money ? this._fmtMoney(val) : `${val}${opts.suffix || ''}`),
+            editValue: (val == null) ? '' : String(val), ...opts
+        });
+        const select = (key, label, val, options, opts = {}) => {
+            const found = options.find(o => String(o.value) === String(val));
+            return { key, label, type: 'select', value: val ?? '', display: found ? found.label : ((val == null || val === '') ? '—' : String(val)), editValue: val == null ? '' : String(val), options, ...opts };
+        };
+        const clientField = (val) => text('cliente', 'Cliente', val || '—', { allowClient: true });
+        const checklistLabels = [
+            ['screen', 'Pantalla'], ['touch', 'Táctil'], ['speaker', 'Altavoz'], ['mic', 'Micrófono'],
+            ['buttons', 'Botones'], ['back_camera', 'Cámara trasera'], ['front_camera', 'Cámara frontal'],
+            ['wifi', 'WiFi'], ['bluetooth', 'Bluetooth'], ['battery', 'Batería'],
+            ['charging_port', 'Puerto de carga'], ['earpiece', 'Auricular'], ['vibration', 'Vibración'],
+            ['flash', 'Flash / Linterna'], ['sensors', 'Sensores'], ['back_cover', 'Tapa trasera']
+        ];
+
+        if (a.type === 'create_client') {
+            fields.push(
+                text('nombre', 'Nombre', p.nombre), text('apellidos', 'Apellidos', p.apellidos),
+                text('telefono', 'Teléfono', p.telefono), text('dni', 'DNI / NIF', p.dni),
+                text('email', 'Email', p.email), text('tipoVia', 'Tipo de vía', p.tipoVia || p.tipo_via || ''),
+                text('direccion', 'Dirección', p.direccion), text('cp', 'Código postal', p.cp),
+                text('notas', 'Notas', p.notas)
+            );
+            return fields;
+        }
+        if (a.type === 'create_repair') {
+            const cli = p.clienteNombre || '';
+            fields.push(
+                clientField(cli),
+                select('tipoDispositivo', 'Tipo de dispositivo', p.tipoDispositivo || p.dispositivo || 'movil', [
+                    { value: 'movil', label: 'Móvil' }, { value: 'tablet', label: 'Tablet' },
+                    { value: 'ordenador', label: 'Ordenador / Portátil' }, { value: 'consola', label: 'Consola' }
+                ]),
+                text('marca', 'Marca', p.marca), text('modelo', 'Modelo', p.modelo),
+                text('problema', 'Problema / avería', p.problema), text('color', 'Color', p.color),
+                text('imei', 'IMEI / Nº serie', p.imei), text('contrasena', 'Contraseña / PIN / Patrón', p.contrasena),
+                numberField('garantiaMeses', 'Garantía', p.garantiaMeses, { suffix: ' meses', integer: true }),
+                numberField('precioTotal', 'Precio total', p.precioTotal, { money: true }),
+                numberField('presupuestoMaximo', 'Presupuesto máximo autorizado', p.presupuestoMaximo, { money: true }),
+                text('accesorios', 'Accesorios entregados', Array.isArray(p.accesorios) ? p.accesorios.join(', ') : (p.accesorios || ''), { isList: true }),
+                text('diagnosticoResumen', 'Diagnóstico hardware (resumen)', p.diagnosticoResumen),
+                { section: '🔧 Checklist de recepción' }
+            );
+            const chk = (p.checklist && typeof p.checklist === 'object') ? p.checklist : {};
+            for (const [ck, label] of checklistLabels) {
+                const has = Object.prototype.hasOwnProperty.call(chk, ck);
+                const val = has ? String(!!chk[ck]) : '';
+                fields.push(select(`checklist.${ck}`, label, val, [
+                    { value: '', label: 'Sin revisar' }, { value: 'true', label: '✅ OK' }, { value: 'false', label: '❌ FALLA' }
+                ]));
+            }
+            fields.push(text('telefono', 'Teléfono de contacto', p.telefono), text('notas', 'Notas', p.notas));
+            return fields;
+        }
+        if (a.type === 'create_invoice' || a.type === 'create_budget') {
+            const esFactura = a.type === 'create_invoice';
+            fields.push(
+                clientField(p.clienteNombre || ''),
+                text('numero', esFactura ? 'Número de factura' : 'Número de presupuesto', p.numero),
+                text('concepto', 'Concepto', p.concepto || (p.lineas && p.lineas[0] && (p.lineas[0].descripcion || p.lineas[0].concepto)) || ''),
+                numberField('base', 'Base imponible', p.base, { money: true }),
+                numberField('porcentajeIVA', '% IVA', p.porcentajeIVA ?? 21, { suffix: ' %' }),
+                numberField('iva', 'IVA', p.iva, { money: true }),
+                numberField('total', 'Total', p.total, { money: true }),
+                text('notas', 'Notas', p.notas)
+            );
+            return fields;
+        }
+        if (a.type === 'create_appointment') {
+            fields.push(
+                clientField(p.clienteNombre || ''),
+                { key: 'inicio', label: 'Fecha y hora', type: 'datetime-local', value: p.inicio, display: this._fmtDateTime(p.inicio), editValue: this._toLocalInput(p.inicio) },
+                numberField('duracionMinutos', 'Duración', p.duracionMinutos ?? 60, { suffix: ' min', integer: true }),
+                text('servicio', 'Servicio', p.servicio)
+            );
+            return fields;
+        }
+        if (a.type === 'caja_operacion') {
+            fields.push(
+                select('accion', 'Operación', p.accion, [
+                    { value: 'abrir', label: 'Abrir caja' }, { value: 'cerrar', label: 'Cerrar caja' },
+                    { value: 'retirar', label: 'Retirar de caja' }, { value: 'ingresar', label: 'Ingresar en caja' }
+                ]),
+                numberField('importe', 'Importe', p.importe, { money: true })
+            );
+            return fields;
+        }
+        if (a.type === 'stock_add') {
+            fields.push(
+                text('productoNombre', 'Artículo', p.productoNombre || '', { readonly: true }),
+                numberField('cantidad', 'Cantidad a sumar', p.cantidad, { integer: true })
+            );
+            return fields;
+        }
+        if (a.type === 'product_create') {
+            fields.push(
+                text('nombre', 'Nombre del artículo', p.nombre),
+                numberField('coste', 'Coste', p.coste, { money: true }),
+                numberField('venta', 'Precio de venta', p.venta, { money: true }),
+                numberField('stock', 'Stock inicial', p.stock, { integer: true }),
+                numberField('stockMinimo', 'Stock mínimo', p.stockMinimo, { integer: true })
+            );
+            return fields;
+        }
+        if (a.type === 'assign_piece') {
+            fields.push(
+                text('piezaNombre', 'Pieza', p.piezaNombre || '', { readonly: true }),
+                text('reparacionNombre', 'Reparación', p.reparacionNombre || '', { readonly: true }),
+                numberField('cantidad', 'Cantidad', p.cantidad, { integer: true })
+            );
+            return fields;
+        }
+        if (a.type === 'checkout_sale') {
+            const items = Array.isArray(p.items) ? p.items : [];
+            fields.push(
+                text('items', 'Artículos', items.map(it => `${it.cantidad || 1} × ${it.nombre || 'Artículo'} (${this._fmtMoney(it.precio)})`).join('\n'), { readonly: true }),
+                select('metodo', 'Método de pago', p.metodo || 'EFECTIVO', [
+                    { value: 'EFECTIVO', label: 'Efectivo' }, { value: 'TARJETA', label: 'Tarjeta' },
+                    { value: 'BIZUM', label: 'Bizum' }, { value: 'TRANSFERENCIA', label: 'Transferencia' }
+                ]),
+                numberField('total', 'Total', p.total, { money: true, readonly: true })
+            );
+            return fields;
+        }
+        if (a.type === 'edit_repair_price') {
+            fields.push(
+                text('equipoNombre', 'Reparación', p.equipoNombre || '', { readonly: true }),
+                numberField('precio', 'Nuevo precio', p.precio, { money: true })
+            );
+            return fields;
+        }
+        if (a.type === 'edit_repair_note') {
+            fields.push(
+                text('equipoNombre', 'Reparación', p.equipoNombre || '', { readonly: true }),
+                text('texto', 'Nota', p.texto)
+            );
+            return fields;
+        }
+        if (a.type === 'edit_client_contact') {
+            fields.push(
+                clientField(p.clienteNombre || ''),
+                select('campo', 'Campo a cambiar', p.campo || 'telefono', [
+                    { value: 'telefono', label: 'Teléfono' }, { value: 'email', label: 'Email' }
+                ]),
+                text('valor', 'Nuevo valor', p.valor)
+            );
+            return fields;
+        }
+        if (a.type === 'create_reminder') {
+            fields.push(
+                text('message', 'Recordatorio', p.message),
+                { key: 'triggerDate', label: 'Fecha y hora', type: 'datetime-local', value: p.triggerDate, display: this._fmtDateTime(p.triggerDate), editValue: this._toLocalInput(p.triggerDate) },
+                text('phone', 'Teléfono', p.phone || '')
+            );
+            return fields;
+        }
+        if (a.type === 'whatsapp') {
+            fields.push(
+                text('clienteNombre', 'Cliente', p.clienteNombre || '', { readonly: true }),
+                text('phone', 'Teléfono', p.phone),
+                text('message', 'Mensaje', p.message)
+            );
+            return fields;
+        }
+        if (a.type === 'change_status') {
+            fields.push(
+                text('equipoNombre', 'Reparación', p.equipoNombre || '', { readonly: true }),
+                select('estado', 'Nuevo estado', p.estado, [
+                    { value: 'recibido', label: 'Recibido' }, { value: 'diagnostico', label: 'Diagnóstico' },
+                    { value: 'en_proceso', label: 'En proceso' }, { value: 'reparando', label: 'Reparando' },
+                    { value: 'listo', label: 'Listo' }, { value: 'entregado', label: 'Entregado' },
+                    { value: 'garantia', label: 'Garantía' }, { value: 'cancelado', label: 'Cancelado' }
+                ])
+            );
+            return fields;
+        }
+        return fields;
+    }
+
+    _renderActionPreview(action, idx) {
+        const fields = this._previewFields(action);
+        if (!fields || !fields.length) return '';
+        const rows = fields.map(f => {
+            if (f.section) {
+                return `<div style="font-size:0.69rem;font-weight:700;color:var(--text-muted);margin:6px 0 1px;text-transform:uppercase;letter-spacing:.03em;">${this.esc(f.section)}</div>`;
+            }
+            const editing = this._editingField && this._editingField.idx === idx && this._editingField.key === f.key;
+            if (editing) {
+                let editor;
+                if (f.type === 'select') {
+                    editor = `<select id="ai-field-input" class="form-input" style="padding:5px 7px;font-size:0.80rem;min-width:130px;flex:1;">${(f.options || []).map(o => `<option value="${this.esc(String(o.value))}" ${String(f.value ?? '') === String(o.value) ? 'selected' : ''}>${this.esc(o.label)}</option>`).join('')}</select>`;
+                } else {
+                    const inputType = f.type === 'number' ? 'number' : (f.type === 'datetime-local' ? 'datetime-local' : 'text');
+                    editor = `<input id="ai-field-input" class="form-input" type="${inputType}" ${f.type === 'number' ? 'step="any"' : ''} value="${this.esc(f.editValue ?? '')}" style="padding:5px 7px;font-size:0.80rem;min-width:130px;flex:1;" />`;
+                }
+                return `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;background:var(--bg-secondary,rgba(127,127,127,.08));border:1px solid var(--primary,#2563eb);border-radius:7px;padding:4px 6px;">
+                    <span style="font-size:0.68rem;color:var(--text-muted);min-width:105px;flex:0 0 105px;">${this.esc(f.label)}</span>
+                    ${editor}
+                    <button type="button" class="btn btn-primary btn-sm" data-ai-field-save="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Guardar cambio" style="padding:2px 7px;font-size:0.75rem;">✓</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-ai-field-cancel="${idx}" title="Cancelar edición" style="padding:2px 7px;font-size:0.75rem;">✕</button>
+                </div>`;
+            }
+            const valTxt = (f.display == null || f.display === '') ? '—' : String(f.display);
+            const empty = valTxt === '—';
+            return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;background:var(--bg-secondary,rgba(127,127,127,.05));border:1px solid var(--border-color);border-radius:7px;padding:3px 6px;">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;overflow-wrap:anywhere;">
+                    <span style="font-size:0.68rem;color:var(--text-muted);min-width:105px;flex:0 0 105px;line-height:1.25;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.80rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.3;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
+                </div>
+                ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 6px;font-size:0.72rem;line-height:1;flex:0 0 auto;">✏️</button>`}
+            </div>`;
+        }).join('');
+        return `<div style="margin-top:8px;border-top:1px dashed var(--border-color);padding-top:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
+                <span style="font-size:0.73rem;font-weight:700;color:var(--text-secondary);">📋 Vista previa · revisa los datos antes de confirmar</span>
+                <span style="font-size:0.66rem;color:var(--text-muted);">✏️ editar campo</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px;">${rows}</div>
+        </div>`;
+    }
+
+    _refreshActionLabel(a) {
+        const p = (a && a.payload) || {};
+        const tipo = a && a.type;
+        const numOr = (v, d = 0) => Number.isFinite(Number(v)) ? Number(v) : d;
+        if (tipo === 'create_client') {
+            a.label = `Crear cliente: ${p.nombre || ''} ${p.apellidos || ''}`.trim() + `${p.telefono ? ' · ' + p.telefono : ''}${p.dni ? ' · ' + p.dni : ''}`;
+        } else if (tipo === 'create_repair') {
+            a.label = `Crear reparación: ${p.marca || ''} ${p.modelo || ''} — ${p.problema || 'Revisar'}${p.clienteNombre ? ' (' + p.clienteNombre + ')' : ''}`;
+        } else if (tipo === 'create_invoice') {
+            a.label = `Crear factura: ${p.numero || ''} · ${p.clienteNombre || ''} · ${this._fmtMoney(numOr(p.total))}`;
+        } else if (tipo === 'create_budget') {
+            a.label = `Crear presupuesto: ${p.numero || ''} · ${p.clienteNombre || ''} · ${this._fmtMoney(numOr(p.total))}`;
+        } else if (tipo === 'create_appointment') {
+            a.label = `Crear cita: ${p.clienteNombre || ''} · ${this._fmtDateTime(p.inicio)} · ${p.servicio || 'Cita taller'}`;
+        } else if (tipo === 'caja_operacion') {
+            const verb = { abrir: 'Abrir caja con', cerrar: 'Cerrar caja con', retirar: 'Retirar', ingresar: 'Ingresar' }[p.accion] || 'Caja';
+            a.label = p.accion === 'abrir' ? `Abrir caja con ${this._fmtMoney(p.importe)} de fondo` : p.accion === 'cerrar' ? `Cerrar caja con ${this._fmtMoney(p.importe)} contados` : `${verb} ${this._fmtMoney(p.importe)} ${p.accion === 'retirar' ? 'de' : 'en'} la caja`;
+        } else if (tipo === 'stock_add') {
+            a.label = `Sumar ${numOr(p.cantidad)} a ${p.productoNombre || 'artículo'}`;
+        } else if (tipo === 'product_create') {
+            a.label = `Crear artículo: ${p.nombre || ''} · coste ${this._fmtMoney(p.coste)} · venta ${this._fmtMoney(p.venta)} · stock ${numOr(p.stock)}`;
+        } else if (tipo === 'assign_piece') {
+            a.label = `Asignar ${numOr(p.cantidad, 1)} × ${p.piezaNombre || 'pieza'} a ${p.reparacionNombre || 'reparación'}`;
+        } else if (tipo === 'checkout_sale') {
+            const etiqueta = { EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', BIZUM: 'Bizum', TRANSFERENCIA: 'Transferencia' }[p.metodo] || p.metodo || '';
+            a.label = `Cobrar ${this._fmtMoney(p.total)} € con ${etiqueta}`.replace(' € €', ' €');
+        } else if (tipo === 'edit_repair_price') {
+            a.label = `Cambiar precio de ${p.equipoNombre || 'reparación'} a ${this._fmtMoney(p.precio)}`;
+        } else if (tipo === 'edit_repair_note') {
+            a.label = `Añadir nota a ${p.equipoNombre || 'reparación'}: «${p.texto || ''}»`;
+        } else if (tipo === 'edit_client_contact') {
+            a.label = `Cambiar ${p.campo || ''} de ${p.clienteNombre || 'cliente'} a ${p.valor || ''}`;
+        } else if (tipo === 'create_reminder') {
+            a.label = `Crear recordatorio: «${p.message || ''}» para el ${this._fmtDateTime(p.triggerDate)}`;
+        } else if (tipo === 'whatsapp') {
+            a.label = `Enviar WhatsApp a ${p.clienteNombre || ''} (${p.phone || ''}): «${p.message || ''}»`;
+        } else if (tipo === 'change_status') {
+            const labels = { recibido: 'Recibido', diagnostico: 'Diagnóstico', en_proceso: 'En proceso', reparando: 'Reparando', listo: 'Listo', entregado: 'Entregado', garantia: 'Garantía', cancelado: 'Cancelado' };
+            a.label = `Cambiar ${p.equipoNombre || 'reparación'} a estado ${labels[p.estado] || p.estado || ''}`;
+        }
+    }
+
+    async _applyFieldEdit(action, key, raw) {
+        const p = action && action.payload;
+        if (!p) return { ok: false, error: 'Acción sin datos editables.' };
+        const str = String(raw == null ? '' : raw).trim();
+        const parseNum = (v) => {
+            if (v == null || String(v).trim() === '') return null;
+            const n = Number(String(v).replace(',', '.'));
+            return Number.isFinite(n) ? n : NaN;
+        };
+        const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+        const syncInvoiceLine = () => {
+            if (!Array.isArray(p.lineas) || !p.lineas.length) return;
+            const l = p.lineas[0];
+            l.descripcion = p.concepto || l.descripcion || '';
+            l.concepto = p.concepto || l.concepto || l.descripcion || '';
+            l.precio = Number(p.total) || 0;
+            l.precioUnitario = Number(p.total) || 0;
+            l.total = Number(p.total) || 0;
+        };
+
+        if (key === 'cliente') {
+            if (!str) return { ok: false, error: 'Indica el nombre de un cliente existente.' };
+            const clientes = await db.getAllClientes() || [];
+            let match = null;
+            try { match = window.AiAssistant && AiAssistant._matchClientFromText ? AiAssistant._matchClientFromText(str, clientes) : null; } catch (_) { match = null; }
+            if (!match) {
+                const n = String(str).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                match = clientes.find(c => {
+                    const full = `${c.nombre || ''} ${c.apellidos || c.apellido || ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    return full.includes(n) || n.includes(full.trim());
+                }) || null;
+            }
+            if (!match) return { ok: false, error: `No encontré un cliente que coincida con «${str}».` };
+            const nombre = `${match.nombre || ''} ${match.apellidos || match.apellido || ''}`.trim() || 'Cliente';
+            if (action.type === 'create_repair') {
+                p.cliente_id = match.id; p.clienteId = match.id; p.clienteNombre = nombre;
+                p.telefono = match.telefono || p.telefono || '';
+            } else {
+                p.clienteId = match.id; p.clienteId = match.id; p.clienteNombre = nombre;
+                if (action.type === 'edit_client_contact') p.clienteId = match.id;
+            }
+            this._refreshActionLabel(action);
+            return { ok: true };
+        }
+
+        if (key.startsWith('checklist.')) {
+            const comp = key.slice('checklist.'.length);
+            p.checklist = (p.checklist && typeof p.checklist === 'object') ? { ...p.checklist } : {};
+            if (str === '') delete p.checklist[comp];
+            else p.checklist[comp] = str === 'true';
+            return { ok: true };
+        }
+        if (key === 'accesorios') {
+            p.accesorios = str ? str.split(',').map(x => x.trim()).filter(Boolean) : [];
+            return { ok: true };
+        }
+        if (key === 'tipoVia') {
+            p.tipoVia = str; p.tipo_via = str;
+            return { ok: true };
+        }
+        if (key === 'inicio' || key === 'triggerDate') {
+            const ms = new Date(str).getTime();
+            if (!Number.isFinite(ms)) return { ok: false, error: 'Fecha u hora no válida.' };
+            p[key] = ms;
+            this._refreshActionLabel(action);
+            return { ok: true };
+        }
+        if (key === 'total' || key === 'base' || key === 'iva' || key === 'porcentajeIVA') {
+            const n = parseNum(str);
+            if (n == null || Number.isNaN(n)) return { ok: false, error: 'Importe no válido.' };
+            const pct = Number(p.porcentajeIVA ?? 21);
+            if (key === 'total') {
+                p.total = round2(n);
+                p.base = round2(p.total / (1 + pct / 100));
+                p.iva = round2(p.total - p.base);
+            } else if (key === 'base') {
+                p.base = round2(n);
+                p.iva = round2(p.base * pct / 100);
+                p.total = round2(p.base + p.iva);
+            } else if (key === 'iva') {
+                p.iva = round2(n);
+                p.total = round2(Number(p.base || 0) + p.iva);
+            } else {
+                p.porcentajeIVA = n; p.porcentaje_iva = n; p.impuestos = n;
+                const total = Number(p.total || 0);
+                p.base = round2(total / (1 + n / 100));
+                p.iva = round2(total - p.base);
+            }
+            if (action.type === 'create_invoice' || action.type === 'create_budget') syncInvoiceLine();
+            this._refreshActionLabel(action);
+            return { ok: true };
+        }
+        if (key === 'concepto') {
+            p.concepto = str;
+            if (Array.isArray(p.lineas) && p.lineas[0]) {
+                p.lineas[0].descripcion = str; p.lineas[0].concepto = str;
+            }
+            return { ok: true };
+        }
+        if (key === 'numero' || key === 'notas' || key === 'texto' || key === 'message' || key === 'servicio' ||
+            key === 'telefono' || key === 'phone' || key === 'dni' || key === 'email' || key === 'direccion' ||
+            key === 'cp' || key === 'nombre' || key === 'apellidos' || key === 'marca' || key === 'modelo' ||
+            key === 'problema' || key === 'color' || key === 'imei' || key === 'contrasena' || key === 'valor' ||
+            key === 'diagnosticoResumen' || key === 'accion' || key === 'metodo' || key === 'campo' ||
+            key === 'estado' || key === 'tipoDispositivo' || key === 'clienteNombre' || key === 'productoNombre') {
+            if (key === 'dni') p.dni = str.toUpperCase();
+            else if (key === 'imei') p.imei = str.replace(/\D/g, '');
+            else if (key === 'cp') p.cp = str.replace(/\D/g, '').slice(0, 5);
+            else if (key === 'phone' || key === 'telefono') p[key] = str.replace(/[^\d+]/g, '');
+            else if (key === 'estado') { p.estado = str; this._refreshActionLabel(action); }
+            else p[key] = str;
+            if (key === 'nombre' || key === 'apellidos' || key === 'telefono' || key === 'dni' || key === 'numero') {
+                if (action.type === 'create_client' || action.type === 'create_invoice' || action.type === 'create_budget') this._refreshActionLabel(action);
+            }
+            return { ok: true };
+        }
+        if (['precioTotal', 'presupuestoMaximo', 'garantiaMeses', 'precio', 'cantidad', 'coste', 'venta', 'stock', 'stockMinimo', 'importe', 'duracionMinutos'].includes(key)) {
+            const n = parseNum(str);
+            if (n == null) { p[key] = (key === 'precioTotal' || key === 'presupuestoMaximo' || key === 'garantiaMeses') ? null : 0; }
+            else if (Number.isNaN(n)) return { ok: false, error: 'Valor numérico no válido.' };
+            else p[key] = (['garantiaMeses', 'cantidad', 'stock', 'stockMinimo', 'duracionMinutos'].includes(key)) ? Math.max(0, Math.round(n)) : n;
+            this._refreshActionLabel(action);
+            return { ok: true };
+        }
+        p[key] = str;
+        return { ok: true };
+    }
+
 
     _speak(text) {
         try {
@@ -241,6 +699,7 @@ class AiUI {
     async _confirmAction(index) {
         const m = this.messages[index];
         if (!m || !m.action) return;
+        this._editingField = null;
         this.messages[index].pending = false;
         this._renderMessages();
         try {
@@ -252,9 +711,25 @@ class AiUI {
     _cancelAction(index) {
         const m = this.messages[index];
         if (!m) return;
+        this._editingField = null;
         m.pending = false; delete m.action;
         this._renderMessages();
         this._pushAssistant('Acción cancelada.');
+    }
+
+    async _saveFieldEdit(index, key) {
+        const m = this.messages[index];
+        const inp = document.getElementById('ai-field-input');
+        if (!m || !m.action || !inp) return;
+        const res = await this._applyFieldEdit(m.action, key, inp.value);
+        if (!res || !res.ok) {
+            this.toast((res && res.error) || 'No se pudo guardar el campo.', 'error');
+            return;
+        }
+        m.text = m.action.label || m.text;
+        this._editingField = null;
+        this._renderMessages();
+        this.toast('Campo actualizado', 'success');
     }
 
     async _startWhisperVoice(baseUrl) {
