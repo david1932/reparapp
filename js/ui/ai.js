@@ -78,14 +78,7 @@ class AiUI {
         ];
         return `
             <div style="display:flex;flex-direction:column;height:100%;max-width:1100px;margin:0 auto;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:16px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,0.18);">
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border-color);background:var(--card-bg);gap:8px;">
-                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                        <span style="font-size:1.15rem;">🤖</span>
-                        <div style="min-width:0;">
-                            <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);line-height:1.15;">IASISTENTE</div>
-                            <div style="font-size:0.80rem;color:var(--text-muted);">Asistente del taller</div>
-                        </div>
-                    </div>
+                <div style="display:flex;justify-content:flex-end;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border-color);background:var(--card-bg);gap:8px;">
                     <div style="display:flex;align-items:center;gap:4px;">
                         <button type="button" class="btn btn-secondary btn-sm" id="ai-tts-toggle" title="Leer respuestas en voz alta" style="padding:4px 8px;font-size:0.88rem;">${this.ttsEnabled ? '🔊' : '🔇'}</button>
                         <button type="button" class="btn btn-secondary btn-sm" id="ai-open-help" title="Ayuda" style="padding:4px 8px;font-size:0.88rem;">❓</button>
