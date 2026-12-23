@@ -873,6 +873,58 @@ class AndroidPrintTemplates {
         if (root) { root.style.display = 'none'; root.innerHTML = ''; }
     }
 
+    async buildPdfBlobFromHtml(html, filename, opts = {}) {
+        if (typeof html2pdf === 'undefined') throw new Error('html2pdf no disponible');
+        let host = document.getElementById('ap-pdf-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ap-pdf-host';
+            host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;';
+            document.body.appendChild(host);
+        }
+        host.innerHTML = `<div id="ap-pdf-content">${html}</div>`;
+        const doc = host.querySelector('.ap-doc');
+        await new Promise(r => setTimeout(r, 180));
+        let widthMm = opts.widthMm || 210;
+        let heightMm = opts.heightMm || 297;
+        let formatName = opts.formatName || 'a4';
+        if (!opts.widthMm) {
+            if (doc && doc.classList.contains('ap-receipt')) {
+                widthMm = 80; heightMm = null; formatName = [80, Math.max(120, Math.ceil(doc.scrollHeight * 0.2646))];
+            } else if (doc && doc.classList.contains('ap-repair-receipt')) {
+                widthMm = 80; formatName = [80, Math.max(120, Math.ceil(doc.scrollHeight * 0.2646))];
+            }
+        }
+        if (Array.isArray(formatName)) { widthMm = formatName[0]; heightMm = formatName[1]; }
+        const opt = {
+            margin: 0,
+            filename: filename || 'documento.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+            jsPDF: {
+                unit: 'mm',
+                format: Array.isArray(formatName) ? formatName : [widthMm, heightMm],
+                orientation: Array.isArray(formatName) ? (formatName[0] > formatName[1] ? 'landscape' : 'portrait') : (opts.orientation || 'portrait')
+            },
+            pagebreak: { mode: ['css', 'legacy'] }
+        };
+        try {
+            let blob = null;
+            try {
+                const worker = html2pdf().set(opt).from(host.querySelector('#ap-pdf-content')).toContainer();
+                await worker.get('container');
+                await new Promise(r => setTimeout(r, 50));
+                const pdf = await worker.toPdf().get('pdf');
+                blob = pdf.output('blob');
+            } catch (_) {
+                blob = await html2pdf().set(opt).from(host.querySelector('#ap-pdf-content')).outputPdf('blob');
+            }
+            return blob;
+        } finally {
+            host.innerHTML = '';
+        }
+    }
+
     async savePdfFromHtml(html, filename, opts = {}) {
         if (typeof html2pdf === 'undefined') {
             app.showToast('html2pdf no disponible', 'error');

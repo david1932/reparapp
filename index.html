@@ -1875,6 +1875,7 @@
                 <!-- Datos de facturación (Factura) -->
                 <div id="pos-invoice-client-group" style="display:none; margin-top:15px; padding:12px; border:1px solid var(--border-color); border-radius:10px; background:rgba(255,255,255,0.02);">
                     <label class="form-label" style="margin-bottom:6px;">Datos de facturación</label>
+                    <input type="text" id="pos-invoice-client-search" class="form-input" placeholder="🔍 Buscar cliente por nombre, NIF o teléfono..." style="width:100%; margin-bottom:8px; padding:8px;">
                     <select id="pos-invoice-client-select" class="form-select" style="width:100%; margin-bottom:8px;">
                         <option value="">— Seleccionar cliente existente o rellenar abajo —</option>
                     </select>
@@ -3092,6 +3093,16 @@
                                     <option value="2">Pin 2 (estándar)</option>
                                     <option value="5">Pin 5 (algunas impresoras)</option>
                                 </select>
+                                <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">
+                                    <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer;">
+                                        <input type="checkbox" id="setting-auto-drawer" checked style="width:16px;height:16px;">
+                                        <span>Abrir cajón automáticamente al cobrar en efectivo</span>
+                                    </label>
+                                    <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer;">
+                                        <input type="checkbox" id="setting-demo-drawer" style="width:16px;height:16px;">
+                                        <span>Modo demo del cajón (no envía comando a la impresora)</span>
+                                    </label>
+                                </div>
                                 <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testPrinter()">🖨️ TEST IMPRESIÓN</button>
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testDrawer()">💰 PROBAR CAJÓN</button>

@@ -93,6 +93,7 @@ class POSUI {
         document.getElementById('btn-pos-doc-ticket')?.addEventListener('click', () => this.setDocType('ticket'));
         document.getElementById('btn-pos-doc-invoice')?.addEventListener('click', () => this.setDocType('invoice'));
         document.getElementById('pos-invoice-client-select')?.addEventListener('change', (e) => this._onInvoiceClientSelected(e.target.value));
+        document.getElementById('pos-invoice-client-search')?.addEventListener('input', (e) => this._filterInvoiceClients(e.target.value));
 
         // Control de Caja Button
         document.getElementById('btn-pos-control-caja')?.addEventListener('click', () => {
@@ -565,8 +566,29 @@ class POSUI {
         document.getElementById('pos-invoice-nif').value = cli.dni || '';
         const tipoVia = cli.tipoVia || cli.tipo_via || '';
         const dir = cli.direccion || '';
-        document.getElementById('pos-invoice-address').value = (tipoVia ? tipoVia + ' ' : '') + dir;
+        const dirLow = dir.toLowerCase();
+        const viaLow = tipoVia.toLowerCase();
+        let address = dir;
+        if (tipoVia && dir && !dirLow.startsWith(viaLow)) address = tipoVia + ' ' + dir;
+        else if (tipoVia && !dir) address = tipoVia;
+        document.getElementById('pos-invoice-address').value = address;
         document.getElementById('pos-invoice-phone').value = cli.telefono || '';
+    }
+
+    _filterInvoiceClients(query) {
+        const sel = document.getElementById('pos-invoice-client-select');
+        if (!sel) return;
+        const q = String(query || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const list = (this.clients || []).filter(c => {
+            if (!q) return true;
+            const hay = `${c.nombre || ''} ${c.apellidos || c.apellido || ''} ${c.dni || ''} ${c.telefono || ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            return hay.includes(q);
+        });
+        const current = sel.value;
+        sel.innerHTML = '<option value="">— Seleccionar cliente existente o rellenar abajo —</option>' + list.map(c =>
+            `<option value="${c.id}">${this._esc(c.nombre || '')} ${this._esc(c.apellidos || c.apellido || '')}${c.dni ? ' · ' + this._esc(c.dni) : ''}</option>`
+        ).join('');
+        if (list.some(c => String(c.id) === String(current))) sel.value = current;
     }
 
     openPayModal() {
@@ -577,6 +599,9 @@ class POSUI {
         this.setDocType('ticket');
         const invSel = document.getElementById('pos-invoice-client-select');
         if (invSel) invSel.value = '';
+        const invSearch = document.getElementById('pos-invoice-client-search');
+        if (invSearch) invSearch.value = '';
+        this._filterInvoiceClients('');
         ['pos-invoice-name','pos-invoice-surnames','pos-invoice-nif','pos-invoice-address','pos-invoice-phone'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
@@ -912,7 +937,7 @@ class POSUI {
                 this.clients = await db.getAllClientes() || [];
             }
 
-            const nextNum = await db.generateNextInvoiceNumber();
+            const nextNum = esFactura ? await db.generateNextInvoiceNumber() : await db.generateNextTicketNumber();
 
             const factura = {
                 numero: nextNum,
@@ -1024,9 +1049,15 @@ class POSUI {
                 }
             }
 
-            // Abrir cajón portamonedas solo si la venta lleva efectivo o hay que devolver cambio
-            if ((movements.some(m => m.tipo === 'VENTA_EFECTIVO') || cashChange > 0.009) && window.printer && window.printer.openDrawer) {
-                window.printer.openDrawer();
+            const hayEfectivo = movements.some(m => m.tipo === 'VENTA_EFECTIVO') || cashChange > 0.009;
+            const autoDrawer = (await db.getConfig('auto_open_cash_drawer')) !== false;
+            const demoDrawer = (await db.getConfig('demo_cash_drawer')) === true;
+            if (hayEfectivo && autoDrawer) {
+                if (demoDrawer) {
+                    app.showToast('Modo demo: apertura de cajón simulada', 'info');
+                } else if (window.printer && window.printer.openDrawer) {
+                    window.printer.openDrawer();
+                }
             }
 
             this.lastInvoiceId = invoiceId;
@@ -1038,6 +1069,7 @@ class POSUI {
             this.clearCart();
             this.loadData();
             if (window.SoundManager) SoundManager.playCash();
+            this._autoSaveSalePdf(savedInvoice).catch(pdfErr => console.warn('Auto-guardado PDF TPV:', pdfErr));
 
         } catch (err) {
             console.error('POS Error', err);
@@ -1075,6 +1107,28 @@ class POSUI {
             filename: `Ticket_${savedFactura.numero || savedFactura.id}.pdf`,
             opts: { widthMm: 80, formatName: [80, 180] }
         };
+    }
+
+    async _autoSaveSalePdf(savedFactura) {
+        if (!window.api?.pdf?.saveAuto || !window.AndroidPrintTemplates?.buildPdfBlobFromHtml) return;
+        const client = this.lastClientId ? await db.getCliente(this.lastClientId) : { nombre: i18n.t('pos_client_general') };
+        const doc = await this._buildSaleDocumentHtml(savedFactura, client || { nombre: i18n.t('pos_client_general') });
+        const blob = await window.AndroidPrintTemplates.buildPdfBlobFromHtml(doc.html, doc.filename, doc.opts);
+        if (!blob || blob.size === 0) return;
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length)));
+        }
+        const res = await window.api.pdf.saveAuto({
+            kind: this.lastSaleIsInvoice ? 'invoice' : 'ticket',
+            filename: doc.filename,
+            base64: btoa(binary)
+        });
+        if (res && res.success) app.showToast('PDF guardado automáticamente en ' + res.path, 'success');
+        else if (res && res.error) console.warn('Auto-guardado PDF fallo:', res.error);
     }
 
     async printLastTicket() {

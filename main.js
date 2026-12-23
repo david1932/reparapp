@@ -1529,6 +1529,23 @@ function runVerifactuPs(action, payload = {}, timeout = 70000) {
         } catch (e) { cleanup(); resolve({ success: false, error: e.message }); }
     });
 }
+ipcMain.handle('pdf:save-auto', async (event, payload = {}) => {
+    try {
+        const kind = payload.kind === 'invoice' ? 'Facturas' : 'Tickets';
+        const dir = path.join(app.getPath('downloads'), 'ReparApp', kind);
+        fs.mkdirSync(dir, { recursive: true });
+        const rawName = String(payload.filename || 'documento.pdf');
+        const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'documento.pdf';
+        const dest = path.join(dir, safeName);
+        const bytes = Buffer.from(String(payload.base64 || ''), 'base64');
+        if (!bytes.length) return { success: false, error: 'PDF vacío' };
+        fs.writeFileSync(dest, bytes);
+        return { success: true, path: dest };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
 ipcMain.handle('verifactu:list-certificates', async () => runVerifactuPs('list', {}, 30000));
 ipcMain.handle('verifactu:import-pfx', async (event, payload = {}) => {
     if (!payload.base64) return { success: false, error: 'No se recibió el archivo del certificado' };

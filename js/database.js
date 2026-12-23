@@ -2744,9 +2744,9 @@ class Database {
         return true;
     }
 
-    async generateNextInvoiceNumber() {
-        const rawPrefix = await this.getConfig('invoice_prefix') || 'F';
-        const prefix = rawPrefix.replace(/-+$/, ''); // Strip trailing dashes
+    async generateNextInvoiceNumber(prefixOverride = null) {
+        const rawPrefix = prefixOverride != null ? prefixOverride : ((await this.getConfig('invoice_prefix')) || 'F');
+        const prefix = String(rawPrefix || 'F').replace(/-+$/, '') || 'F'; // Strip trailing dashes
         const digitsStr = await this.getConfig('invoice_digits') || '4';
         let digits = parseInt(digitsStr, 10);
         if (isNaN(digits) || digits <= 0) {
@@ -2760,7 +2760,12 @@ class Database {
         else if (rawModel === 'prefix-year-num') model = 'PREFIX-YEAR-SEQUENCE';
         else if (rawModel === 'prefix-year-month-num') model = 'PREFIX-YEAR-MONTH-SEQUENCE';
 
-        const facturas = await this.getAllFacturas();
+        const allDocs = await this.getAllFacturas();
+        const facturas = (allDocs || []).filter(f => {
+            const td = String(f.tipo_documento || f.tipoDocumento || '').toUpperCase();
+            if (td) return td === 'FAC' || td === 'FACTURA' || td === 'F';
+            return String(f.tipo || '').toLowerCase() === 'factura';
+        });
         
         const now = new Date();
         const year = String(now.getFullYear());
@@ -2812,6 +2817,64 @@ class Database {
                 return `${prefix}-${year}-${month}-${seqStr}`;
             default: // PREFIX-YEAR-SEQUENCE
                 return `${prefix}-${year}-${seqStr}`;
+        }
+    }
+
+    async generateNextTicketNumber() {
+        const ticketPrefixRaw = await this.getConfig('ticket_prefix');
+        const rawPrefix = String(ticketPrefixRaw == null ? '' : ticketPrefixRaw).trim() || 'T';
+        return this.generateDocumentNumber(rawPrefix, (f) => {
+            const td = String(f.tipo_documento || f.tipoDocumento || '').toUpperCase();
+            if (td) return td === 'T' || td === 'TICKET' || td === 'RECIBO' || td === 'R';
+            return String(f.tipo || '').toLowerCase() === 'ticket';
+        });
+    }
+
+    async generateDocumentNumber(rawPrefixInput, docFilter = null) {
+        const rawPrefix = rawPrefixInput != null ? rawPrefixInput : ((await this.getConfig('invoice_prefix')) || 'F');
+        const prefix = String(rawPrefix || 'F').replace(/-+$/, '') || 'F';
+        const digitsStr = await this.getConfig('invoice_digits') || '4';
+        let digits = parseInt(digitsStr, 10);
+        if (isNaN(digits) || digits <= 0) digits = (digitsStr.length > 0) ? digitsStr.length : 4;
+        const rawModel = await this.getConfig('numbering_model') || 'PREFIX-YEAR-SEQUENCE';
+        let model = rawModel;
+        if (rawModel === 'prefix-num') model = 'PREFIX-SEQUENCE';
+        else if (rawModel === 'prefix-year-num') model = 'PREFIX-YEAR-SEQUENCE';
+        else if (rawModel === 'prefix-year-month-num') model = 'PREFIX-YEAR-MONTH-SEQUENCE';
+        const allDocs = await this.getAllFacturas();
+        const facturas = typeof docFilter === 'function' ? (allDocs || []).filter(docFilter) : (allDocs || []);
+        const now = new Date();
+        const year = String(now.getFullYear());
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const shouldResetYearly = model.includes('YEAR');
+        const shouldResetMonthly = model.includes('MONTH');
+        let maxSeq = 0;
+        facturas.forEach(f => {
+            if (!f.numero) return;
+            const fDate = new Date(f.fecha || f.fecha_creacion || Date.now());
+            const fYear = String(fDate.getFullYear());
+            const fMonth = String(fDate.getMonth() + 1).padStart(2, '0');
+            const isSameYear = fYear === year;
+            const isSameMonth = fMonth === month;
+            let needsReset = false;
+            if (shouldResetMonthly) needsReset = !isSameYear || !isSameMonth;
+            else if (shouldResetYearly) needsReset = !isSameYear;
+            if (!needsReset) {
+                const match = String(f.numero).match(/(\d+)$/);
+                if (match) {
+                    const seq = parseInt(match[1], 10);
+                    if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+                }
+            }
+        });
+        const nextSeq = maxSeq + 1;
+        const seqStr = nextSeq.toString().padStart(digits, '0');
+        switch (model) {
+            case 'YEAR-SEQUENCE': return `${year}-${seqStr}`;
+            case 'YEAR-MONTH-SEQUENCE': return `${year}-${month}-${seqStr}`;
+            case 'PREFIX-SEQUENCE': return `${prefix}-${seqStr}`;
+            case 'PREFIX-YEAR-MONTH-SEQUENCE': return `${prefix}-${year}-${month}-${seqStr}`;
+            default: return `${prefix}-${year}-${seqStr}`;
         }
     }
 

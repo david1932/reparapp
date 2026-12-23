@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('api', {
         printSystemHtml: (printerName, html, opts) => ipcRenderer.invoke('printer:print-system-html', printerName, html, opts),
         testRoute: (payload) => ipcRenderer.invoke('printer:test-route', payload)
     },
+    pdf: {
+        saveAuto: (payload) => ipcRenderer.invoke('pdf:save-auto', payload)
+    },
     security: {
         checkOSSecurity: () => ipcRenderer.invoke('security:check-os')
     },

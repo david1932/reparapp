@@ -430,6 +430,8 @@ class SettingsUI {
         const posPrinterCom = this.normalizePrinterCom(document.getElementById('pos-printer-com')?.value || '');
         const posPrinterBaud = parseInt(document.getElementById('pos-printer-baud')?.value || '9600', 10) || 9600;
         const cashDrawerPin = parseInt(document.getElementById('pos-drawer-pin')?.value || '2', 10) || 2;
+        const autoOpenDrawer = document.getElementById('setting-auto-drawer')?.checked !== false;
+        const demoDrawer = document.getElementById('setting-demo-drawer')?.checked === true;
         const priceIncludesVat = document.getElementById('company-price-includes-vat')?.checked !== false;
         const verifactuMode = 'VERIFACTU'; // SOLO VERI*FACTU
         const verifactuEnabled = true;
@@ -481,6 +483,8 @@ class SettingsUI {
             await db.saveConfig('pos_printer_com', posPrinterCom);
             await db.saveConfig('pos_printer_baud', posPrinterBaud);
             await db.saveConfig('cash_drawer_pin', cashDrawerPin);
+            await db.saveConfig('auto_open_cash_drawer', autoOpenDrawer);
+            await db.saveConfig('demo_cash_drawer', demoDrawer);
             await db.saveConfig('price_includes_vat', priceIncludesVat);
             await db.saveConfig('verifactu_enabled', verifactuEnabled);
             await db.saveConfig('verifactu_mode', verifactuMode);
@@ -1217,6 +1221,12 @@ class SettingsUI {
         if (elPosPrinterBaud) elPosPrinterBaud.value = String(await db.getConfig('pos_printer_baud') || 9600);
         const elDrawerPin = document.getElementById('pos-drawer-pin');
         if (elDrawerPin) elDrawerPin.value = String(await db.getConfig('cash_drawer_pin') || 2);
+        const autoDrawerSetting = (await db.getConfig('auto_open_cash_drawer')) !== false;
+        const demoDrawerSetting = (await db.getConfig('demo_cash_drawer')) === true;
+        const elAutoDrawer = document.getElementById('setting-auto-drawer');
+        if (elAutoDrawer) elAutoDrawer.checked = autoDrawerSetting;
+        const elDemoDrawer = document.getElementById('setting-demo-drawer');
+        if (elDemoDrawer) elDemoDrawer.checked = demoDrawerSetting;
 
         this.togglePrinterConnectionFields();
         setTimeout(() => this.refreshPrinterDiagnostics(), 100);
