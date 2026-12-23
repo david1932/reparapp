@@ -2978,13 +2978,13 @@ class RepairsUI {
         modal.innerHTML = `
             <h3 style="margin:0 0 8px 0;font-size:1.1rem;">Enviar WhatsApp</h3>
             <p style="margin:0 0 18px 0;font-size:0.85rem;color:var(--text-secondary, #aaa);">¿Cómo quiere notificar la entrega a ${cliente.nombre}?</p>
-            <button id="wa-choice-taller" class="btn btn-primary" style="width:100%;margin-bottom:10px;justify-content:center;padding:12px;">
+            <button id="wa-choice-taller" class="btn btn-primary" style="width:100%;margin-bottom:10px;justify-content:center;align-items:center;height:42px;padding:0 12px;">
                 📦 Recogida en taller
             </button>
-            <button id="wa-choice-domicilio" class="btn btn-secondary" style="width:100%;justify-content:center;padding:12px;">
+            <button id="wa-choice-domicilio" class="btn btn-secondary" style="width:100%;justify-content:center;align-items:center;height:42px;padding:0 12px;">
                 🚚 Entrega a domicilio
             </button>
-            <button id="wa-choice-cancel" class="btn btn-secondary" style="width:100%;margin-top:10px;justify-content:center;padding:12px;">Cancelar</button>
+            <button id="wa-choice-cancel" class="btn btn-secondary" style="width:100%;margin-top:10px;justify-content:center;align-items:center;height:42px;padding:0 12px;">Cancelar</button>
         `;
 
         overlay.appendChild(modal);
