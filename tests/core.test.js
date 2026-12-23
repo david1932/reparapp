@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 global.window = {};
 const BackupCrypto = require('../js/utils/backup-crypto.js');
 const AiCsvConverter = require('../js/utils/ai-csv-converter.js');
+const TrackingLink = require('../js/utils/tracking-link.js');
 
 test('BackupCrypto.buildPortablePlainWrapper conserva data portable sin checksum interno', () => {
     const data = { clientes: [{ id: 'c1', nombre: 'Ana' }], facturas: [] };
@@ -62,4 +63,15 @@ test('AiCsvConverter clasifica correctamente caja y movimientos de stock', async
     assert.equal(byName['caja_movimientos.csv'], 'cashMovements');
     assert.equal(byName['caja_sesiones.csv'], 'cashSessions');
     assert.equal(byName['movimientos_stock.csv'], 'stockMovements');
+});
+
+test('Enlace de seguimiento usa el mismo default canónico que Android', () => {
+    const canonical = 'https://reparapp-track.pages.dev/track.html';
+    assert.equal(TrackingLink.DEFAULT, canonical);
+    assert.equal(TrackingLink.resolve(''), canonical);
+    assert.equal(TrackingLink.resolve('https://reparapp-premium.pages.dev/tracking'), canonical);
+    assert.equal(TrackingLink.resolve('https://reparappremium.pages.dev/tracking'), canonical);
+    assert.equal(TrackingLink.resolve('http://127.0.0.1:3456/tracking.html'), canonical);
+    assert.equal(TrackingLink.resolve('https://mi-taller.es/track/'), 'https://mi-taller.es/track/');
+    assert.equal(TrackingLink.build('https://reparapp-track.pages.dev/track.html', 'rep-1'), canonical + '?id=rep-1');
 });

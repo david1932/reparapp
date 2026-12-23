@@ -524,7 +524,7 @@ class AndroidPrintTemplates {
         const dateStr = this.fmtDateTime(rep.fecha_creacion || rep.fechaEntrada || rep.fecha_entrada || Date.now());
         const fechaPrevista = rep.fecha_entrega || rep.fechaPrevista ? this.fmtDate(rep.fecha_entrega || rep.fechaPrevista) : '';
         const price = Number(rep.precio ?? rep.precioTotal ?? rep.presupuesto ?? 0) || null;
-        const trackingBase = (await db.getConfig('tracking_url')) || 'https://reparapp-track.pages.dev/track.html';
+        const trackingBase = window.TrackingLink ? window.TrackingLink.resolve(await db.getConfig('tracking_url')) : ((await db.getConfig('tracking_url')) || 'https://reparapp-track.pages.dev/track.html');
         const trackingLink = rep.trackingLink || (trackingBase.includes('{id}') ? trackingBase.replace('{id}', repId) : `${trackingBase.replace(/\/+$/, '')}?id=${repId}`);
         const problem = `${rep.problema || rep.descripcion || ''}${rep.solucion ? `\nSOLUCIÓN: ${rep.solucion}` : ''}`;
         const password = rep.contrasena || rep.pin || rep.password || rep.patron || '';

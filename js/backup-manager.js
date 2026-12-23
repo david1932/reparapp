@@ -634,7 +634,7 @@ class BackupManager {
             S('iae_code', cfg.company_iae);
             S('currency_symbol', cfg.currency_symbol || (cfg.app_currency === 'USD' ? '$' : cfg.app_currency === 'GBP' ? '£' : '€'));
             S('currency_code', cfg.app_currency || 'EUR');
-            S('tracking_url_base', cfg.tracking_url);
+            S('tracking_url_base', window.TrackingLink ? window.TrackingLink.resolve(cfg.tracking_url) : cfg.tracking_url);
             S('reception_message_template', cfg.tpl_default_reception);
             S('delivery_message_template', cfg.tpl_default_delivery);
             S('gdpr_text', cfg.legal_gdpr_text);

@@ -1163,15 +1163,10 @@ class SettingsUI {
             if (elKey) elKey.value = key;
         }
 
-        // Cargar Tracking URL
-        let trackingUrl = await db.getConfig('tracking_url');
-        if (!trackingUrl || trackingUrl.includes('david1932.github.io') || trackingUrl.includes('reparapp.pages.dev') || trackingUrl.includes('reparappremium.es')) {
-            trackingUrl = 'https://reparapp-premium.pages.dev/tracking';
-            await db.saveConfig('tracking_url', trackingUrl);
-        }
-        // AUTO-FIX: Si la URL no incluye /tracking.html ni /track.html y no es la URL estándar de reparapp.pages.dev/tracking, añadirlo
-        if (trackingUrl && !trackingUrl.includes('tracking.html') && !trackingUrl.includes('track.html') && !trackingUrl.includes('tracking/') && !trackingUrl.includes('track/') && !trackingUrl.endsWith('/tracking')) {
-            trackingUrl = trackingUrl.replace(/\/+$/, '') + '/tracking.html';
+        // Cargar Tracking URL (mismo enlace canónico que Android)
+        const storedTrackingUrl = await db.getConfig('tracking_url');
+        const trackingUrl = window.TrackingLink.resolve(storedTrackingUrl);
+        if (trackingUrl !== (storedTrackingUrl || '')) {
             await db.saveConfig('tracking_url', trackingUrl);
         }
         if (document.getElementById('company-tracking-url')) {

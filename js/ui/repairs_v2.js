@@ -297,24 +297,14 @@ class RepairsUI {
                 this.templates = {}; // Fallback to empty to trigger defaults in renderCard
             }
 
-            // Get Tracking URL with robust fallback/fix
-            let tUrl = await db.getConfig('tracking_url');
-
-            // AUTO-FIX: Si no hay URL, es local, o de algún dominio antiguo, usar la nueva de Cloudflare Pages (reparapp-premium.pages.dev/tracking)
-            if (!tUrl || tUrl.includes('127.0.0.1') || tUrl.includes('localhost') || tUrl.includes('reparapp-gestion') || tUrl.includes('david1932.github.io') || tUrl.includes('reparapp.pages.dev') || tUrl.includes('reparappremium.es')) {
-                console.warn('Tracking URL antigua o local detectada:', tUrl);
-                tUrl = 'https://reparapp-premium.pages.dev/tracking';
+            // Get Tracking URL con el mismo enlace canónico que Android
+            const storedTrackingUrl = await db.getConfig('tracking_url');
+            const tUrl = window.TrackingLink.resolve(storedTrackingUrl);
+            if (tUrl !== (storedTrackingUrl || '')) {
+                console.warn('Tracking URL antigua o local detectada:', storedTrackingUrl);
                 await db.saveConfig('tracking_url', tUrl);
                 console.log('Tracking URL corregida automáticamente a:', tUrl);
             }
-
-            // AUTO-FIX: Si la URL no incluye /tracking.html ni /track.html y no es la URL estándar de reparapp.pages.dev/tracking, añadirlo
-            if (tUrl && !tUrl.includes('tracking.html') && !tUrl.includes('track.html') && !tUrl.includes('tracking/') && !tUrl.includes('track/') && !tUrl.endsWith('/tracking')) {
-                tUrl = tUrl.replace(/\/+$/, '') + '/tracking.html';
-                await db.saveConfig('tracking_url', tUrl);
-                console.log('Tracking URL corregida (faltaba /tracking.html):', tUrl);
-            }
-
             this.trackingUrl = tUrl;
 
             // Poblar filtro cliente
@@ -598,7 +588,7 @@ class RepairsUI {
 
             // FINAL SAFETY CHECK: FORCE REPLACE LOCALHOST IF IT SLIPPED THROUGH
             if (message.includes('127.0.0.1') || message.includes('localhost')) {
-                const currentTracking = this.trackingUrl || 'https://reparapp-premium.pages.dev/tracking';
+                const currentTracking = this.trackingUrl || (window.TrackingLink?.DEFAULT || 'https://reparapp-track.pages.dev/track.html');
                 message = message
                     .replace(/http:\/\/127\.0\.0\.1:\d+\/(?:tracking|track)\.html\?id=/g, `${currentTracking}?id=`)
                     .replace(/http:\/\/127\.0\.0\.1:\d+/g, currentTracking);
@@ -899,7 +889,7 @@ class RepairsUI {
         }
 
         // 2. Build and copy the tracking link
-        let trackUrl = this.trackingUrl || 'https://reparapp-premium.pages.dev/tracking';
+        let trackUrl = this.trackingUrl || (window.TrackingLink?.DEFAULT || 'https://reparapp-track.pages.dev/track.html');
         const separator = trackUrl.includes('?') ? '&' : '?';
         trackUrl += `${separator}id=${reparacion.id}`;
 
@@ -2977,7 +2967,7 @@ class RepairsUI {
         }
 
         // Build tracking URL once
-        let trackUrl = this.trackingUrl || 'https://reparapp-premium.pages.dev/tracking';
+        let trackUrl = this.trackingUrl || (window.TrackingLink?.DEFAULT || 'https://reparapp-track.pages.dev/track.html');
         const separator = trackUrl.includes('?') ? '&' : '?';
         trackUrl += `${separator}id=${rep.id}`;
         const sUrl = window.supabaseClient?.url;
