@@ -884,13 +884,17 @@ class POSUI {
                 { tipo: 'transfer', movType: 'VENTA_TRANSFERENCIA', amount: alloc.transferApplied },
                 { tipo: 'bizum', movType: 'VENTA_BIZUM', amount: alloc.bizumApplied }
             ];
+            cashChange = alloc.change || 0;
             for (const m of splitApplied) {
-                if (m.amount > 0) {
+                if (m.tipo === 'cash') {
+                    const grossCash = Math.round((m.amount + cashChange) * 100) / 100;
+                    if (m.amount > 0) notasPartes.push(`${m.tipo.toUpperCase()}: ${app.formatPrice(m.amount)}`);
+                    if (grossCash > 0) movements.push({ tipo: m.movType, cantidad: grossCash });
+                } else if (m.amount > 0) {
                     notasPartes.push(`${m.tipo.toUpperCase()}: ${app.formatPrice(m.amount)}`);
                     movements.push({ tipo: m.movType, cantidad: m.amount });
                 }
             }
-            cashChange = alloc.change || 0;
             notasPartes.unshift(i18n.t('pos_sale_note'));
         } else {
             // Single payment method
@@ -911,9 +915,12 @@ class POSUI {
                 transfer: 'VENTA_TRANSFERENCIA',
                 bizum: 'VENTA_BIZUM'
             };
-            movements.push({ tipo: tipoMap[payMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
-            if (payMethod === 'cash' && paidAmount > this.currentTotal + 0.009) {
-                cashChange = Math.round((paidAmount - this.currentTotal) * 100) / 100;
+            if (payMethod === 'cash') {
+                const grossCash = Math.max(this.currentTotal, paidAmount);
+                cashChange = Math.round((grossCash - this.currentTotal) * 100) / 100;
+                movements.push({ tipo: 'VENTA_EFECTIVO', cantidad: grossCash });
+            } else {
+                movements.push({ tipo: tipoMap[payMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
             }
         }
 
