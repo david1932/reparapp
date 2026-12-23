@@ -14,9 +14,16 @@ class POSUI {
         this.isShiftOpen = false;
         this.currentSession = null;
         this.initialCash = 0;
-        // Discount
+        // Discount (porcentaje o importe fijo)
         this.discountPercent = 0;
         this.discountAmount = 0;
+        this.discountType = 'pct';
+        this.discountValue = 0;
+        this.docType = 'ticket';
+        this.lastSaleIsInvoice = false;
+        this.lastSaleId = null;
+        this.lastSaleClientId = null;
+        this.clients = [];
         // Split tender
         this.splitMode = false;
         this.splitPayments = [];
@@ -73,11 +80,19 @@ class POSUI {
             this._renderSplitUI();
         });
 
-        // Discount
-        document.getElementById('pos-discount-pct')?.addEventListener('input', (e) => {
-            this.discountPercent = parseFloat(e.target.value) || 0;
-            this._onDiscountChange();
+        // Descuento (diálogo importe/porcentaje)
+        document.getElementById('btn-pos-discount-dialog')?.addEventListener('click', () => this._openDiscountModal());
+        document.querySelectorAll('[data-close-modal="modal-pos-discount"]').forEach(btn => {
+            btn.addEventListener('click', () => document.getElementById('modal-pos-discount').classList.remove('active'));
         });
+        document.getElementById('btn-pos-discount-clear')?.addEventListener('click', () => this._clearDiscountModal());
+        document.getElementById('btn-pos-discount-save')?.addEventListener('click', () => this._saveDiscountModal());
+        document.getElementById('pos-discount-amount-input')?.addEventListener('input', () => this._syncDiscountInputs('amount'));
+        document.getElementById('pos-discount-pct-input')?.addEventListener('input', () => this._syncDiscountInputs('pct'));
+        // Tipo de documento: Ticket / Factura
+        document.getElementById('btn-pos-doc-ticket')?.addEventListener('click', () => this.setDocType('ticket'));
+        document.getElementById('btn-pos-doc-invoice')?.addEventListener('click', () => this.setDocType('invoice'));
+        document.getElementById('pos-invoice-client-select')?.addEventListener('change', (e) => this._onInvoiceClientSelected(e.target.value));
 
         // Control de Caja Button
         document.getElementById('btn-pos-control-caja')?.addEventListener('click', () => {
@@ -168,12 +183,18 @@ class POSUI {
             });
             this.renderFilters();
             this.renderProducts();
-            const clients = await db.getAllClientes();
+            const clients = await db.getAllClientes() || [];
+            this.clients = clients;
+            const optionsHtml = clients.map(c =>
+                `<option value="${c.id}">${this._esc(c.nombre || '')} ${this._esc(c.apellidos || c.apellido || '')}${c.dni ? ' · ' + this._esc(c.dni) : ''}</option>`
+            ).join('');
             const clientSelect = document.getElementById('pos-client-select');
             if (clientSelect) {
-                clientSelect.innerHTML = clients.map(c =>
-                    `<option value="${c.id}">${c.nombre} ${c.apellido || ''}</option>`
-                ).join('');
+                clientSelect.innerHTML = '<option value="">Cliente General / Contado</option>' + optionsHtml;
+            }
+            const invSelect = document.getElementById('pos-invoice-client-select');
+            if (invSelect) {
+                invSelect.innerHTML = '<option value="">— Seleccionar cliente existente o rellenar abajo —</option>' + optionsHtml;
             }
         } catch (e) {
             console.error("Error loading POS data", e);
@@ -367,11 +388,13 @@ class POSUI {
         this.cart = [];
         this.discountPercent = 0;
         this.discountAmount = 0;
+        this.discountType = 'pct';
+        this.discountValue = 0;
         this.renderCart();
-        const discEl = document.getElementById('pos-discount-pct');
-        if (discEl) discEl.value = '0';
         const discDisplay = document.getElementById('pos-discount-amount');
         if (discDisplay) discDisplay.textContent = app.formatPrice(0);
+        const discBtn = document.getElementById('btn-pos-discount-dialog');
+        if (discBtn) discBtn.textContent = '💸 Aplicar descuento';
     }
 
     renderCart() {
@@ -412,9 +435,11 @@ class POSUI {
     updateTotals() {
         const rawTotal = this.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
         const taxRate = window.app_tax_rate || 21;
-        const discountPct = this.discountPercent || 0;
-        const discountAmount = rawTotal * (discountPct / 100);
+        const discountAmount = this.discountType === 'amount'
+            ? Math.min(rawTotal, Math.max(0, Number(this.discountValue) || 0))
+            : rawTotal * (Math.max(0, Math.min(100, Number(this.discountValue) || 0)) / 100);
         this.discountAmount = discountAmount;
+        this.discountPercent = rawTotal > 0 ? (discountAmount / rawTotal) * 100 : 0;
         const discountedTotal = rawTotal - discountAmount;
         const base = discountedTotal / (1 + taxRate / 100);
         const tax = discountedTotal - base;
@@ -433,16 +458,124 @@ class POSUI {
 
     _onDiscountChange() {
         this.updateTotals();
-        // Re-render totals in modal if open
         const payTotalEl = document.getElementById('pos-pay-total');
         if (payTotalEl && payTotalEl.closest('.modal-overlay.active')) {
             payTotalEl.textContent = app.formatPrice(this.currentTotal);
         }
     }
 
+    _esc(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    _rawTotal() {
+        return this.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    }
+
+    _openDiscountModal() {
+        const modal = document.getElementById('modal-pos-discount');
+        if (!modal) return;
+        const amountEl = document.getElementById('pos-discount-amount-input');
+        const pctEl = document.getElementById('pos-discount-pct-input');
+        if (this.discountType === 'amount' && this.discountValue > 0) {
+            amountEl.value = Number(this.discountValue).toFixed(2).replace('.', ',');
+            pctEl.value = this.discountPercent ? this.discountPercent.toFixed(1).replace('.', ',') : '';
+        } else if (this.discountType === 'pct' && this.discountValue > 0) {
+            pctEl.value = String(this.discountValue).replace('.', ',');
+            amountEl.value = this.discountAmount ? this.discountAmount.toFixed(2).replace('.', ',') : '';
+        } else {
+            amountEl.value = ''; pctEl.value = '';
+        }
+        this._updateDiscountPreview();
+        modal.classList.add('active');
+        setTimeout(() => amountEl.focus(), 80);
+    }
+
+    _syncDiscountInputs(changed) {
+        const raw = this._rawTotal();
+        const amountEl = document.getElementById('pos-discount-amount-input');
+        const pctEl = document.getElementById('pos-discount-pct-input');
+        if (changed === 'amount') {
+            const amt = Math.min(raw, Math.max(0, parseFloat(String(amountEl.value || '').replace(',', '.')) || 0));
+            pctEl.value = raw > 0 && amt > 0 ? (amt / raw * 100).toFixed(1).replace('.', ',') : '';
+        } else {
+            const pct = Math.max(0, Math.min(100, parseFloat(String(pctEl.value || '').replace(',', '.')) || 0));
+            amountEl.value = raw > 0 && pct > 0 ? (raw * pct / 100).toFixed(2).replace('.', ',') : '';
+        }
+        this._updateDiscountPreview();
+    }
+
+    _updateDiscountPreview() {
+        const raw = this._rawTotal();
+        const amtTxt = document.getElementById('pos-discount-amount-input')?.value || '';
+        const pctTxt = document.getElementById('pos-discount-pct-input')?.value || '';
+        let amount = 0;
+        if (amtTxt.trim() !== '') amount = Math.min(raw, Math.max(0, parseFloat(amtTxt.replace(',', '.')) || 0));
+        else if (pctTxt.trim() !== '') amount = raw * Math.max(0, Math.min(100, parseFloat(pctTxt.replace(',', '.')) || 0)) / 100;
+        const prev = document.getElementById('pos-discount-modal-preview');
+        if (prev) prev.textContent = app.formatPrice(amount);
+    }
+
+    _saveDiscountModal() {
+        const raw = this._rawTotal();
+        const amtTxt = String(document.getElementById('pos-discount-amount-input')?.value || '').trim();
+        const pctTxt = String(document.getElementById('pos-discount-pct-input')?.value || '').trim();
+        const amt = parseFloat(amtTxt.replace(',', '.')) || 0;
+        const pct = parseFloat(pctTxt.replace(',', '.')) || 0;
+        if (amt > 0) {
+            this.discountType = 'amount';
+            this.discountValue = Math.min(raw, amt);
+        } else if (pct > 0) {
+            this.discountType = 'pct';
+            this.discountValue = Math.max(0, Math.min(100, pct));
+        } else {
+            this.discountType = 'pct'; this.discountValue = 0;
+        }
+        document.getElementById('modal-pos-discount')?.classList.remove('active');
+        this.updateTotals();
+    }
+
+    _clearDiscountModal() {
+        this.discountType = 'pct'; this.discountValue = 0;
+        document.getElementById('modal-pos-discount')?.classList.remove('active');
+        this.updateTotals();
+    }
+
+    setDocType(type) {
+        this.docType = type === 'invoice' ? 'invoice' : 'ticket';
+        const isInv = this.docType === 'invoice';
+        document.getElementById('btn-pos-doc-ticket')?.classList.toggle('active', !isInv);
+        document.getElementById('btn-pos-doc-invoice')?.classList.toggle('active', isInv);
+        const ticketGroup = document.getElementById('pos-ticket-client-group');
+        const invGroup = document.getElementById('pos-invoice-client-group');
+        if (ticketGroup) ticketGroup.style.display = isInv ? 'none' : 'block';
+        if (invGroup) invGroup.style.display = isInv ? 'block' : 'none';
+    }
+
+    _onInvoiceClientSelected(clientId) {
+        if (!clientId) return;
+        const cli = (this.clients || []).find(c => String(c.id) === String(clientId));
+        if (!cli) return;
+        document.getElementById('pos-invoice-name').value = cli.nombre || '';
+        document.getElementById('pos-invoice-surnames').value = cli.apellidos || cli.apellido || '';
+        document.getElementById('pos-invoice-nif').value = cli.dni || '';
+        const tipoVia = cli.tipoVia || cli.tipo_via || '';
+        const dir = cli.direccion || '';
+        document.getElementById('pos-invoice-address').value = (tipoVia ? tipoVia + ' ' : '') + dir;
+        document.getElementById('pos-invoice-phone').value = cli.telefono || '';
+    }
+
     openPayModal() {
         const modal = document.getElementById('modal-pos-pay');
         modal.classList.add('active');
+
+        // Reset documento/cliente factura
+        this.setDocType('ticket');
+        const invSel = document.getElementById('pos-invoice-client-select');
+        if (invSel) invSel.value = '';
+        ['pos-invoice-name','pos-invoice-surnames','pos-invoice-nif','pos-invoice-address','pos-invoice-phone'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.value = '';
+        });
 
         // Reset views
         document.getElementById('pos-cash-container').style.display = 'block';
@@ -455,6 +588,7 @@ class POSUI {
         this.splitPayments = [];
 
         // Reset single method
+        this.paymentMethod = 'cash';
         this.updatePayUI('cash');
         document.querySelectorAll('.segmented-option').forEach(b => b.classList.remove('active'));
         document.getElementById('btn-pay-cash').classList.add('active');
@@ -610,7 +744,25 @@ class POSUI {
     }
 
     async finalizeSale() {
-        const clientId = document.getElementById('pos-client-select').value || 'CLIENTE_GENERAL';
+        const esFactura = this.docType === 'invoice';
+        let clientId = document.getElementById('pos-client-select')?.value || 'CLIENTE_GENERAL';
+        let invoiceClientData = null;
+        if (esFactura) {
+            const nif = String(document.getElementById('pos-invoice-nif')?.value || '').trim().toUpperCase();
+            if (!nif) {
+                app.showToast('Para emitir factura el DNI/NIF es obligatorio', 'error');
+                return;
+            }
+            invoiceClientData = {
+                nif,
+                nombre: String(document.getElementById('pos-invoice-name')?.value || '').trim(),
+                apellidos: String(document.getElementById('pos-invoice-surnames')?.value || '').trim(),
+                direccionRaw: String(document.getElementById('pos-invoice-address')?.value || '').trim(),
+                telefono: String(document.getElementById('pos-invoice-phone')?.value || '').replace(/[^\d+]/g, '')
+            };
+        } else {
+            clientId = clientId || 'CLIENTE_GENERAL';
+        }
 
         let notasPartes = [];
         let movements = [];
@@ -645,22 +797,57 @@ class POSUI {
             val = val.replace(',', '.');
             const paidAmount = parseFloat(val) || 0;
 
-            if (this.paymentMethod === 'cash' && paidAmount < this.currentTotal) {
+            if ((this.paymentMethod || 'cash') === 'cash' && paidAmount < this.currentTotal) {
                 app.showToast(i18n.t('pos_error_payment_amount') || 'Importe insuficiente', 'error');
                 return;
             }
 
-            notasPartes.push(i18n.t('pos_sale_note'), this.paymentMethod.toUpperCase());
+            const payMethod = this.paymentMethod || 'cash';
+            notasPartes.push(i18n.t('pos_sale_note'), payMethod.toUpperCase());
             const tipoMap = {
                 cash: 'VENTA_EFECTIVO',
                 card: 'VENTA_TARJETA',
                 transfer: 'VENTA_TRANSFERENCIA',
                 bizum: 'VENTA_BIZUM'
             };
-            movements.push({ tipo: tipoMap[this.paymentMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
+            movements.push({ tipo: tipoMap[payMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
         }
 
         try {
+            if (esFactura && invoiceClientData) {
+                const normDoc = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                const clientes = await db.getAllClientes() || [];
+                let cli = clientes.find(c => normDoc(c.dni) === normDoc(invoiceClientData.nif));
+                const nowCli = Date.now();
+                if (cli) {
+                    if (invoiceClientData.nombre) cli.nombre = invoiceClientData.nombre;
+                    if (invoiceClientData.apellidos) { cli.apellidos = invoiceClientData.apellidos; cli.apellido = invoiceClientData.apellidos; }
+                    if (invoiceClientData.direccionRaw) cli.direccion = invoiceClientData.direccionRaw;
+                    if (invoiceClientData.telefono) cli.telefono = invoiceClientData.telefono;
+                    cli.dni = invoiceClientData.nif;
+                    cli.ultima_modificacion = nowCli;
+                    await db.saveCliente(cli);
+                } else {
+                    const sid = await db.getSelectedSucursalId().catch(() => 'default') || 'default';
+                    cli = {
+                        id: (crypto.randomUUID ? crypto.randomUUID() : ('cli-' + Date.now() + '-' + Math.random().toString(16).slice(2))),
+                        nombre: invoiceClientData.nombre || 'Cliente',
+                        apellidos: invoiceClientData.apellidos || '',
+                        apellido: invoiceClientData.apellidos || '',
+                        dni: invoiceClientData.nif,
+                        telefono: invoiceClientData.telefono || '',
+                        email: '', direccion: invoiceClientData.direccionRaw || '',
+                        tipoVia: '', tipo_via: '', cp: '', notas: '',
+                        fecha_creacion: nowCli, ultima_modificacion: nowCli, deleted: 0,
+                        sucursal_id: sid, sucursalId: sid
+                    };
+                    await db.saveCliente(cli);
+                }
+                clientId = cli.id;
+                this.lastSaleClientId = cli.id;
+                this.clients = await db.getAllClientes() || [];
+            }
+
             const nextNum = await db.generateNextInvoiceNumber();
 
             const factura = {
@@ -674,9 +861,9 @@ class POSUI {
                 impuestos: window.app_tax_rate || 21,
                 tax_label: window.app_tax_label || 'IVA',
                 estado: 'pagada',
-                tipo: 'ticket',
-                tipo_documento: 'T',
-                tipoDocumento: 'T',
+                tipo: esFactura ? 'factura' : 'ticket',
+                tipo_documento: esFactura ? 'FAC' : 'T',
+                tipoDocumento: esFactura ? 'FAC' : 'T',
                 notas: notasPartes.join(' | '),
                 descuento_pct: this.discountPercent || 0,
                 descuento_amount: this.discountAmount || 0,
@@ -696,7 +883,7 @@ class POSUI {
             if (this.splitMode) {
                 factura.metodo_pago = movements.map(m => m.tipo.replace('VENTA_', '')).join('/');
             } else {
-                factura.metodo_pago = this.paymentMethod ? this.paymentMethod.toUpperCase() : 'EFECTIVO';
+                factura.metodo_pago = (this.paymentMethod || 'cash').toUpperCase();
             }
 
             let savedInvoice = await db.saveFactura(factura);
@@ -762,13 +949,15 @@ class POSUI {
                 }
             }
 
-            // OPEN CASH DRAWER (always)
-            if (window.printer && window.printer.openDrawer) {
+            // Abrir cajón portamonedas solo si la venta lleva efectivo
+            if (movements.some(m => m.tipo === 'VENTA_EFECTIVO') && window.printer && window.printer.openDrawer) {
                 window.printer.openDrawer();
             }
 
             this.lastInvoiceId = invoiceId;
             this.lastClientId = clientId;
+            this.lastSaleId = invoiceId;
+            this.lastSaleIsInvoice = esFactura;
 
             this.showSuccess();
             this.clearCart();
@@ -786,9 +975,30 @@ class POSUI {
         document.getElementById('pos-cash-container').style.display = 'none';
         document.getElementById('pos-pay-actions').style.display = 'none';
         document.getElementById('pos-success-container').style.display = 'block';
+        const label = document.getElementById('pos-print-last-label');
+        if (label) label.textContent = this.lastSaleIsInvoice ? 'Imprimir Factura' : 'Imprimir Ticket';
         document.getElementById('btn-pos-print-last').onclick = () => this.printLastTicket();
+        const shareBtn = document.getElementById('btn-pos-share-last');
+        if (shareBtn) shareBtn.onclick = () => this.shareLastSale();
         document.getElementById('btn-pos-new-sale').onclick = () => {
             document.getElementById('modal-pos-pay').classList.remove('active');
+        };
+    }
+
+    async _buildSaleDocumentHtml(savedFactura, client) {
+        const company = await window.AndroidPrintTemplates.loadCompanyData();
+        if (this.lastSaleIsInvoice) {
+            const visualModel = await db.getConfig('invoice_visual_model') || 'MODERN';
+            return {
+                html: await window.AndroidPrintTemplates.invoiceA4(savedFactura, client, company, { visualModel }),
+                filename: `Factura_${savedFactura.numero || savedFactura.id}.pdf`,
+                opts: { widthMm: 210, heightMm: 297, formatName: 'a4' }
+            };
+        }
+        return {
+            html: await window.AndroidPrintTemplates.invoiceReceipt(savedFactura, client, company, {}),
+            filename: `Ticket_${savedFactura.numero || savedFactura.id}.pdf`,
+            opts: { widthMm: 80, formatName: [80, 180] }
         };
     }
 
@@ -801,7 +1011,10 @@ class POSUI {
             const savedFactura = await db.getFactura(this.lastInvoiceId);
             if (!savedFactura) throw new Error(i18n.t('pos_invoice_not_found'));
             const client = this.lastClientId ? await db.getCliente(this.lastClientId) : { nombre: i18n.t('pos_client_general') };
-            if (window.printer) {
+            if (this.lastSaleIsInvoice && window.AndroidPrintTemplates?.printDocument) {
+                const doc = await this._buildSaleDocumentHtml(savedFactura, client);
+                await window.AndroidPrintTemplates.printDocument(doc.html, { ...doc.opts, filename: doc.filename });
+            } else if (window.printer) {
                 window.printer.printInvoiceTicket(savedFactura, client);
             } else {
                 app.showToast(i18n.t('pos_printer_unavailable'), 'error');
@@ -809,6 +1022,36 @@ class POSUI {
         } catch (e) {
             app.showToast(i18n.t('pos_toast_print_error', { error: e.message }), 'error');
             if (window.SoundManager) SoundManager.playError();
+        }
+    }
+
+    async shareLastSale() {
+        if (!this.lastInvoiceId) {
+            app.showToast(i18n.t('pos_no_recent_sale'), 'warning');
+            return;
+        }
+        try {
+            if (!window.AndroidPrintTemplates?.savePdfFromHtml) throw new Error('Módulo de impresión no disponible');
+            const savedFactura = await db.getFactura(this.lastInvoiceId);
+            if (!savedFactura) throw new Error(i18n.t('pos_invoice_not_found'));
+            const client = this.lastClientId ? await db.getCliente(this.lastClientId) : { nombre: i18n.t('pos_client_general') };
+            const doc = await this._buildSaleDocumentHtml(savedFactura, client);
+            await window.AndroidPrintTemplates.savePdfFromHtml(doc.html, doc.filename, doc.opts);
+            const phone = String(client?.telefono || '').replace(/\D/g, '');
+            const nombre = `${client?.nombre || ''} ${client?.apellidos || client?.apellido || ''}`.trim() || 'cliente';
+            if (phone.length >= 9) {
+                const fullPhone = phone.startsWith('34') ? phone : '34' + phone;
+                const tipo = this.lastSaleIsInvoice ? 'factura' : 'ticket';
+                const msg = `Hola ${nombre}, te comparto tu ${tipo} ${savedFactura.numero || ''} por ${app.formatPrice(savedFactura.total || 0)}. Te envío el PDF adjunto.`;
+                const url = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
+                if (window.api?.openExternal) window.api.openExternal(url);
+                else window.open(url, '_blank');
+                app.showToast('PDF guardado en Descargas. Adjúntalo en el WhatsApp abierto.', 'success');
+            } else {
+                app.showToast('PDF guardado en Descargas', 'success');
+            }
+        } catch (e) {
+            app.showToast('Error al compartir PDF: ' + (e.message || e), 'error');
         }
     }
 

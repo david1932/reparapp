@@ -1629,12 +1629,11 @@
                         <span id="pos-total-tax">0.00 €</span>
                     </div>
                     <!-- Discount -->
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 0.85rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 0.85rem; gap:8px;">
                         <span style="color: var(--text-secondary);" data-i18n="pos_discount">Dto.</span>
-                        <div style="display:flex;align-items:center;gap:4px;">
-                            <input type="number" id="pos-discount-pct" class="form-input" min="0" max="100" step="0.5" value="0" style="width:50px;text-align:right;padding:2px 4px;font-size:0.85rem;">
-                            <span style="color:var(--text-secondary);">%</span>
-                            <span id="pos-discount-amount" style="color:var(--text-secondary);width:60px;text-align:right;">0.00 €</span>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <button type="button" id="btn-pos-discount-dialog" class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:0.78rem;">💸 Aplicar descuento</button>
+                            <span id="pos-discount-amount" style="color:var(--text-secondary);min-width:55px;text-align:right;">0.00 €</span>
                         </div>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.5rem; font-weight: bold; color: var(--electric-cyan);">
@@ -1781,6 +1780,14 @@
                     <h1 id="pos-pay-total" style="font-size: 2.5rem; color: var(--electric-cyan); margin: 0;">0.00 €</h1>
                 </div>
 
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label class="form-label">Tipo de documento</label>
+                    <div class="segmented-control" style="flex-wrap:wrap;">
+                        <button type="button" class="segmented-option active" id="btn-pos-doc-ticket"><span>🧾 Ticket</span></button>
+                        <button type="button" class="segmented-option" id="btn-pos-doc-invoice"><span>🧾 Factura</span></button>
+                    </div>
+                </div>
+
                 <!-- Single payment method area -->
                 <div id="pos-pay-methods-single">
                     <div class="form-group">
@@ -1845,12 +1852,28 @@
                     <div id="pos-split-remaining" style="text-align:center;margin-top:8px;font-size:0.85rem;font-weight:500;"></div>
                 </div>
 
-                <!-- Client Selection Optional -->
-                <div class="form-group" style="margin-top: 15px;">
+                <!-- Client Selection Optional (Ticket) -->
+                <div class="form-group" id="pos-ticket-client-group" style="margin-top: 15px;">
                     <label class="form-label" data-i18n="pos_client_optional">Cliente (Opcional)</label>
                     <select id="pos-client-select" class="form-select" style="width: 100%;">
                         <option value="">Cliente General / Contado</option>
                     </select>
+                </div>
+
+                <!-- Datos de facturación (Factura) -->
+                <div id="pos-invoice-client-group" style="display:none; margin-top:15px; padding:12px; border:1px solid var(--border-color); border-radius:10px; background:rgba(255,255,255,0.02);">
+                    <label class="form-label" style="margin-bottom:6px;">Datos de facturación</label>
+                    <select id="pos-invoice-client-select" class="form-select" style="width:100%; margin-bottom:8px;">
+                        <option value="">— Seleccionar cliente existente o rellenar abajo —</option>
+                    </select>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <input type="text" id="pos-invoice-name" class="form-input" placeholder="Nombre *" style="padding:8px;">
+                        <input type="text" id="pos-invoice-surnames" class="form-input" placeholder="Apellidos" style="padding:8px;">
+                    </div>
+                    <input type="text" id="pos-invoice-nif" class="form-input" placeholder="DNI / NIF / CIF *" style="padding:8px; width:100%; margin-top:8px;">
+                    <input type="text" id="pos-invoice-address" class="form-input" placeholder="Dirección" style="padding:8px; width:100%; margin-top:8px;">
+                    <input type="text" id="pos-invoice-phone" class="form-input" placeholder="Teléfono" style="padding:8px; width:100%; margin-top:8px;">
+                    <small style="display:block;margin-top:6px;color:var(--text-tertiary);font-size:0.75rem;">Para factura el NIF es obligatorio. Si el NIF ya existe, se actualizarán los datos del cliente.</small>
                 </div>
 
                 <div id="pos-success-container" style="display: none; text-align: center; padding: 20px;">
@@ -1858,7 +1881,10 @@
                     <h3 style="color: var(--text-primary); margin-bottom: 20px;" data-i18n="pos_sale_success">Venta Finalizada</h3>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
                         <button id="btn-pos-print-last" class="btn btn-cyan full-width">
-                            <i class="fas fa-print"></i> <span data-i18n="pos_print_ticket">Imprimir Ticket</span>
+                            <i class="fas fa-print"></i> <span id="pos-print-last-label" data-i18n="pos_print_ticket">Imprimir Ticket</span>
+                        </button>
+                        <button id="btn-pos-share-last" class="btn btn-secondary full-width">
+                            📤 Compartir PDF
                         </button>
                         <button id="btn-pos-new-sale" class="btn btn-secondary full-width">
                             <i class="fas fa-plus"></i> <span data-i18n="pos_new_sale">Nueva Venta</span>
@@ -1875,6 +1901,33 @@
     </div>
 
     <!-- MODAL ABRIR CAJA -->
+    <div class="modal-overlay" id="modal-pos-discount">
+        <div class="modal" style="max-width:420px;">
+            <div class="modal-header">
+                <h2 class="modal-title">💸 Aplicar descuento</h2>
+                <button class="modal-close" data-close-modal="modal-pos-discount">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0 0 12px;color:var(--text-secondary);font-size:0.85rem;">Puedes aplicar el descuento por importe (€) o por porcentaje (%).</p>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div>
+                        <label class="form-label">Importe (€)</label>
+                        <input type="text" inputmode="decimal" id="pos-discount-amount-input" class="form-input" placeholder="0,00" style="padding:8px;width:100%;">
+                    </div>
+                    <div>
+                        <label class="form-label">Porcentaje (%)</label>
+                        <input type="text" inputmode="decimal" id="pos-discount-pct-input" class="form-input" placeholder="0" style="padding:8px;width:100%;">
+                    </div>
+                </div>
+                <div style="text-align:right;margin-top:10px;font-weight:700;color:var(--electric-cyan);">Descuento: <span id="pos-discount-modal-preview">0.00 €</span></div>
+                <div class="modal-buttons" style="margin-top:15px;">
+                    <button type="button" class="btn btn-secondary" id="btn-pos-discount-clear">Limpiar</button>
+                    <button type="button" class="btn btn-primary" id="btn-pos-discount-save">Guardar descuento</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="modal-pos-open-shift">
         <div class="modal" style="max-width: 400px;">
             <div class="modal-header">
