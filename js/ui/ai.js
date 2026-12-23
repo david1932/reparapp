@@ -162,6 +162,9 @@ class AiUI {
             e.preventDefault();
             await this._saveFieldEdit(parseInt(btn.dataset.aiFieldSave, 10), btn.dataset.aiFieldKey);
         }));
+        box.querySelectorAll('[data-ai-check]').forEach(chk => chk.addEventListener('change', () => {
+            this._toggleChecklistField(parseInt(chk.dataset.aiCheck, 10), chk.dataset.aiFieldKey, chk.checked);
+        }));
         const editInput = document.getElementById('ai-field-input');
         if (editInput) {
             editInput.addEventListener('keydown', async (e) => {
@@ -250,7 +253,6 @@ class AiUI {
                 numberField('precioTotal', 'Precio total', p.precioTotal, { money: true }),
                 numberField('presupuestoMaximo', 'Presupuesto máximo autorizado', p.presupuestoMaximo, { money: true }),
                 text('accesorios', 'Accesorios entregados', Array.isArray(p.accesorios) ? p.accesorios.join(', ') : (p.accesorios || ''), { isList: true }),
-                text('diagnosticoResumen', 'Diagnóstico hardware (resumen)', p.diagnosticoResumen),
                 { section: '🔧 Checklist de recepción' }
             );
             const chk = (p.checklist && typeof p.checklist === 'object') ? p.checklist : {};
@@ -426,11 +428,12 @@ class AiUI {
                 const valTxt = (f.display == null || f.display === '') ? '—' : String(f.display);
                 const empty = valTxt === '—';
                 const color = empty ? 'var(--text-muted)' : (f.value === 'true' ? '#16a34a' : (f.value === 'false' ? '#dc2626' : 'var(--text-primary)'));
-                return `<div style="display:flex;align-items:center;gap:3px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:5px;padding:2px 4px;min-width:0;">
-                    <span style="font-size:0.81rem;color:var(--text-muted);line-height:1.2;flex:1;min-width:0;overflow-wrap:anywhere;">${this.esc(f.label)}</span>
-                    <span style="font-size:0.84rem;font-weight:600;color:${color};white-space:nowrap;line-height:1.2;">${empty ? '—' : this.esc(valTxt)}</span>
-                    ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 4px;font-size:0.72rem;line-height:1;flex:0 0 auto;">✏️</button>`}
-                </div>`;
+                const checked = f.value === 'true';
+                return `<label style="display:flex;align-items:center;gap:4px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:5px;padding:3px 5px;min-width:0;cursor:pointer;user-select:none;" title="Marcar como correcto o con falla">
+                    <input type="checkbox" data-ai-check="${idx}" data-ai-field-key="${this.esc(f.key)}" ${checked ? 'checked' : ''} style="width:15px;height:15px;margin:0;flex:0 0 auto;accent-color:#16a34a;cursor:pointer;">
+                    <span style="font-size:0.81rem;color:var(--text-primary);line-height:1.2;flex:1;min-width:0;overflow-wrap:anywhere;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.82rem;font-weight:600;color:${color};white-space:nowrap;line-height:1.2;">${empty ? '—' : this.esc(valTxt)}</span>
+                </label>`;
             }).join('');
             return `<div style="border:1px solid var(--border-color);border-radius:7px;padding:4px;background:var(--bg-secondary,rgba(127,127,127,.04));">
                 <div style="font-size:0.76rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:0 1px 4px;">🔧 Diagnóstico hardware / checklist</div>
@@ -763,6 +766,28 @@ class AiUI {
         this._editingField = null;
         this._renderMessages();
         this.toast('Campo actualizado', 'success');
+    }
+
+    _toggleChecklistField(index, key, checked) {
+        const m = this.messages[index];
+        if (!m || !m.action) return;
+        const p = m.action.payload || {};
+        const comp = String(key || '').startsWith('checklist.') ? String(key).slice('checklist.'.length) : String(key || '');
+        if (!comp) return;
+        p.checklist = (p.checklist && typeof p.checklist === 'object') ? { ...p.checklist } : {};
+        p.checklist[comp] = !!checked;
+        const etiquetas = {
+            screen: 'pantalla', touch: 'táctil', speaker: 'altavoz', mic: 'micrófono',
+            buttons: 'botones', back_camera: 'cámara trasera', front_camera: 'cámara frontal',
+            wifi: 'wifi', bluetooth: 'bluetooth', battery: 'batería', charging_port: 'puerto de carga',
+            earpiece: 'auricular', vibration: 'vibración', flash: 'flash', sensors: 'sensores', back_cover: 'tapa trasera'
+        };
+        p.diagnosticoResumen = Object.keys(etiquetas)
+            .filter(k => Object.prototype.hasOwnProperty.call(p.checklist, k))
+            .map(k => `${etiquetas[k]} ${p.checklist[k] ? 'OK' : 'FALLA'}`)
+            .join(', ');
+        this._editingField = null;
+        this._renderMessages();
     }
 
     async _startWhisperVoice(baseUrl) {
