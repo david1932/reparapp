@@ -193,7 +193,18 @@ class SettingsUI {
             const modelEl = document.getElementById('ai-model');
             if (modelEl) modelEl.value = await g('ai_model', '');
             const keyEl = document.getElementById('ai-api-key');
-            if (keyEl) keyEl.value = await g('ai_api_key', '');
+            if (keyEl) {
+                let storedKey = '';
+                try { if (window.api?.secrets?.get) storedKey = await window.api.secrets.get('ai_api_key') || ''; } catch (_) {}
+                if (!storedKey) {
+                    const legacy = await g('ai_api_key', '');
+                    if (legacy) {
+                        storedKey = legacy;
+                        try { if (window.api?.secrets?.set) { await window.api.secrets.set('ai_api_key', legacy); await db.saveConfig('ai_api_key', ''); } } catch (_) {}
+                    }
+                }
+                keyEl.value = storedKey || '';
+            }
             const wUrlEl = document.getElementById('ai-whisper-url');
             if (wUrlEl) wUrlEl.value = await g('ai_whisper_url', '');
             const wModelEl = document.getElementById('ai-whisper-model');
@@ -214,7 +225,10 @@ class SettingsUI {
             await db.saveConfig('ai_enabled', enabled);
             await db.saveConfig('ai_base_url', baseUrl);
             await db.saveConfig('ai_model', model);
-            await db.saveConfig('ai_api_key', apiKey);
+            try {
+                if (window.api?.secrets?.set) { await window.api.secrets.set('ai_api_key', apiKey); await db.saveConfig('ai_api_key', ''); }
+                else await db.saveConfig('ai_api_key', apiKey);
+            } catch (_) { await db.saveConfig('ai_api_key', apiKey); }
             const whisperUrl = (document.getElementById('ai-whisper-url')?.value || '').trim();
             const whisperModel = (document.getElementById('ai-whisper-model')?.value || '').trim();
             await db.saveConfig('ai_whisper_url', whisperUrl);

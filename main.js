@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, Notification, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -1529,6 +1529,48 @@ function runVerifactuPs(action, payload = {}, timeout = 70000) {
         } catch (e) { cleanup(); resolve({ success: false, error: e.message }); }
     });
 }
+function _secretsFile() { return path.join(app.getPath('userData'), 'secrets.json'); }
+function _readSecrets() {
+    try { const f = _secretsFile(); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; } catch (_) { return {}; }
+}
+function _writeSecrets(data) {
+    const f = _secretsFile();
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(data || {}), { mode: 0o600 });
+}
+ipcMain.handle('secrets:set', async (event, key, value) => {
+    try {
+        const k = String(key || '').trim();
+        if (!k) return { success: false, error: 'Clave vacía' };
+        const data = _readSecrets();
+        const val = String(value == null ? '' : value);
+        delete data[k + '__plain'];
+        if (!val) delete data[k];
+        else if (safeStorage.isEncryptionAvailable()) data[k] = safeStorage.encryptString(val).toString('base64');
+        else data[k + '__plain'] = val;
+        _writeSecrets(data);
+        return { success: true, encrypted: safeStorage.isEncryptionAvailable() };
+    } catch (e) { return { success: false, error: e.message }; }
+});
+ipcMain.handle('secrets:get', async (event, key) => {
+    try {
+        const k = String(key || '').trim();
+        if (!k) return '';
+        const data = _readSecrets();
+        if (typeof data[k] === 'string' && data[k]) {
+            try { return safeStorage.decryptString(Buffer.from(data[k], 'base64')); } catch (_) { return ''; }
+        }
+        return typeof data[k + '__plain'] === 'string' ? data[k + '__plain'] : '';
+    } catch (_) { return ''; }
+});
+ipcMain.handle('pdf:reveal', async (event, filePath) => {
+    try {
+        const p = String(filePath || '').trim();
+        if (!p || !fs.existsSync(p)) return { success: false, error: 'Archivo no encontrado' };
+        shell.showItemInFolder(p);
+        return { success: true };
+    } catch (e) { return { success: false, error: e.message }; }
+});
 ipcMain.handle('pdf:choose-folder', async (event, current = '') => {
     try {
         const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;

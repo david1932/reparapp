@@ -1182,7 +1182,24 @@ class POSUI {
             if (!savedFactura) throw new Error(i18n.t('pos_invoice_not_found'));
             const client = this.lastClientId ? await db.getCliente(this.lastClientId) : { nombre: i18n.t('pos_client_general') };
             const doc = await this._buildSaleDocumentHtml(savedFactura, client);
-            await window.AndroidPrintTemplates.savePdfFromHtml(doc.html, doc.filename, doc.opts);
+            let savedPath = '';
+            if (window.api?.pdf?.saveAuto && window.AndroidPrintTemplates?.buildPdfBlobFromHtml) {
+                const blob = await window.AndroidPrintTemplates.buildPdfBlobFromHtml(doc.html, doc.filename, doc.opts);
+                if (blob && blob.size > 0) {
+                    const bytes = new Uint8Array(await blob.arrayBuffer());
+                    let binary = '';
+                    const CHUNK = 0x8000;
+                    for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length)));
+                    const folder = String(await db.getConfig('pdf_save_folder') || '').trim();
+                    const res = await window.api.pdf.saveAuto({ kind: this.lastSaleIsInvoice ? 'invoice' : 'ticket', filename: doc.filename, folder, base64: btoa(binary) });
+                    if (res && res.success) savedPath = res.path || '';
+                }
+            }
+            if (!savedPath) {
+                await window.AndroidPrintTemplates.savePdfFromHtml(doc.html, doc.filename, doc.opts);
+            } else if (window.api?.pdf?.reveal) {
+                await window.api.pdf.reveal(savedPath);
+            }
             const phone = String(client?.telefono || '').replace(/\D/g, '');
             const nombre = `${client?.nombre || ''} ${client?.apellidos || client?.apellido || ''}`.trim() || 'cliente';
             if (phone.length >= 9) {
@@ -1192,9 +1209,9 @@ class POSUI {
                 const url = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
                 if (window.api?.openExternal) window.api.openExternal(url);
                 else window.open(url, '_blank');
-                app.showToast('PDF guardado en Descargas. Adjúntalo en el WhatsApp abierto.', 'success');
+                app.showToast(savedPath ? 'PDF guardado y seleccionado en el Explorador. Adjúntalo en el WhatsApp abierto.' : 'PDF guardado en Descargas. Adjúntalo en el WhatsApp abierto.', 'success');
             } else {
-                app.showToast('PDF guardado en Descargas', 'success');
+                app.showToast(savedPath ? 'PDF guardado en ' + savedPath : 'PDF guardado en Descargas', 'success');
             }
         } catch (e) {
             app.showToast('Error al compartir PDF: ' + (e.message || e), 'error');

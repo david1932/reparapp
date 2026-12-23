@@ -1603,11 +1603,14 @@ Configura un LLM local en Ajustes → IA para respuestas libres.`;
         // ── LLM opcional (OpenAI-compatible vía IPC main) ──
         async getConfig() {
             const g = async (k, d = '') => { try { return await db.getConfig(k) ?? d; } catch (e) { return d; } };
+            let apiKey = '';
+            try { if (window.api?.secrets?.get) apiKey = await window.api.secrets.get('ai_api_key') || ''; } catch (_) {}
+            if (!apiKey) apiKey = (await g('ai_api_key', '')) || '';
             return {
                 enabled: (await g('ai_enabled', false)) === true || (await g('ai_enabled')) === 'true',
                 baseUrl: (await g('ai_base_url', '')) || this.DEFAULT_BASE_URL,
                 model: (await g('ai_model', '')) || '',
-                apiKey: (await g('ai_api_key', '')) || ''
+                apiKey
             };
         }
 

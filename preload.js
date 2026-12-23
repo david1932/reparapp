@@ -38,7 +38,12 @@ contextBridge.exposeInMainWorld('api', {
     },
     pdf: {
         saveAuto: (payload) => ipcRenderer.invoke('pdf:save-auto', payload),
-        chooseFolder: (current) => ipcRenderer.invoke('pdf:choose-folder', current)
+        chooseFolder: (current) => ipcRenderer.invoke('pdf:choose-folder', current),
+        reveal: (filePath) => ipcRenderer.invoke('pdf:reveal', filePath)
+    },
+    secrets: {
+        set: (key, value) => ipcRenderer.invoke('secrets:set', key, value),
+        get: (key) => ipcRenderer.invoke('secrets:get', key)
     },
     security: {
         checkOSSecurity: () => ipcRenderer.invoke('security:check-os')
