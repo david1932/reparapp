@@ -131,7 +131,7 @@ class AiUI {
             }
             if (m.pending) {
                 const preview = m.action ? this._renderActionPreview(m.action, idx) : '';
-                return `<div style="align-self:flex-start;max-width:${m.action ? '92%' : '84%'};background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
+                return `<div style="align-self:flex-start;width:${m.action ? '46%' : 'auto'};max-width:${m.action ? '460px' : '84%'};min-width:${m.action ? '300px' : '0'};box-sizing:border-box;background:var(--card-bg);border:1px solid var(--border-color);padding:8px 11px;border-radius:16px 16px 16px 4px;font-size:0.85rem;line-height:1.4;">
                     <div style="white-space:pre-wrap;">${this.esc(m.text)}</div>
                     ${preview}
                     ${m.action ? `<div style="margin-top:8px;display:flex;gap:6px;">
