@@ -1835,18 +1835,30 @@
                         <div style="padding:8px;background:rgba(251,191,36,0.1);border-radius:8px;border:1px solid rgba(251,191,36,0.2);">
                             <div style="font-size:0.75rem;color:#f59e0b;">💵 Efectivo</div>
                             <input type="text" inputmode="decimal" id="pos-split-cash" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                            <button type="button" class="pos-split-fill btn btn-secondary btn-sm" data-split-fill="cash" style="width:100%;margin-top:4px;padding:2px 6px;font-size:0.72rem;display:none;">＋ Restante</button>
                         </div>
                         <div style="padding:8px;background:rgba(99,102,241,0.1);border-radius:8px;border:1px solid rgba(99,102,241,0.2);">
                             <div style="font-size:0.75rem;color:#6366f1;">💳 Tarjeta</div>
                             <input type="text" inputmode="decimal" id="pos-split-card" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                            <button type="button" class="pos-split-fill btn btn-secondary btn-sm" data-split-fill="card" style="width:100%;margin-top:4px;padding:2px 6px;font-size:0.72rem;display:none;">＋ Restante</button>
                         </div>
                         <div style="padding:8px;background:rgba(16,185,129,0.1);border-radius:8px;border:1px solid rgba(16,185,129,0.2);">
                             <div style="font-size:0.75rem;color:#10b981;">🏦 Transferencia</div>
                             <input type="text" inputmode="decimal" id="pos-split-transfer" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                            <button type="button" class="pos-split-fill btn btn-secondary btn-sm" data-split-fill="transfer" style="width:100%;margin-top:4px;padding:2px 6px;font-size:0.72rem;display:none;">＋ Restante</button>
                         </div>
                         <div style="padding:8px;background:rgba(236,72,153,0.1);border-radius:8px;border:1px solid rgba(236,72,153,0.2);">
                             <div style="font-size:0.75rem;color:#ec4899;">📱 Bizum</div>
                             <input type="text" inputmode="decimal" id="pos-split-bizum" class="pos-split-amount form-input" style="width:100%;padding:6px;text-align:center;" placeholder="0,00">
+                            <button type="button" class="pos-split-fill btn btn-secondary btn-sm" data-split-fill="bizum" style="width:100%;margin-top:4px;padding:2px 6px;font-size:0.72rem;display:none;">＋ Restante</button>
+                        </div>
+                    </div>
+                    <div id="pos-split-cashbox" style="display:none;margin-top:10px;padding:8px;border:1px solid var(--border-color);border-radius:8px;background:rgba(255,255,255,0.03);">
+                        <label class="form-label" style="font-size:0.78rem;margin-bottom:4px;display:block;">Efectivo entregado por el cliente (para calcular cambio)</label>
+                        <input type="text" inputmode="decimal" id="pos-split-cash-delivered" class="form-input" style="width:100%;padding:6px;text-align:center;" placeholder="Si se deja vacío se usa el efectivo aplicado">
+                        <div style="display:flex;justify-content:space-between;margin-top:6px;font-weight:700;">
+                            <span>Cambio:</span>
+                            <span id="pos-split-change" style="color:var(--status-completed);">0.00 €</span>
                         </div>
                     </div>
                     <div id="pos-split-remaining" style="text-align:center;margin-top:8px;font-size:0.85rem;font-weight:500;"></div>

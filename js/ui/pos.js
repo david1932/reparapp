@@ -139,6 +139,10 @@ class POSUI {
         document.querySelectorAll('.pos-split-amount').forEach(inp => {
             inp.addEventListener('input', () => this._validateSplit());
         });
+        document.getElementById('pos-split-cash-delivered')?.addEventListener('input', () => this._validateSplit());
+        document.querySelectorAll('.pos-split-fill').forEach(btn => {
+            btn.addEventListener('click', () => this._fillSplitRemaining(btn.dataset.splitFill));
+        });
 
         // Confirm Payment
         document.getElementById('btn-pos-confirm')?.addEventListener('click', () => this.finalizeSale());
@@ -608,8 +612,11 @@ class POSUI {
         this._renderDenominations();
 
         document.querySelectorAll('.pos-split-amount').forEach(inp => { inp.value = ''; });
+        const splitDelivered = document.getElementById('pos-split-cash-delivered');
+        if (splitDelivered) splitDelivered.value = '';
         const firstSplit = document.querySelector('.pos-split-amount');
         if (firstSplit) firstSplit.value = totalStr;
+        this._validateSplit();
 
         setTimeout(() => { input.focus(); }, 100);
     }
@@ -658,30 +665,82 @@ class POSUI {
             btnToggle.textContent = i18n.t('pos_split_on') || '🔀 Pago Mixto';
             btnToggle.classList.remove('active');
         }
+        this._validateSplit();
+    }
+
+    _splitValues() {
+        const num = (id) => parseFloat(String(document.getElementById(id)?.value || '').replace(',', '.')) || 0;
+        return {
+            cash: Math.max(0, num('pos-split-cash')),
+            card: Math.max(0, num('pos-split-card')),
+            transfer: Math.max(0, num('pos-split-transfer')),
+            bizum: Math.max(0, num('pos-split-bizum')),
+            deliveredRaw: String(document.getElementById('pos-split-cash-delivered')?.value || '').trim()
+        };
+    }
+
+    _computeSplitAllocation() {
+        const v = this._splitValues();
+        const total = Number(this.currentTotal) || 0;
+        const totalAllocated = Math.round((v.cash + v.card + v.transfer + v.bizum) * 100) / 100;
+        let remaining = total;
+        const cardApplied = Math.min(v.card, Math.max(0, remaining)); remaining -= cardApplied;
+        const transferApplied = Math.min(v.transfer, Math.max(0, remaining)); remaining -= transferApplied;
+        const bizumApplied = Math.min(v.bizum, Math.max(0, remaining)); remaining -= bizumApplied;
+        const cashApplied = Math.min(v.cash, Math.max(0, remaining)); remaining -= cashApplied;
+        const delivered = v.deliveredRaw !== '' ? (parseFloat(v.deliveredRaw.replace(',', '.')) || 0) : v.cash;
+        const change = v.cash > 0 ? Math.max(0, Math.round((delivered - cashApplied) * 100) / 100) : 0;
+        return {
+            inputs: v, total, totalAllocated, delivered, change,
+            cardApplied: Math.round(cardApplied * 100) / 100,
+            transferApplied: Math.round(transferApplied * 100) / 100,
+            bizumApplied: Math.round(bizumApplied * 100) / 100,
+            cashApplied: Math.round(cashApplied * 100) / 100
+        };
+    }
+
+    _fillSplitRemaining(kind) {
+        const ids = { cash: 'pos-split-cash', card: 'pos-split-card', transfer: 'pos-split-transfer', bizum: 'pos-split-bizum' };
+        const id = ids[kind]; if (!id) return;
+        const v = this._splitValues();
+        const remaining = Math.round(((Number(this.currentTotal) || 0) - (v.cash + v.card + v.transfer + v.bizum)) * 100) / 100;
+        if (remaining <= 0.009) return;
+        const inp = document.getElementById(id); if (!inp) return;
+        inp.value = remaining.toFixed(2).replace('.', ',');
+        this._validateSplit();
     }
 
     _validateSplit() {
-        const inputs = document.querySelectorAll('.pos-split-amount');
-        let total = 0;
-        inputs.forEach(inp => {
-            let v = inp.value.replace(',', '.');
-            total += parseFloat(v) || 0;
-        });
-        const remaining = this.currentTotal - total;
+        const alloc = this._computeSplitAllocation();
         const indicator = document.getElementById('pos-split-remaining');
         if (indicator) {
-            const diff = Math.abs(remaining);
-            if (diff < 0.01) {
-                indicator.textContent = `✓ ${app.formatPrice(0)}`;
+            const diff = Math.round((alloc.totalAllocated - alloc.total) * 100) / 100;
+            if (Math.abs(diff) < 0.01) {
+                indicator.textContent = alloc.inputs.cash > 0 && alloc.change > 0
+                    ? `✓ Cubierto · Cambio: ${app.formatPrice(alloc.change)}`
+                    : `✓ ${app.formatPrice(0)}`;
                 indicator.style.color = '#10b981';
-            } else if (remaining > 0) {
-                indicator.textContent = `${i18n.t('pos_split_pending') || 'Pendiente'}: ${app.formatPrice(remaining)}`;
+            } else if (diff < 0) {
+                indicator.textContent = `${i18n.t('pos_split_pending') || 'Pendiente'}: ${app.formatPrice(-diff)}`;
                 indicator.style.color = '#f59e0b';
+            } else if (alloc.inputs.cash > 0) {
+                indicator.textContent = `✓ Cubierto · Cambio: ${app.formatPrice(alloc.change)}`;
+                indicator.style.color = '#10b981';
             } else {
-                indicator.textContent = `${i18n.t('pos_split_excess') || 'Exceso'}: ${app.formatPrice(-remaining)}`;
+                indicator.textContent = `${i18n.t('pos_split_excess') || 'Exceso'}: ${app.formatPrice(diff)}`;
                 indicator.style.color = '#ef4444';
             }
         }
+        const inputMap = { cash: 'pos-split-cash', card: 'pos-split-card', transfer: 'pos-split-transfer', bizum: 'pos-split-bizum' };
+        document.querySelectorAll('.pos-split-fill').forEach(btn => {
+            const inp = document.getElementById(inputMap[btn.dataset.splitFill] || '');
+            const show = alloc.totalAllocated < alloc.total - 0.009 && !String(inp?.value || '').trim();
+            btn.style.display = show ? 'inline-flex' : 'none';
+        });
+        const cashbox = document.getElementById('pos-split-cashbox');
+        if (cashbox) cashbox.style.display = alloc.inputs.cash > 0 ? 'block' : 'none';
+        const changeEl = document.getElementById('pos-split-change');
+        if (changeEl) changeEl.textContent = app.formatPrice(alloc.change);
     }
 
     _renderDenominations() {
@@ -766,30 +825,32 @@ class POSUI {
 
         let notasPartes = [];
         let movements = [];
+        let cashChange = 0;
 
         if (this.splitMode) {
-            // Split tender mode
-            const splitMethods = [
-                { id: 'pos-split-cash', tipo: 'cash', movType: 'VENTA_EFECTIVO' },
-                { id: 'pos-split-card', tipo: 'card', movType: 'VENTA_TARJETA' },
-                { id: 'pos-split-transfer', tipo: 'transfer', movType: 'VENTA_TRANSFERENCIA' },
-                { id: 'pos-split-bizum', tipo: 'bizum', movType: 'VENTA_BIZUM' }
-            ];
-            let totalAllocated = 0;
-            for (const m of splitMethods) {
-                const inp = document.getElementById(m.id);
-                const val = parseFloat(inp?.value?.replace(',', '.') || '0') || 0;
-                if (val > 0) {
-                    totalAllocated += val;
-                    notasPartes.push(`${m.tipo.toUpperCase()}: ${app.formatPrice(val)}`);
-                    movements.push({ tipo: m.movType, cantidad: val });
-                }
-            }
-
-            if (Math.abs(totalAllocated - this.currentTotal) > 0.01) {
+            // Pago mixto: los importes indicados cubren el total; si hay efectivo de más se calcula cambio.
+            const alloc = this._computeSplitAllocation();
+            if (alloc.totalAllocated + 0.01 < alloc.total) {
                 app.showToast(i18n.t('pos_split_error') || 'La suma de los pagos no coincide con el total', 'error');
                 return;
             }
+            if (alloc.inputs.cash <= 0 && alloc.totalAllocated > alloc.total + 0.01) {
+                app.showToast('El importe de tarjeta, transferencia o Bizum no puede superar el total', 'error');
+                return;
+            }
+            const splitApplied = [
+                { tipo: 'cash', movType: 'VENTA_EFECTIVO', amount: alloc.cashApplied },
+                { tipo: 'card', movType: 'VENTA_TARJETA', amount: alloc.cardApplied },
+                { tipo: 'transfer', movType: 'VENTA_TRANSFERENCIA', amount: alloc.transferApplied },
+                { tipo: 'bizum', movType: 'VENTA_BIZUM', amount: alloc.bizumApplied }
+            ];
+            for (const m of splitApplied) {
+                if (m.amount > 0) {
+                    notasPartes.push(`${m.tipo.toUpperCase()}: ${app.formatPrice(m.amount)}`);
+                    movements.push({ tipo: m.movType, cantidad: m.amount });
+                }
+            }
+            cashChange = alloc.change || 0;
             notasPartes.unshift(i18n.t('pos_sale_note'));
         } else {
             // Single payment method
@@ -811,6 +872,9 @@ class POSUI {
                 bizum: 'VENTA_BIZUM'
             };
             movements.push({ tipo: tipoMap[payMethod] || 'VENTA_EFECTIVO', cantidad: this.currentTotal });
+            if (payMethod === 'cash' && paidAmount > this.currentTotal + 0.009) {
+                cashChange = Math.round((paidAmount - this.currentTotal) * 100) / 100;
+            }
         }
 
         try {
@@ -947,10 +1011,21 @@ class POSUI {
                         fecha: Date.now()
                     });
                 }
+                if (cashChange > 0.009) {
+                    await db.addCajaMovimiento({
+                        sesionId: this.currentSession.id,
+                        tipo: 'RETIRO',
+                        cantidad: Math.round(cashChange * 100) / 100,
+                        concepto: `CAMBIO ENTREGADO venta ${nextNum}`,
+                        referenciaId: invoiceId,
+                        referencia_id: invoiceId,
+                        fecha: Date.now()
+                    });
+                }
             }
 
-            // Abrir cajón portamonedas solo si la venta lleva efectivo
-            if (movements.some(m => m.tipo === 'VENTA_EFECTIVO') && window.printer && window.printer.openDrawer) {
+            // Abrir cajón portamonedas solo si la venta lleva efectivo o hay que devolver cambio
+            if ((movements.some(m => m.tipo === 'VENTA_EFECTIVO') || cashChange > 0.009) && window.printer && window.printer.openDrawer) {
                 window.printer.openDrawer();
             }
 
