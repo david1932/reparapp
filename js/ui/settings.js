@@ -423,6 +423,7 @@ class SettingsUI {
         const posPrinterName = document.getElementById('pos-printer-name')?.value || '';
         const posPrinterType = this.normalizePrinterPaperType(document.getElementById('pos-printer-type')?.value || '58mm');
         const labelPrinterName = document.getElementById('label-printer-name')?.value || '';
+        const docPrinterName = document.getElementById('doc-printer-name')?.value || '';
         const posConnectionType = this.normalizePrinterConnectionType(document.getElementById('pos-connection-type')?.value || 'system');
         const posPrinterIp = document.getElementById('pos-printer-ip')?.value || '';
         const posPrinterPort = parseInt(document.getElementById('pos-printer-port')?.value || '9100');
@@ -471,6 +472,9 @@ class SettingsUI {
             await db.saveConfig('pos_printer_name', posPrinterName);
             await db.saveConfig('pos_printer_type', posPrinterType);
             await db.saveConfig('label_printer_name', labelPrinterName);
+            if (document.getElementById('doc-printer-name')?.dataset.loaded === '1') {
+                await db.saveConfig('doc_printer_name', docPrinterName);
+            }
             await db.saveConfig('pos_connection_type', posConnectionType);
             await db.saveConfig('pos_printer_ip', posPrinterIp);
             await db.saveConfig('pos_printer_port', posPrinterPort);
@@ -1188,6 +1192,8 @@ class SettingsUI {
         const elLabelPrinterName = document.getElementById('label-printer-name');
         if (elLabelPrinterName) elLabelPrinterName.value = labelPrinterName || '';
 
+        await this.loadDocumentPrinterOptions();
+
         const rawPosConnectionType = await db.getConfig('pos_connection_type') || 'system';
         const posConnectionType = this.normalizePrinterConnectionType(rawPosConnectionType);
         if (posConnectionType !== rawPosConnectionType) await db.saveConfig('pos_connection_type', posConnectionType);
@@ -1440,6 +1446,53 @@ class SettingsUI {
             if (devEl) devEl.textContent = document.getElementById('lic-devices-count')?.textContent || '--';
             if (brEl) brEl.textContent = (await db.getAllSucursales()).length;
         } catch (_) {}
+    }
+
+    async loadDocumentPrinterOptions() {
+        const sel = document.getElementById('doc-printer-name');
+        if (!sel) return;
+        const saved = String(await db.getConfig('doc_printer_name') ?? '').trim();
+        let printers = [];
+        try {
+            const res = await window.api?.printer?.listWindowsPrinters?.();
+            if (res && res.success) printers = res.printers || [];
+        } catch (e) { console.warn('No se pudieron listar impresoras Windows:', e); }
+        const escAttr = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        sel.innerHTML = '<option value="">Predeterminada de Windows</option>' +
+            printers.map(p => `<option value="${escAttr(p.name)}">${escAttr(p.name)}${p.isDefault ? ' (predeterminada)' : ''}</option>`).join('') +
+            '<option value="__pdf__">Guardar como PDF</option>';
+        const hasSaved = Array.from(sel.options).some(o => o.value === saved);
+        sel.value = (saved === '__pdf__' || hasSaved) ? saved : '';
+        sel.dataset.loaded = '1';
+    }
+
+    async saveDocumentPrinterConfig() {
+        const sel = document.getElementById('doc-printer-name');
+        if (!sel) return;
+        const value = String(sel.value || '').trim();
+        await db.saveConfig('doc_printer_name', value);
+        app.showToast(value === '__pdf__' ? 'Facturas y documentos se guardarán en PDF' : 'Impresora de facturas guardada', 'success');
+    }
+
+    async refreshDocumentPrinters() {
+        await this.loadDocumentPrinterOptions();
+        const sel = document.getElementById('doc-printer-name');
+        const count = sel ? sel.options.length - 2 : 0;
+        app.showToast(count > 0 ? `Impresoras disponibles: ${count}` : 'No se detectaron impresoras en Windows', count > 0 ? 'success' : 'warning');
+    }
+
+    async testDocumentPrinter() {
+        try {
+            if (!window.AndroidPrintTemplates?.printDocument) throw new Error('Módulo de impresión no disponible');
+            const html = `<div class="ap-doc" style="width:210mm;min-height:297mm;box-sizing:border-box;padding:18mm;background:#fff;color:#111;font-family:Arial,sans-serif;">
+                <h1 style="margin:0 0 8mm;font-size:20pt;">TEST IMPRESORA DE FACTURAS / DOCUMENTOS</h1>
+                <p style="font-size:12pt;">Si lee esto, la impresora de facturas y documentos A4 funciona correctamente.</p>
+                <p style="font-size:11pt;color:#555;">ReparApp Premium · Prueba de impresión directa</p>
+            </div>`;
+            await window.AndroidPrintTemplates.printDocument(html, { widthMm: 210, heightMm: 297, filename: 'Test_impresora_facturas.pdf' });
+        } catch (e) {
+            app.showToast('Error al probar impresora de facturas: ' + (e.message || e), 'error');
+        }
     }
 
     async testPrinter() {

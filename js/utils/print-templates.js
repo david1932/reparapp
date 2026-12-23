@@ -964,6 +964,42 @@ class AndroidPrintTemplates {
             </div>`;
     }
 
+    async getDocumentPrinterSetting() {
+        const raw = String(await db.getConfig('doc_printer_name') ?? '').trim();
+        if (raw === '__pdf__') return { mode: 'pdf', printer: '', label: 'PDF' };
+        return { mode: 'system', printer: raw, label: raw || 'Predeterminada de Windows' };
+    }
+
+    async printDocument(html, opts = {}) {
+        const cfg = await this.getDocumentPrinterSetting();
+        const widthMm = Number(opts.widthMm) || 210;
+        const heightMm = Number(opts.heightMm) || 297;
+        const cssPageSize = opts.cssPageSize || `${widthMm}mm ${heightMm}mm`;
+        const landscape = opts.landscape != null ? !!opts.landscape : widthMm > heightMm;
+        const route = { mode: cfg.mode, printer: cfg.printer || null, label: cfg.label, widthMm, heightMm, cssPageSize, landscape };
+        if (opts.dryRun) return { success: true, dryRun: true, route };
+        if (cfg.mode === 'pdf') {
+            await this.savePdfFromHtml(html, opts.filename || 'Documento.pdf', { ...opts, widthMm, heightMm, formatName: opts.formatName || [widthMm, heightMm] });
+            return { success: true, mode: 'pdf', route };
+        }
+        if (window.api?.printer?.printSystemHtml) {
+            const res = await window.api.printer.printSystemHtml(cfg.printer, html, {
+                pageSize: { widthMm, heightMm }, cssPageSize, landscape, copies: opts.copies || 1
+            });
+            if (res && res.success) {
+                app.showToast('Documento enviado a ' + cfg.label, 'success');
+                return { success: true, mode: 'system', printer: cfg.printer || '', route, result: res };
+            }
+            app.showToast('No se pudo imprimir en ' + cfg.label + '. ' + ((res && res.error) || 'Revisa la impresora.'), 'warning');
+            await this.showPreview(html, 'Vista previa de impresión', opts);
+            setTimeout(() => window.print(), 350);
+            return { success: false, mode: 'system', printer: cfg.printer || '', route, error: (res && res.error) || 'Error de impresión', fallbackPreview: true };
+        }
+        await this.showPreview(html, 'Vista previa de impresión', opts);
+        setTimeout(() => window.print(), 350);
+        return { success: false, error: 'API de impresión no disponible', fallbackPreview: true };
+    }
+
     async openInvoiceDialog(facturaId) {
         const factura = await db.getFactura(facturaId);
         if (!factura) return app.showToast('Factura no encontrada', 'error');
@@ -999,7 +1035,7 @@ class AndroidPrintTemplates {
                     else if (act === 'pdf') await this.savePdfFromHtml(doc.html, doc.filename, doc.opts);
                     else if (act === 'print') {
                         if (fmtKey === 'RECEIPT') await this.printDirect(doc.html);
-                        else { await this.showPreview(doc.html, 'Vista previa de impresión', doc.opts); setTimeout(() => window.print(), 300); }
+                        else await this.printDocument(doc.html, { ...doc.opts, filename: doc.filename });
                     }
                 } catch (e) { console.error(e); app.showToast('Error: ' + (e.message || e), 'error'); }
             });
@@ -1047,7 +1083,7 @@ class AndroidPrintTemplates {
                     else if (act === 'pdf') await this.savePdfFromHtml(doc.html, doc.filename, doc.opts);
                     else if (act === 'print') {
                         if (['RECEIPT', 'STICKER', 'MINI_57'].includes(fmtKey)) await this.printDirect(doc.html);
-                        else { await this.showPreview(doc.html, 'Vista previa de impresión', doc.opts); setTimeout(() => window.print(), 300); }
+                        else await this.printDocument(doc.html, { ...doc.opts, filename: doc.filename });
                     }
                 } catch (e) { console.error(e); app.showToast('Error: ' + (e.message || e), 'error'); }
             });
