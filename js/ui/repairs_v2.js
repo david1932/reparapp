@@ -2984,7 +2984,7 @@ class RepairsUI {
             <button id="wa-choice-domicilio" class="btn btn-secondary" style="width:100%;justify-content:center;padding:12px;">
                 🚚 Entrega a domicilio
             </button>
-            <button id="wa-choice-cancel" style="display:block;width:100%;margin-top:12px;background:none;border:none;color:var(--text-secondary, #888);cursor:pointer;font-size:0.8rem;text-align:center;">Cancelar</button>
+            <button id="wa-choice-cancel" class="btn btn-secondary" style="width:100%;margin-top:10px;justify-content:center;padding:12px;">Cancelar</button>
         `;
 
         overlay.appendChild(modal);
