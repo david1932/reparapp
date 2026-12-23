@@ -383,7 +383,7 @@ const fr = {
     'set_tpl_delivered_placeholder': 'Merci de nous faire confiance...',
     'tpl_default_reception': '🎉Bonjour {CLIENTE}, bienvenue dans notre service technique.\n📱 {MODELO} - {PROBLEMA}\n📅 Date : {FECHA_ADMISION}\n✅Nous avons reçu votre appareil.\n🔧 Nous vous informerons quand il sera prêt.',
     'tpl_default_delivery': '📱Bonjour {CLIENTE}, votre {MODELO} est prêt.\n✅Réparation : {SOLUCION}\n💰 Total : {PRECIO}\n📅 Récupérez-le à notre atelier.\nMerci de votre confiance !',
-    'tpl_default_delivery_domicilio': '📱Bonjour {CLIENTE}, votre {MODELO} est prêt.\n✅Réparation : {SOLUCION}\n💰 Total : {PRECIO}\n📅 Vous le recevrez bientôt à domicile.\nMerci de votre confiance !',
+    'tpl_default_delivery_domicilio': '📱Bonjour {CLIENTE}, votre {MODELO} est prêt.\n✅Réparation : {SOLUCION}\n💰 Total : {PRECIO}\n📅 Vous le recevrez bientôt à votre domicile.\nMerci de votre confiance !',
     'tpl_reset_confirm_title': 'Restaurer les Modèles',
     'tpl_reset_confirm_msg': 'Restaurer les messages originaux ? Vos modifications seront perdues.',
     'tpl_save_success': 'Modèles enregistrés avec succès',

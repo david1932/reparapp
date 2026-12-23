@@ -386,7 +386,7 @@ const de = {
     'set_tpl_delivered_placeholder': 'Danke für Ihr Vertrauen...',
     'tpl_default_reception': '🎉Hallo {CLIENTE}, willkommen in unserem technischen Service.\n📱 {MODELO} - {PROBLEMA}\n📅 Datum: {FECHA_ADMISION}\n✅Wir haben Ihr Gerät erhalten.\n🔧 Wir informieren Sie, wenn es fertig ist.',
     'tpl_default_delivery': '📱Hallo {CLIENTE}, Ihr {MODELO} ist fertig.\n✅Reparatur: {SOLUCION}\n💰 Gesamt: {PRECIO}\n📅 Holen Sie es in unserer Werkstatt ab.\nVielen Dank für Ihr Vertrauen!',
-    'tpl_default_delivery_domicilio': '📱Hallo {CLIENTE}, Ihr {MODELO} ist fertig.\n✅Reparatur: {SOLUCION}\n💰 Gesamt: {PRECIO}\n📅 Sie erhalten es in Kürze zu Hause.\nVielen Dank für Ihr Vertrauen!',
+    'tpl_default_delivery_domicilio': '📱Hallo {CLIENTE}, Ihr {MODELO} ist fertig.\n✅Reparatur: {SOLUCION}\n💰 Gesamt: {PRECIO}\n📅 Sie erhalten es in Kürze nach Hause.\nVielen Dank für Ihr Vertrauen!',
     'tpl_reset_confirm_title': 'Vorlagen wiederherstellen',
     'tpl_reset_confirm_msg': 'Originalnachrichten wiederherstellen? Ihre Änderungen gehen verloren.',
     'tpl_save_success': 'Vorlagen erfolgreich gespeichert',

@@ -390,7 +390,7 @@ const en = {
     'set_tpl_delivered_placeholder': 'Thank you for trusting us...',
     'tpl_default_reception': '🎉Hi {CLIENTE}, welcome to our repair service.\n📱 {MODELO} - {PROBLEMA}\n📅 Date: {FECHA_ADMISION}\n✅We have received your device.\n🔧 We will notify you when it is ready.',
     'tpl_default_delivery': '📱Hi {CLIENTE}, your {MODELO} is now ready.\n✅Repair: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Pick it up at our shop.\nThank you for your trust!',
-    'tpl_default_delivery_domicilio': '📱Hi {CLIENTE}, your {MODELO} is now ready.\n✅Repair: {SOLUCION}\n💰 Total: {PRECIO}\n📅 It will be delivered to your home shortly.\nThank you for your trust!',
+    'tpl_default_delivery_domicilio': '📱Hello {CLIENTE}, your {MODELO} is ready.\n✅Repair: {SOLUCION}\n💰 Total: {PRECIO}\n📅 You will receive it at home shortly.\nThank you for trusting us!',
     'tpl_reset_confirm_title': 'Restore Templates',
     'tpl_reset_confirm_msg': 'Restore original messages? Your changes will be lost.',
     'tpl_save_success': 'Templates saved successfully',

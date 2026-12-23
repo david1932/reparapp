@@ -360,7 +360,7 @@ const pt = {
     'set_tpl_delivered_placeholder': 'Obrigado por confiar em nós...',
     'tpl_default_reception': '🎉Olá {CLIENTE}, bem-vindo ao nosso serviço técnico.\n📱 {MODELO} - {PROBLEMA}\n📅 Data: {FECHA_ADMISION}\n✅Recebemos o seu dispositivo.\n🔧 Informaremos quando estiver pronto.',
     'tpl_default_delivery': '📱Olá {CLIENTE}, o seu {MODELO} está pronto.\n✅Reparação: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Levante-o na nossa oficina.\nObrigado pela sua confiança!',
-    'tpl_default_delivery_domicilio': '📱Olá {CLIENTE}, o seu {MODELO} está pronto.\n✅Reparação: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Em breve receberá no seu domicílio.\nObrigado pela sua confiança!',
+    'tpl_default_delivery_domicilio': '📱Olá {CLIENTE}, o seu {MODELO} está pronto.\n✅Reparação: {SOLUCION}\n💰 Total: {PRECIO}\n📅 Em breve será entregue no seu domicílio.\nObrigado pela sua confiança!',
     'tpl_reset_confirm_title': 'Restaurar Modelos',
     'tpl_reset_confirm_msg': 'Restaurar as mensagens originais? Suas alterações serão perdidas.',
     'tpl_save_success': 'Modelos salvos com sucesso',
