@@ -392,42 +392,75 @@ class AiUI {
     _renderActionPreview(action, idx) {
         const fields = this._previewFields(action);
         if (!fields || !fields.length) return '';
-        const rows = fields.map(f => {
-            if (f.section) {
-                return `<div style="font-size:0.69rem;font-weight:700;color:var(--text-muted);margin:6px 0 1px;text-transform:uppercase;letter-spacing:.03em;">${this.esc(f.section)}</div>`;
+        const isEditing = (f) => this._editingField && this._editingField.idx === idx && this._editingField.key === f.key;
+        const renderEditor = (f, extra = '') => {
+            let editor;
+            if (f.type === 'select') {
+                editor = `<select id="ai-field-input" class="form-input" style="padding:4px 6px;font-size:0.78rem;min-width:90px;flex:1;">${(f.options || []).map(o => `<option value="${this.esc(String(o.value))}" ${String(f.value ?? '') === String(o.value) ? 'selected' : ''}>${this.esc(o.label)}</option>`).join('')}</select>`;
+            } else {
+                const inputType = f.type === 'number' ? 'number' : (f.type === 'datetime-local' ? 'datetime-local' : 'text');
+                editor = `<input id="ai-field-input" class="form-input" type="${inputType}" ${f.type === 'number' ? 'step="any"' : ''} value="${this.esc(f.editValue ?? '')}" style="padding:4px 6px;font-size:0.78rem;min-width:90px;flex:1;" />`;
             }
-            const editing = this._editingField && this._editingField.idx === idx && this._editingField.key === f.key;
-            if (editing) {
-                let editor;
-                if (f.type === 'select') {
-                    editor = `<select id="ai-field-input" class="form-input" style="padding:5px 7px;font-size:0.80rem;min-width:130px;flex:1;">${(f.options || []).map(o => `<option value="${this.esc(String(o.value))}" ${String(f.value ?? '') === String(o.value) ? 'selected' : ''}>${this.esc(o.label)}</option>`).join('')}</select>`;
-                } else {
-                    const inputType = f.type === 'number' ? 'number' : (f.type === 'datetime-local' ? 'datetime-local' : 'text');
-                    editor = `<input id="ai-field-input" class="form-input" type="${inputType}" ${f.type === 'number' ? 'step="any"' : ''} value="${this.esc(f.editValue ?? '')}" style="padding:5px 7px;font-size:0.80rem;min-width:130px;flex:1;" />`;
-                }
-                return `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;background:var(--bg-secondary,rgba(127,127,127,.08));border:1px solid var(--primary,#2563eb);border-radius:7px;padding:4px 6px;">
-                    <span style="font-size:0.68rem;color:var(--text-muted);min-width:105px;flex:0 0 105px;">${this.esc(f.label)}</span>
-                    ${editor}
-                    <button type="button" class="btn btn-primary btn-sm" data-ai-field-save="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Guardar cambio" style="padding:2px 7px;font-size:0.75rem;">✓</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-ai-field-cancel="${idx}" title="Cancelar edición" style="padding:2px 7px;font-size:0.75rem;">✕</button>
-                </div>`;
-            }
+            return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--bg-secondary,rgba(127,127,127,.08));border:1px solid var(--primary,#2563eb);border-radius:6px;padding:3px 5px;${extra}">
+                <span style="font-size:0.65rem;color:var(--text-muted);min-width:82px;flex:0 0 82px;">${this.esc(f.label)}</span>
+                ${editor}
+                <button type="button" class="btn btn-primary btn-sm" data-ai-field-save="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Guardar cambio" style="padding:2px 6px;font-size:0.72rem;">✓</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-ai-field-cancel="${idx}" title="Cancelar edición" style="padding:2px 6px;font-size:0.72rem;">✕</button>
+            </div>`;
+        };
+        const renderRow = (f) => {
+            if (isEditing(f)) return renderEditor(f);
             const valTxt = (f.display == null || f.display === '') ? '—' : String(f.display);
             const empty = valTxt === '—';
-            return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;background:var(--bg-secondary,rgba(127,127,127,.05));border:1px solid var(--border-color);border-radius:7px;padding:3px 6px;">
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;overflow-wrap:anywhere;">
-                    <span style="font-size:0.68rem;color:var(--text-muted);min-width:105px;flex:0 0 105px;line-height:1.25;">${this.esc(f.label)}</span>
-                    <span style="font-size:0.80rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.3;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
+            return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:5px;background:var(--bg-secondary,rgba(127,127,127,.05));border:1px solid var(--border-color);border-radius:6px;padding:2px 5px;">
+                <div style="display:flex;align-items:baseline;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere;">
+                    <span style="font-size:0.65rem;color:var(--text-muted);min-width:92px;flex:0 0 92px;line-height:1.2;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.77rem;color:${empty ? 'var(--text-muted)' : 'var(--text-primary)'};line-height:1.28;word-break:break-word;white-space:pre-wrap;">${this.esc(valTxt)}</span>
                 </div>
-                ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 6px;font-size:0.72rem;line-height:1;flex:0 0 auto;">✏️</button>`}
+                ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:2px 5px;font-size:0.70rem;line-height:1;flex:0 0 auto;">✏️</button>`}
             </div>`;
-        }).join('');
-        return `<div style="margin-top:8px;border-top:1px dashed var(--border-color);padding-top:7px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
-                <span style="font-size:0.73rem;font-weight:700;color:var(--text-secondary);">📋 Vista previa · revisa los datos antes de confirmar</span>
-                <span style="font-size:0.66rem;color:var(--text-muted);">✏️ editar campo</span>
+        };
+        const renderChecklistGrid = (items) => {
+            const cells = items.map(f => {
+                if (isEditing(f)) return renderEditor(f, 'grid-column:1 / -1;');
+                const valTxt = (f.display == null || f.display === '') ? '—' : String(f.display);
+                const empty = valTxt === '—';
+                const color = empty ? 'var(--text-muted)' : (f.value === 'true' ? '#16a34a' : (f.value === 'false' ? '#dc2626' : 'var(--text-primary)'));
+                return `<div style="display:flex;align-items:center;gap:3px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:5px;padding:2px 4px;min-width:0;">
+                    <span style="font-size:0.64rem;color:var(--text-muted);line-height:1.15;flex:1;min-width:0;overflow-wrap:anywhere;">${this.esc(f.label)}</span>
+                    <span style="font-size:0.67rem;font-weight:600;color:${color};white-space:nowrap;line-height:1.15;">${empty ? '—' : this.esc(valTxt)}</span>
+                    ${f.readonly ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-ai-field-edit="${idx}" data-ai-field-key="${this.esc(f.key)}" title="Editar ${this.esc(f.label)}" style="padding:1px 4px;font-size:0.66rem;line-height:1;flex:0 0 auto;">✏️</button>`}
+                </div>`;
+            }).join('');
+            return `<div style="border:1px solid var(--border-color);border-radius:7px;padding:4px;background:var(--bg-secondary,rgba(127,127,127,.04));">
+                <div style="font-size:0.65rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:0 1px 3px;">🔧 Diagnóstico hardware / checklist</div>
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;">${cells}</div>
+            </div>`;
+        };
+        const blocks = [];
+        let checklist = [];
+        const flushChecklist = () => {
+            if (!checklist.length) return;
+            blocks.push(renderChecklistGrid(checklist));
+            checklist = [];
+        };
+        for (const f of fields) {
+            if (f.key && f.key.startsWith('checklist.')) { checklist.push(f); continue; }
+            if (f.section && /checklist/i.test(f.section)) continue;
+            flushChecklist();
+            if (f.section) {
+                blocks.push(`<div style="font-size:0.67rem;font-weight:700;color:var(--text-muted);margin:5px 0 1px;text-transform:uppercase;letter-spacing:.03em;">${this.esc(f.section)}</div>`);
+            } else {
+                blocks.push(renderRow(f));
+            }
+        }
+        flushChecklist();
+        return `<div style="margin-top:7px;border-top:1px dashed var(--border-color);padding-top:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+                <span style="font-size:0.70rem;font-weight:700;color:var(--text-secondary);">📋 Vista previa · revisa los datos antes de confirmar</span>
+                <span style="font-size:0.64rem;color:var(--text-muted);">✏️ editar campo</span>
             </div>
-            <div style="display:flex;flex-direction:column;gap:3px;">${rows}</div>
+            <div style="display:flex;flex-direction:column;gap:3px;">${blocks.join('')}</div>
         </div>`;
     }
 
