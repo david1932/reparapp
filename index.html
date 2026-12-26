@@ -2475,10 +2475,10 @@
                                         </div>
                                         <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
                                             <input type="file" id="logo-input" accept="image/*" style="display: none;">
-                                            <button class="btn btn-secondary btn-sm" id="btn-upload-logo"
+                                            <button class="btn btn-secondary" id="btn-upload-logo"
                                                 style="display: flex; align-items: center; justify-content: center; width: 100%;"
                                                 data-i18n="set_company_btn_upload">Subir</button>
-                                            <button class="btn btn-danger btn-sm" id="btn-delete-logo"
+                                            <button class="btn btn-danger" id="btn-delete-logo"
                                                 style="display: none; align-items: center; justify-content: center; width: 100%;"
                                                 data-i18n="set_company_btn_delete">Eliminar</button>
                                         </div>
@@ -2503,10 +2503,10 @@
                                         </div>
                                         <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
                                             <input type="file" id="invoice-logo-input" accept="image/*" style="display: none;">
-                                            <button class="btn btn-secondary btn-sm" id="btn-upload-invoice-logo"
+                                            <button class="btn btn-secondary" id="btn-upload-invoice-logo"
                                                 style="display: flex; align-items: center; justify-content: center; width: 100%;"
                                                 data-i18n="set_company_btn_upload">Subir</button>
-                                            <button class="btn btn-danger btn-sm" id="btn-delete-invoice-logo"
+                                            <button class="btn btn-danger" id="btn-delete-invoice-logo"
                                                 style="display: none; align-items: center; justify-content: center; width: 100%;"
                                                 data-i18n="set_company_btn_delete">Eliminar</button>
                                         </div>
@@ -2569,16 +2569,16 @@
                                 <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry">--</span></div>
                             </div>
                             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                <button class="btn btn-primary btn-sm" id="btn-verify-license"
+                                <button class="btn btn-primary" id="btn-verify-license"
                                     onclick="if(window.licenseManager) window.licenseManager.verifyOnline()">
                                     <span data-i18n="settings_license_verify">Verificar</span>
                                 </button>
-                                <button class="btn btn-secondary btn-sm" id="btn-activate-license"
+                                <button class="btn btn-secondary" id="btn-activate-license"
                                     onclick="document.getElementById('license-overlay').style.display = 'flex'">
                                     <span data-i18n="settings_license_activate">Activar</span>
                                 </button>
-                                <button class="btn btn-secondary btn-sm" id="btn-view-plans" onclick="window.settingsUI.openPlansModal()">🚀 Planes / Mejorar</button>
-                                <button class="btn btn-secondary btn-sm" id="btn-open-wizard" onclick="if(window.setupWizard) window.setupWizard.show()">🪄 Asistente</button>
+                                <button class="btn btn-secondary" id="btn-view-plans" onclick="window.settingsUI.openPlansModal()">🚀 Planes / Mejorar</button>
+                                <button class="btn btn-secondary" id="btn-open-wizard" onclick="if(window.setupWizard) window.setupWizard.show()">🪄 Asistente</button>
                             </div>
                         </div>
                     </div>
@@ -2731,24 +2731,24 @@
                                                 <label class="form-label" style="font-size:0.78rem;">Contraseña del archivo .pfx / .p12 (solo para importar)</label>
                                                 <input id="verifactu-pfx-password" type="password" class="form-input" style="padding:6px;" placeholder="Contraseña del certificado" autocomplete="off">
                                             </div>
-                                            <button type="button" id="btn-verifactu-import-pfx" class="btn btn-secondary btn-sm" style="white-space:nowrap;">📁 Importar .pfx</button>
+                                            <button type="button" id="btn-verifactu-import-pfx" class="btn btn-secondary" style="white-space:nowrap;">📁 Importar .pfx</button>
                                         </div>
                                         <input type="file" id="verifactu-pfx-file" accept=".pfx,.p12,application/x-pkcs12" style="display:none;">
                                         <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;">
                                             <select id="verifactu-cert-select" class="form-select" style="padding:6px;">
                                                 <option value="">— Selecciona un certificado —</option>
                                             </select>
-                                            <button type="button" id="btn-verifactu-refresh-certs" class="btn btn-secondary btn-sm" title="Actualizar certificados del almacén de Windows">🔄</button>
-                                            <button type="button" id="btn-verifactu-clear-cert" class="btn btn-secondary btn-sm" title="Quitar selección">✕</button>
+                                            <button type="button" id="btn-verifactu-refresh-certs" class="btn btn-secondary" title="Actualizar certificados del almacén de Windows">🔄</button>
+                                            <button type="button" id="btn-verifactu-clear-cert" class="btn btn-secondary" title="Quitar selección">✕</button>
                                         </div>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                            <button type="button" id="btn-verifactu-probe-cert" class="btn btn-secondary btn-sm">🔌 Probar AEAT</button>
+                                            <button type="button" id="btn-verifactu-probe-cert" class="btn btn-secondary">🔌 Probar AEAT</button>
                                         </div>
                                         <div id="verifactu-cert-detail" style="font-size:0.76rem;color:var(--text-secondary);line-height:1.4;"></div>
                                         <div id="verifactu-cert-probe-result" style="font-size:0.78rem;color:var(--text-secondary);"></div>
                                         <div style="border-top:1px dashed var(--border-color);padding-top:8px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
                                             <div id="verifactu-queue-status" style="font-size:0.78rem;color:var(--text-secondary);">Cola AEAT: —</div>
-                                            <button type="button" id="btn-verifactu-flush" class="btn btn-secondary btn-sm">🔄 Enviar pendientes</button>
+                                            <button type="button" id="btn-verifactu-flush" class="btn btn-secondary">🔄 Enviar pendientes</button>
                                         </div>
                                     </div>
                                     <div style="font-size:0.74rem;color:var(--text-secondary);">El QR tributario se imprime en todas las facturas. En VERI*FACTU se añade "Factura verificable en la sede electrónica de la AEAT". Para la modalidad VERI*FACTU es obligatorio importar el certificado cualificado del obligado; la clave privada permanece en el almacén seguro del sistema operativo y nunca se guarda en la app. El Nombre/Razón y NIF del productor deben coincidir con los datos del censo de la AEAT (si el obligado es el propio productor, usa los datos exactos de tu censo).</div>
@@ -2766,7 +2766,7 @@
                                         <option value="YEARLY">Anual</option>
                                     </select>
                                 </div>
-                                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fiscal-alert" style="margin-bottom:10px;">➕ Añadir alerta fiscal</button>
+                                <button type="button" class="btn btn-secondary" id="btn-add-fiscal-alert" style="margin-bottom:10px;">➕ Añadir alerta fiscal</button>
                                 <div id="fiscal-alerts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
                             </div>
                         </div>
@@ -2821,8 +2821,8 @@
                                 </div>
                                 <div class="form-group" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: flex-end;">
                                     <div style="display: flex; gap: 8px;">
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.previewInvoiceModel()" style="flex: 1; padding: 8px; font-size: 0.8rem;">👁️ VER</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="settingsUI.renumberInvoices()" style="flex: 1; padding: 8px; font-size: 0.8rem;">Renumerar</button>
+                                        <button type="button" class="btn btn-secondary" onclick="settingsUI.previewInvoiceModel()" style="flex: 1;">👁️ VER</button>
+                                        <button type="button" class="btn btn-secondary" onclick="settingsUI.renumberInvoices()" style="flex: 1;">Renumerar</button>
                                     </div>
                                 </div>
                             </div>
@@ -2934,36 +2934,36 @@
                                         <input type="checkbox" id="sound-cash-enabled" checked onchange="window.settingsUI.toggleSoundType('cash', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_cash_register">Caja y Venta</span>
                                         <span class="sound-picker-filename" id="sound-cash-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('cash')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.cash)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('cash')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('cash')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.cash)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('cash')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
                                         <input type="checkbox" id="sound-scan-enabled" checked onchange="window.settingsUI.toggleSoundType('scan', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_scan">Escaneo</span>
                                         <span class="sound-picker-filename" id="sound-scan-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('scan')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.scan)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('scan')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('scan')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.scan)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('scan')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
                                         <input type="checkbox" id="sound-repair-enabled" checked onchange="window.settingsUI.toggleSoundType('repair', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_save_repair">Guardado Reparación</span>
                                         <span class="sound-picker-filename" id="sound-repair-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('repair')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.repair)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('repair')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('repair')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.repair)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('repair')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
                                         <input type="checkbox" id="sound-error-enabled" checked onchange="window.settingsUI.toggleSoundType('error', this.checked)" title="Silenciar o activar este sonido" style="accent-color: var(--electric-cyan); width:16px; height:16px; margin-right:6px;"><span class="sound-picker-label" data-i18n="sound_error">Aviso de Error</span>
                                         <span class="sound-picker-filename" id="sound-error-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('error')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.error)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('error')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('error')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.error)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('error')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
@@ -2971,9 +2971,9 @@
                                         <span class="sound-picker-label">Click de Botones</span>
                                         <span class="sound-picker-filename" id="sound-click-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('click')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.click)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('click')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('click')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.click)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('click')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                     <div class="sound-picker-row">
@@ -2981,9 +2981,9 @@
                                         <span class="sound-picker-label">Pago Declinado</span>
                                         <span class="sound-picker-filename" id="sound-declined-filename" style="color: var(--text-secondary); font-size: 0.78rem;">No configurado</span>
                                         <div class="sound-picker-actions">
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.selectSoundFile('declined')" title="Seleccionar" style="padding: 2px 8px; font-size: 0.85rem;">📂</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.declined)" title="Previsualizar" style="padding: 2px 8px; font-size: 0.85rem;">▶</button>
-                                            <button type="button" class="btn btn-sm btn-secondary" onclick="window.settingsUI.deleteSoundFile('declined')" title="Eliminar" style="padding: 2px 8px; font-size: 0.85rem;">🗑</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.selectSoundFile('declined')" title="Seleccionar">📂</button>
+                                            <button type="button" class="btn btn-secondary" onclick="SoundManager.preview(SoundManager._dataUrls.declined)" title="Previsualizar">▶</button>
+                                            <button type="button" class="btn btn-secondary" onclick="window.settingsUI.deleteSoundFile('declined')" title="Eliminar">🗑</button>
                                         </div>
                                     </div>
                                 </div>
@@ -3343,17 +3343,17 @@
                                         <option value="small">Small (~466 MB, equilibrio)</option>
                                         <option value="turbo">Large-v3-Turbo Q5 (~547 MB, preciso)</option>
                                     </select>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-download">⬇️ Preparar / Descargar</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-download">⬇️ Preparar / Descargar</button>
                                 </div>
                                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-import">📂 Importar modelo</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-whisper-local-delete">🗑️ Borrar Whisper local</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-import">📂 Importar modelo</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-delete">🗑️ Borrar Whisper local</button>
                                 </div>
                                 <div id="ai-whisper-local-status" style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             </div>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-primary btn-sm" id="btn-save-ai-config">💾 Guardar IA</button>
-                                <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">🔌 Probar conexión</button>
+                                <button type="button" class="btn btn-primary" id="btn-save-ai-config">💾 Guardar IA</button>
+                                <button type="button" class="btn btn-secondary" id="btn-test-ai">🔌 Probar conexión</button>
                             </div>
                             <div id="ai-config-status" style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             <div style="border-top:1px dashed var(--border-color);padding-top:10px;margin-top:12px;">
@@ -3362,13 +3362,13 @@
                                     <select id="ai-available-models" class="form-input" style="flex:1;min-width:180px;">
                                         <option value="">— Modelos detectados —</option>
                                     </select>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-models">🔄 Listar</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-refresh-models">🔄 Listar</button>
                                 </div>
                                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-pull-model">⬇️ Descargar modelo</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-import-model">📂 Importar GGUF</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-load-model">🟢 Cargar modelo</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="btn-delete-model">🗑️ Borrar modelo</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-pull-model">⬇️ Descargar modelo</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-import-model">📂 Importar GGUF</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-load-model">🟢 Cargar modelo</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-delete-model">🗑️ Borrar modelo</button>
                                 </div>
                                 <div id="ai-model-status" style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             </div>
