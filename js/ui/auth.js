@@ -74,8 +74,6 @@ class AuthUI {
         // Listeners Jefe
         document.getElementById('auth-form-jefe')?.addEventListener('submit', (e) => this.handleAuthJefe(e));
         document.getElementById('btn-toggle-register')?.addEventListener('click', (e) => this.toggleMode(e));
-        const _tr = document.getElementById('btn-toggle-register');
-        if (_tr) _tr.style.display = 'none';
 
         // Listeners Empleado (Keypad)
         // Listeners Empleado (Keypad) - Use mousedown for instant response
@@ -391,12 +389,6 @@ class AuthUI {
         const btn = document.querySelector('#auth-form-jefe button[type="submit"]');
 
         errorDiv.style.display = 'none';
-        // Registro público deshabilitado por seguridad
-        if (!this.isLoginMode) {
-            errorDiv.textContent = 'El registro de nuevas cuentas está deshabilitado. Contacta con soporte.';
-            errorDiv.style.display = 'block';
-            return;
-        }
         if (btn) btn.disabled = true;
 
         try {
