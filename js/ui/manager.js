@@ -363,6 +363,7 @@ class ManagerUI {
         const active = annual ? 'Anual' : String(this.currentQuarter || '1T');
         document.querySelectorAll('#gestor-period-chips .period-chip').forEach(chip => {
             const selected = chip.dataset.period === active;
+            chip.classList.toggle('active', selected);
             chip.style.background = selected ? '#ffffff' : '#1A1A2E';
             chip.style.borderColor = selected ? '#ffffff' : 'rgba(0,240,255,0.25)';
             chip.style.color = selected ? '#000000' : '#fff';
