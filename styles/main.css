@@ -3123,6 +3123,10 @@ input[type="range"] {
 
 /* Activation Button */
 #btn-activate {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
     border-radius: 0 !important;
     background: linear-gradient(135deg, var(--cyber-pink), var(--cyber-purple)) !important;
     box-shadow: 0 0 15px rgba(255, 0, 85, 0.5) !important;
