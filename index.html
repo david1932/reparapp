@@ -3012,8 +3012,8 @@
                         <div class="card-body">
                             <div id="printer-universal-status" style="margin-bottom:12px;padding:10px 12px;border:1px dashed var(--border-color,#374151);border-radius:8px;font-size:.8rem;"></div>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.autoConfigurePrinter()">✨ CONFIGURAR AUTOMÁTICO</button>
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.refreshPrinterDiagnostics()">🔍 ANALIZAR IMPRESORAS</button>
+                                <button type="button" class="btn btn-secondary" onclick="window.settingsUI.autoConfigurePrinter()">✨ CONFIGURAR AUTOMÁTICO</button>
+                                <button type="button" class="btn btn-secondary" onclick="window.settingsUI.refreshPrinterDiagnostics()">🔍 ANALIZAR IMPRESORAS</button>
                             </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 10px;">
                                 <div>
@@ -3039,7 +3039,7 @@
                                 <label for="pos-printer-name" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Nombre de Impresora (Windows)</label>
                                 <div style="display:flex; gap:8px; align-items:center;">
                                     <input type="text" id="pos-printer-name" class="form-input" list="windows-printers-datalist" placeholder="Ej: POS-58, XP-80C (vacío = predeterminada)" style="padding: 8px; flex:1;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.detectSystemPrinters()">🔍 DETECTAR</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.detectSystemPrinters()">🔍 DETECTAR</button>
                                 </div>
                                 <datalist id="windows-printers-datalist"></datalist>
                                 <small id="pos-printer-name-hint" style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Impresora instalada en Windows (térmica con cola RAW o normal A4). Vacío = predeterminada.</small>
@@ -3058,7 +3058,7 @@
                                 <label for="pos-printer-com" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Puerto COM de Impresora (Bluetooth)</label>
                                 <div style="display:flex; gap:8px; align-items:center;">
                                     <input type="text" id="pos-printer-com" class="form-input" placeholder="Ej: COM3, COM4" style="padding: 8px; flex:1;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.detectComPorts()">🔍 DETECTAR</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.detectComPorts()">🔍 DETECTAR</button>
                                 </div>
                                 <label for="pos-printer-baud" style="font-size: 0.85rem; display: block; margin: 8px 0 4px;">Velocidad (Baudios)</label>
                                 <select id="pos-printer-baud" class="form-select" style="padding: 8px; width: 100%;">
@@ -3081,18 +3081,18 @@
                                         <option value="">Predeterminada de Windows</option>
                                         <option value="__pdf__">Guardar como PDF</option>
                                     </select>
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.refreshDocumentPrinters()">🔄 ACTUALIZAR</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.refreshDocumentPrinters()">🔄 ACTUALIZAR</button>
                                 </div>
                                 <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testDocumentPrinter()">🖨️ PROBAR IMPRESORA FACTURAS</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.testDocumentPrinter()">🖨️ PROBAR IMPRESORA FACTURAS</button>
                                 </div>
                                 <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Facturas, presupuestos y órdenes A4 se envían directamente aquí sin pedir dispositivo. Los tickets y recibos siguen saliendo por la impresora térmica de arriba.</small>
                                 <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-color);">
                                     <label for="pdf-save-folder" style="font-size: 0.85rem; display: block; margin-bottom: 4px;">Carpeta para guardar PDFs automáticamente</label>
                                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                                         <input type="text" id="pdf-save-folder" class="form-input" readonly placeholder="Descargas\ReparApp (predeterminada)" style="padding: 8px; flex:1; min-width:180px;">
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.choosePdfFolder()">📁 Elegir carpeta</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.clearPdfFolder()">Usar predeterminada</button>
+                                        <button type="button" class="btn btn-secondary" onclick="window.settingsUI.choosePdfFolder()">📁 Elegir carpeta</button>
+                                        <button type="button" class="btn btn-secondary" onclick="window.settingsUI.clearPdfFolder()">Usar predeterminada</button>
                                     </div>
                                     <small style="display: block; margin-top: 4px; color: var(--text-tertiary); font-style: italic; font-size: 0.75rem;">Si está vacía se usa Descargas\ReparApp\Tickets y Descargas\ReparApp\Facturas. Con carpeta elegida se crean subcarpetas Tickets/Facturas dentro.</small>
                                 </div>
@@ -3114,8 +3114,8 @@
                                     </label>
                                 </div>
                                 <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testPrinter()">🖨️ TEST IMPRESIÓN</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="window.settingsUI.testDrawer()">💰 PROBAR CAJÓN</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.testPrinter()">🖨️ TEST IMPRESIÓN</button>
+                                    <button type="button" class="btn btn-secondary" onclick="window.settingsUI.testDrawer()">💰 PROBAR CAJÓN</button>
                                 </div>
                             </div>
                         </div>
