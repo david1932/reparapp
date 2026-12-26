@@ -156,14 +156,8 @@ class SettingsUI {
         this._aiUIInited = true;
         document.getElementById('btn-save-ai-config')?.addEventListener('click', () => this.saveAIConfig());
         document.getElementById('btn-test-ai')?.addEventListener('click', () => this.testAIConfig());
-        document.getElementById('btn-refresh-models')?.addEventListener('click', () => this.refreshOllamaModels());
-        document.getElementById('btn-pull-model')?.addEventListener('click', () => this.pullOllamaModel());
-        document.getElementById('btn-load-model')?.addEventListener('click', () => this.loadOllamaModel());
-        document.getElementById('btn-delete-model')?.addEventListener('click', () => this.deleteOllamaModel());
-        document.getElementById('btn-import-model')?.addEventListener('click', () => this.importOllamaModel());
-        document.getElementById('btn-whisper-local-download')?.addEventListener('click', () => this.downloadWhisperLocal());
-        document.getElementById('btn-whisper-local-import')?.addEventListener('click', () => this.importWhisperLocal());
-        document.getElementById('btn-whisper-local-delete')?.addEventListener('click', () => this.deleteWhisperLocal());
+        document.getElementById('btn-ai-model-ok')?.addEventListener('click', () => this.runAiModelAction());
+        document.getElementById('btn-whisper-local-ok')?.addEventListener('click', () => this.runWhisperLocalAction());
         if (window.api?.ai?.onWhisperLocalProgress && !this._whisperProgressBound) {
             this._whisperProgressBound = true;
             window.api.ai.onWhisperLocalProgress((p) => {
@@ -4893,6 +4887,261 @@ class SettingsUI {
             app.showToast('Error en sincronización masiva: ' + e.message, 'error');
         } finally {
             if (typeof app !== 'undefined' && app.progress) app.progress.hide();
+        }
+    }
+
+    _setAiModelStatus(text, color) {
+        const st = document.getElementById('ai-model-status');
+        if (st) {
+            st.style.color = color || 'var(--text-secondary)';
+            st.textContent = text;
+        }
+    }
+
+    _setWhisperLocalStatus(text, color) {
+        const st = document.getElementById('ai-whisper-local-status');
+        if (st) {
+            st.style.color = color || 'var(--text-secondary)';
+            st.textContent = text;
+        }
+    }
+
+    _getAiModelName() {
+        let model = (document.getElementById('ai-model')?.value || '').trim();
+        if (!model) {
+            const sel = document.getElementById('ai-available-models');
+            if (sel && sel.value) model = sel.value;
+        }
+        return model;
+    }
+
+    async refreshOllamaModels(silent = false) {
+        const baseUrl = (document.getElementById('ai-base-url')?.value || 'http://127.0.0.1:11434/v1').trim();
+        const sel = document.getElementById('ai-available-models');
+        if (!silent) this._setAiModelStatus('Listando modelos…');
+        try {
+            if (!window.api?.ai?.listModels) throw new Error('API de IA no disponible');
+            const res = await window.api.ai.listModels({ baseUrl });
+            if (!res || !res.success) throw new Error((res && res.error) || 'No se pudo conectar con Ollama');
+            const models = Array.isArray(res.models) ? res.models : [];
+            if (sel) {
+                const current = sel.value;
+                const blank = new Option('— Modelos detectados —', '');
+                const opts = models.map(m => {
+                    const size = m.size ? ' (' + (m.size / 1073741824).toFixed(1) + ' GB)' : '';
+                    return new Option(String(m.name || '') + size, String(m.name || ''));
+                });
+                sel.replaceChildren(blank, ...opts);
+                if (current && models.some(m => m.name === current)) sel.value = current;
+            }
+            if (models.length) this._setAiModelStatus('✅ ' + models.length + ' modelo(s) detectado(s)', 'var(--status-completed)');
+            else if (!silent) this._setAiModelStatus('⚠️ No hay modelos instalados en Ollama', 'var(--text-secondary)');
+            return { success: true, models };
+        } catch (e) {
+            this._setAiModelStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (!silent && window.app?.showToast) window.app.showToast('Error listando modelos: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async pullOllamaModel() {
+        const baseUrl = (document.getElementById('ai-base-url')?.value || 'http://127.0.0.1:11434/v1').trim();
+        const model = this._getAiModelName();
+        if (!model) {
+            this._setAiModelStatus('❌ Indica el modelo en el campo «Modelo»', 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Indica el modelo a descargar', 'warning');
+            return { success: false };
+        }
+        try {
+            if (!window.api?.ai?.pullModel) throw new Error('API de IA no disponible');
+            this._setAiModelStatus('⏳ Descargando modelo ' + model + '… (puede tardar)');
+            const res = await window.api.ai.pullModel({ baseUrl, model });
+            if (!res || !res.success) throw new Error((res && res.error) || 'Error descargando modelo');
+            await this.refreshOllamaModels(true);
+            this._setAiModelStatus('✅ Modelo descargado: ' + model, 'var(--status-completed)');
+            if (window.app?.showToast) window.app.showToast('Modelo descargado: ' + model, 'success');
+            return res;
+        } catch (e) {
+            this._setAiModelStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Error descargando modelo: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async importOllamaModel() {
+        try {
+            if (!window.api?.ai?.importModel) throw new Error('API de IA no disponible');
+            this._setAiModelStatus('⏳ Importando modelo GGUF…');
+            const res = await window.api.ai.importModel({ model: this._getAiModelName() });
+            if (!res || res.canceled) { this._setAiModelStatus('Importación cancelada'); return res || { success: false, canceled: true }; }
+            if (!res.success) throw new Error(res.error || 'Error importando modelo');
+            if (res.model) { const inp = document.getElementById('ai-model'); if (inp) inp.value = res.model; }
+            await this.refreshOllamaModels(true);
+            this._setAiModelStatus('✅ Modelo importado: ' + (res.model || ''), 'var(--status-completed)');
+            if (window.app?.showToast) window.app.showToast('Modelo GGUF importado', 'success');
+            return res;
+        } catch (e) {
+            this._setAiModelStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Error importando modelo: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async loadOllamaModel() {
+        const baseUrl = (document.getElementById('ai-base-url')?.value || 'http://127.0.0.1:11434/v1').trim();
+        const model = this._getAiModelName();
+        if (!model) {
+            this._setAiModelStatus('❌ Indica el modelo en el campo «Modelo»', 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Indica el modelo a cargar', 'warning');
+            return { success: false };
+        }
+        try {
+            if (!window.api?.ai?.loadModel) throw new Error('API de IA no disponible');
+            this._setAiModelStatus('⏳ Cargando modelo ' + model + '…');
+            const res = await window.api.ai.loadModel({ baseUrl, model });
+            if (!res || !res.success) throw new Error((res && res.error) || 'Error cargando modelo');
+            this._setAiModelStatus('✅ Modelo cargado: ' + model, 'var(--status-completed)');
+            if (window.app?.showToast) window.app.showToast('Modelo cargado: ' + model, 'success');
+            return res;
+        } catch (e) {
+            this._setAiModelStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Error cargando modelo: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async deleteOllamaModel() {
+        const baseUrl = (document.getElementById('ai-base-url')?.value || 'http://127.0.0.1:11434/v1').trim();
+        const model = this._getAiModelName();
+        if (!model) {
+            this._setAiModelStatus('❌ Indica el modelo en el campo «Modelo»', 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Indica el modelo a borrar', 'warning');
+            return { success: false };
+        }
+        const exec = async () => {
+            try {
+                if (!window.api?.ai?.deleteModel) throw new Error('API de IA no disponible');
+                this._setAiModelStatus('⏳ Borrando modelo ' + model + '…');
+                const res = await window.api.ai.deleteModel({ baseUrl, model });
+                if (!res || !res.success) throw new Error((res && res.error) || 'Error borrando modelo');
+                await this.refreshOllamaModels(true);
+                this._setAiModelStatus('✅ Modelo borrado: ' + model, 'var(--status-completed)');
+                if (window.app?.showToast) window.app.showToast('Modelo borrado: ' + model, 'success');
+                return res;
+            } catch (e) {
+                this._setAiModelStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+                if (window.app?.showToast) window.app.showToast('Error borrando modelo: ' + (e.message || e), 'error');
+                return { success: false, error: e.message || String(e) };
+            }
+        };
+        if (window.app?.showConfirm) {
+            window.app.showConfirm('Borrar modelo', '¿Borrar el modelo «' + model + '» de Ollama?', exec);
+            return { success: true, pendingConfirm: true };
+        }
+        return exec();
+    }
+
+    async runAiModelAction() {
+        const action = document.getElementById('ai-model-action')?.value || 'list';
+        const btn = document.getElementById('btn-ai-model-ok');
+        if (btn) btn.disabled = true;
+        try {
+            if (action === 'pull') await this.pullOllamaModel();
+            else if (action === 'import') await this.importOllamaModel();
+            else if (action === 'load') await this.loadOllamaModel();
+            else if (action === 'delete') await this.deleteOllamaModel();
+            else await this.refreshOllamaModels();
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async refreshWhisperLocalStatus() {
+        try {
+            if (!window.api?.ai?.whisperLocalStatus) {
+                this._setWhisperLocalStatus('Whisper local no disponible en esta versión');
+                return { success: false };
+            }
+            const res = await window.api.ai.whisperLocalStatus();
+            if (!res || !res.success) throw new Error((res && res.error) || 'No se pudo consultar Whisper local');
+            const models = Array.isArray(res.models) ? res.models : [];
+            const names = models.length ? models.map(m => m.name).join(', ') : 'ninguno';
+            this._setWhisperLocalStatus((res.binary ? '✅ Motor whisper.cpp instalado' : '⚠️ Motor whisper.cpp no instalado') + ' · Modelos: ' + names, res.binary && models.length ? 'var(--status-completed)' : 'var(--text-secondary)');
+            return res;
+        } catch (e) {
+            this._setWhisperLocalStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async downloadWhisperLocal() {
+        const model = document.getElementById('ai-whisper-local-model')?.value || 'base';
+        try {
+            if (!window.api?.ai?.whisperLocalDownload) throw new Error('API de Whisper local no disponible');
+            try { await db.saveConfig('ai_whisper_local_model', model); } catch (_) {}
+            this._setWhisperLocalStatus('⏳ Preparando Whisper local (' + model + ')…');
+            const res = await window.api.ai.whisperLocalDownload({ kind: 'all', model });
+            if (!res || !res.success) throw new Error((res && res.error) || 'Error descargando Whisper local');
+            await this.refreshWhisperLocalStatus();
+            if (window.app?.showToast) window.app.showToast('Whisper local preparado', 'success');
+            return res;
+        } catch (e) {
+            this._setWhisperLocalStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Error Whisper local: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async importWhisperLocal() {
+        try {
+            if (!window.api?.ai?.whisperLocalImport) throw new Error('API de Whisper local no disponible');
+            this._setWhisperLocalStatus('⏳ Importando modelo Whisper…');
+            const res = await window.api.ai.whisperLocalImport();
+            if (!res || res.canceled) { this._setWhisperLocalStatus('Importación cancelada'); return res || { success: false, canceled: true }; }
+            if (!res.success) throw new Error(res.error || 'Error importando modelo Whisper');
+            await this.refreshWhisperLocalStatus();
+            if (window.app?.showToast) window.app.showToast('Modelo Whisper importado', 'success');
+            return res;
+        } catch (e) {
+            this._setWhisperLocalStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+            if (window.app?.showToast) window.app.showToast('Error importando Whisper: ' + (e.message || e), 'error');
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
+    async deleteWhisperLocal() {
+        const exec = async () => {
+            try {
+                if (!window.api?.ai?.whisperLocalDelete) throw new Error('API de Whisper local no disponible');
+                this._setWhisperLocalStatus('⏳ Borrando Whisper local…');
+                const res = await window.api.ai.whisperLocalDelete({});
+                if (!res || !res.success) throw new Error((res && res.error) || 'Error borrando Whisper local');
+                await this.refreshWhisperLocalStatus();
+                if (window.app?.showToast) window.app.showToast('Whisper local eliminado', 'success');
+                return res;
+            } catch (e) {
+                this._setWhisperLocalStatus('❌ ' + (e.message || e), 'var(--status-rejected)');
+                if (window.app?.showToast) window.app.showToast('Error borrando Whisper local: ' + (e.message || e), 'error');
+                return { success: false, error: e.message || String(e) };
+            }
+        };
+        if (window.app?.showConfirm) {
+            window.app.showConfirm('Borrar Whisper local', '¿Eliminar el motor y todos los modelos de Whisper local descargados?', exec);
+            return { success: true, pendingConfirm: true };
+        }
+        return exec();
+    }
+
+    async runWhisperLocalAction() {
+        const action = document.getElementById('ai-whisper-local-action')?.value || 'download';
+        const btn = document.getElementById('btn-whisper-local-ok');
+        if (btn) btn.disabled = true;
+        try {
+            if (action === 'import') await this.importWhisperLocal();
+            else if (action === 'delete') await this.deleteWhisperLocal();
+            else await this.downloadWhisperLocal();
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 }

@@ -3337,17 +3337,20 @@
                             </div>
                             <div style="border-top:1px dashed var(--border-color);padding-top:10px;margin-top:10px;">
                                 <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">🎙️ Whisper local offline (whisper.cpp en este PC, sin servidor ni internet)</div>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-                                    <select id="ai-whisper-local-model" class="form-input" style="flex:1;min-width:160px;">
+                                <div style="margin-bottom:8px;">
+                                    <select id="ai-whisper-local-model" class="form-input" style="width:100%;">
                                         <option value="base">Base (~141 MB, rápido)</option>
                                         <option value="small">Small (~466 MB, equilibrio)</option>
                                         <option value="turbo">Large-v3-Turbo Q5 (~547 MB, preciso)</option>
                                     </select>
-                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-download">⬇️ Preparar / Descargar</button>
                                 </div>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-import">📂 Importar modelo</button>
-                                    <button type="button" class="btn btn-secondary" id="btn-whisper-local-delete">🗑️ Borrar Whisper local</button>
+                                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                                    <select id="ai-whisper-local-action" class="form-input" style="flex:1;min-width:160px;">
+                                        <option value="download">Preparar / Descargar modelo</option>
+                                        <option value="import">Importar modelo (.bin / .gguf)</option>
+                                        <option value="delete">Borrar Whisper local (motor y modelos)</option>
+                                    </select>
+                                    <button type="button" class="btn btn-primary" id="btn-whisper-local-ok" style="min-width:72px;justify-content:center;">OK</button>
                                 </div>
                                 <div id="ai-whisper-local-status" style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             </div>
@@ -3358,17 +3361,20 @@
                             <div id="ai-config-status" style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             <div style="border-top:1px dashed var(--border-color);padding-top:10px;margin-top:12px;">
                                 <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:8px;">Modelos locales (Ollama). El campo «Modelo» de arriba se usa para descargar, cargar o borrar.</div>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-                                    <select id="ai-available-models" class="form-input" style="flex:1;min-width:180px;">
+                                <div style="margin-bottom:8px;">
+                                    <select id="ai-available-models" class="form-input" style="width:100%;">
                                         <option value="">— Modelos detectados —</option>
                                     </select>
-                                    <button type="button" class="btn btn-secondary" id="btn-refresh-models">🔄 Listar</button>
                                 </div>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                    <button type="button" class="btn btn-secondary" id="btn-pull-model">⬇️ Descargar modelo</button>
-                                    <button type="button" class="btn btn-secondary" id="btn-import-model">📂 Importar GGUF</button>
-                                    <button type="button" class="btn btn-secondary" id="btn-load-model">🟢 Cargar modelo</button>
-                                    <button type="button" class="btn btn-secondary" id="btn-delete-model">🗑️ Borrar modelo</button>
+                                <div style="display:flex;gap:8px;align-items:center;">
+                                    <select id="ai-model-action" class="form-input" style="flex:1;min-width:180px;">
+                                        <option value="list">Listar modelos instalados</option>
+                                        <option value="pull">Descargar modelo (campo Modelo)</option>
+                                        <option value="import">Importar archivo GGUF</option>
+                                        <option value="load">Cargar modelo (campo Modelo)</option>
+                                        <option value="delete">Borrar modelo (campo Modelo)</option>
+                                    </select>
+                                    <button type="button" class="btn btn-primary" id="btn-ai-model-ok" style="min-width:72px;justify-content:center;">OK</button>
                                 </div>
                                 <div id="ai-model-status" style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);"></div>
                             </div>
