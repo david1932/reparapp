@@ -223,22 +223,18 @@ class StatsUI {
     }
 
     async checkLowStock(products) {
-        const banner = document.getElementById('stock-alert-banner');
-        if (!banner) return;
-
-        this.lowStockProducts = products.filter(p => {
+        this.lowStockProducts = (products || []).filter(p => {
             if (p.type === 'service') return false;
             const stock = parseInt(p.stock) || 0;
             const min = parseInt(p.minStock || p.stock_min || p.stock_minimo) || 2;
             return stock <= min;
         });
 
-        if (this.lowStockProducts.length > 0) {
-            banner.style.display = 'flex';
-            const msg = document.getElementById('stock-alert-msg');
-            if (msg) msg.textContent = `Atención: Hay ${this.lowStockProducts.length} productos bajo mínimos.`;
-        } else {
-            banner.style.display = 'none';
+        const card = document.getElementById('quick-action-stock');
+        if (card) {
+            const low = this.lowStockProducts.length > 0;
+            card.classList.toggle('stock-low', low);
+            card.title = low ? `${this.lowStockProducts.length} producto(s) con stock bajo` : '';
         }
     }
 

@@ -320,23 +320,6 @@
                             data-i18n="dash_btn_followup">Ver Pendientes</button>
                     </div>
 
-                    <!-- Stock Alert Banner (NEW) -->
-                    <div id="stock-alert-banner" class="glass-panel animate-enter animate-delay-1"
-                        style="display: none; margin: var(--spacing-md) 0; border-left: 4px solid var(--warning); background: rgba(255, 159, 67, 0.05); padding: 15px; align-items: center; justify-content: space-between;">
-                        <div style="display: flex; align-items: center; gap: 12px;">
-                            <span style="font-size: 1.5rem;">📦</span>
-                            <div>
-                                <h4 style="margin: 0; color: var(--text-primary);" data-i18n="dash_stock_alert_title">
-                                    Stock Bajo Detectado</h4>
-                                <p id="stock-alert-msg"
-                                    style="margin: 0; font-size: 0.8rem; color: var(--text-secondary);">Hay productos
-                                    por debajo del stock mínimo.</p>
-                            </div>
-                        </div>
-                        <button class="btn btn-sm btn-warning" onclick="navigation.navigateTo('inventory')"
-                            data-i18n="dash_btn_stock">Gestionar Stock</button>
-                    </div>
-
                     <!-- Quick Actions -->
                     <div class="glass-panel animate-enter animate-delay-2" style="padding: 16px; margin-top: 12px;">
                         <h3 class="section-title" style="margin-bottom: 12px;" data-i18n="dash_quick_actions">Acciones Rápidas</h3>
@@ -397,7 +380,7 @@
                                 <div class="action-icon cyan">☁️</div>
                                 <span>Centro Sync</span>
                             </button>
-                            <button class="action-card" onclick="navigation.navigateTo('inventory')">
+                            <button class="action-card" id="quick-action-stock" onclick="navigation.navigateTo('inventory')">
                                 <div class="action-icon blue">📦</div>
                                 <span>Stock</span>
                             </button>
@@ -431,14 +414,6 @@
 
                     <!-- Sidebar panels -->
                     <div class="dashboard-side-panels">
-                        <!-- Mini Stock Alert -->
-                        <div class="stock-alert-mini glass-panel" style="display: none;" id="dash-stock-alert">
-                            <div class="alert-header">
-                                <span style="color: var(--danger);">⚠️ Stock Bajo</span>
-                            </div>
-                            <ul id="dash-stock-list"></ul>
-                        </div>
-
                         <!-- Proximas Citas -->
                         <div class="stock-alert-mini glass-panel" id="dash-citas-panel">
                             <div class="alert-header" style="display: flex; justify-content: space-between; align-items: center;">

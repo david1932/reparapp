@@ -3579,3 +3579,17 @@ body {
         min-width: 380px !important;
     }
 }
+
+/* Stock en Acciones Rápidas: alerta roja cuando hay stock bajo */
+#quick-action-stock.stock-low {
+    border-color: var(--danger, #ff4757) !important;
+    background: rgba(255, 71, 87, 0.16) !important;
+    box-shadow: 0 0 16px rgba(255, 71, 87, 0.45) !important;
+}
+#quick-action-stock.stock-low .action-icon {
+    background: rgba(255, 71, 87, 0.28) !important;
+    color: #ff4757 !important;
+}
+#quick-action-stock.stock-low span {
+    color: var(--danger, #ff4757) !important;
+}
