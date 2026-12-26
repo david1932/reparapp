@@ -497,7 +497,7 @@ function secureHandle(channel, handler) {
 }
 
 // --- Normalización de datos de licencia para el renderer ---
-const OWNER_TENANT_KEY = 'REDACTED_TENANT_KEY';
+const OWNER_TENANT_KEY = 'DAVID-MASTER-PRO-2026';
 function publicLicenseForRenderer(lic) {
     if (!lic || typeof lic !== 'object') return lic;
     const out = { ...lic };

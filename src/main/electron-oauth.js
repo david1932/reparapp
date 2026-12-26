@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs');
 
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
-const DEFAULT_CLIENT_SECRET = 'REDACTED_GOOGLE_CLIENT_SECRET';
+const DEFAULT_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 
 function base64URLEncode(buf) {
     return buf.toString('base64')
