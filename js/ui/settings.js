@@ -1672,10 +1672,10 @@ class SettingsUI {
         const html = `
             <p style="margin-bottom:12px;font-size:0.9rem;color:var(--text-secondary);">Selecciona el tipo de copia a subir a Google Drive:</p>
             <button class="btn btn-primary btn-sm" id="btn-drive-upload-json" style="width:100%;margin-bottom:8px;justify-content:center;">
-                📄 Backup JSON (rápido, solo datos)
+                Backup JSON (rápido, solo datos)
             </button>
             <button class="btn btn-secondary btn-sm" id="btn-drive-upload-zip" style="width:100%;justify-content:center;">
-                📦 Backup ZIP Completo (datos + PDFs + fotos)
+                Backup ZIP Completo (datos + PDFs + fotos)
             </button>
             <p style="margin-top:10px;font-size:0.75rem;color:var(--text-secondary);">ZIP incluye CSVs, PDFs de facturas y fotos comprimidas (como Android).</p>
         `;
@@ -4632,7 +4632,6 @@ class SettingsUI {
     updateCalendarUI() {
         const statusText = document.getElementById('calendar-status-text');
         const btn = document.getElementById('btn-calendar-connect');
-        const btnIcon = document.getElementById('calendar-btn-icon');
         const btnText = document.getElementById('calendar-btn-text');
         const connected = window.googleCalendar && window.googleCalendar.isConnected();
         if (statusText) {
@@ -4651,8 +4650,7 @@ class SettingsUI {
                 btn.style.color = '';
             }
         }
-        if (btnIcon) btnIcon.textContent = connected ? '⛔' : '📅';
-        if (btnText) btnText.textContent = connected ? 'Desconectar Google Calendar' : 'Conectar Google Calendar';
+        if (btnText) btnText.textContent = connected ? 'DESCONECTAR CALENDAR' : 'CONECTAR CALENDAR';
     }
 
     updateDriveUI() {

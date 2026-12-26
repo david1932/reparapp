@@ -3422,23 +3422,23 @@
                                 <button class="btn btn-warning" id="btn-drive-connect"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
                                     onclick="window.settingsUI.handleConnectDrive()">
-                                    ☁️ <span data-i18n="set_drive_btn_connect">Conectar Drive</span>
+                                    <span>CONECTAR</span>
                                 </button>
                                 <button class="btn btn-disconnect" id="btn-drive-disconnect"
                                     style="width: 100%; display: none; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
                                     onclick="window.settingsUI.handleDisconnectDrive()">
-                                    ⛔ <span>Desconectar Drive</span>
+                                    <span>DESCONECTAR</span>
                                 </button>
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                                     <button class="btn btn-secondary" id="btn-drive-upload"
                                         style="display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.handleDriveUpload()">
-                                        📤 <span data-i18n="set_drive_btn_upload">Subir Copia</span>
+                                        <span data-i18n="set_drive_btn_upload">Subir Copia</span>
                                     </button>
                                     <button class="btn btn-secondary" id="btn-drive-list"
                                         style="display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.handleDriveShowBackups()">
-                                        📋 <span data-i18n="set_drive_btn_list">Ver Copias</span>
+                                        <span data-i18n="set_drive_btn_list">Ver Copias</span>
                                     </button>
                                 </div>
                                 <div id="drive-autobackup-row" style="display: none; align-items: center; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--border-color);">
@@ -3471,13 +3471,12 @@
                                 <button class="btn btn-warning" id="btn-calendar-connect"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; font-weight: 600;"
                                     onclick="window.settingsUI.toggleCalendarConnect()">
-                                    <span id="calendar-btn-icon">📅</span>
-                                    <span id="calendar-btn-text">Conectar Google Calendar</span>
+                                    <span id="calendar-btn-text">CONECTAR CALENDAR</span>
                                 </button>
                                 <button class="btn btn-secondary" id="btn-calendar-sync-all"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600;"
                                     onclick="window.settingsUI.handleSyncAllCalendar()">
-                                    🔄 <span data-i18n="set_cal_btn_sync_all">Sincronizar todas las citas</span>
+                                    <span>SINCRONIZAR CITAS</span>
                                 </button>
                             </div>
                         </div>
@@ -3545,7 +3544,7 @@
                                     <button class="btn btn-warning" id="btn-execute-import" style="width: 100%; justify-content: center;">
                                         Importar
                                     </button>
-                                    <button class="btn btn-secondary" id="btn-undo-restore" style="width:100%; justify-content:center; margin-top:8px; display:none;">↩️ Deshacer última restauración</button>
+                                    <button class="btn btn-secondary" id="btn-undo-restore" style="width:100%; justify-content:center; margin-top:8px; display:none;">Deshacer última restauración</button>
                                     <button class="btn btn-secondary" id="btn-trigger-import-csv" style="display: none;">CSV</button>
                                 </div>
 
@@ -3568,7 +3567,7 @@
                                     <button class="btn btn-secondary" id="btn-pick-invoice-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickInvoiceFolder()">
-                                        📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
+                                        <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
                                     </button>
                                     <span id="invoice-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                                 </div>
@@ -3577,7 +3576,7 @@
                                     <button class="btn btn-secondary" id="btn-pick-ticket-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickTicketFolder()">
-                                        📁 <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
+                                        <span data-i18n="set_backup_btn_setup">Seleccionar Carpeta</span>
                                     </button>
                                     <span id="ticket-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                                 </div>
@@ -3586,7 +3585,7 @@
                                     <button class="btn btn-secondary" id="btn-pick-photos-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickPhotosFolder()">
-                                        📸 <span>Seleccionar Carpeta</span>
+                                        <span>Seleccionar Carpeta</span>
                                     </button>
                                     <span id="photos-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                                 </div>
@@ -3595,7 +3594,7 @@
                                     <button class="btn btn-secondary" id="btn-pick-backup-folder"
                                         style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
                                         onclick="window.settingsUI.pickBackupFolder()">
-                                        📦 <span>Seleccionar Carpeta</span>
+                                        <span>Seleccionar Carpeta</span>
                                     </button>
                                     <span id="backup-folder-path" style="display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary);">No configurado</span>
                                 </div>
@@ -3624,7 +3623,7 @@
                                 <button class="btn btn-primary" id="btn-setup-autobackup"
                                     data-i18n="set_backup_btn_setup"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                    📂 <span>Configurar Carpeta de Backup</span>
+                                    <span>Configurar Carpeta de Backup</span>
                                 </button>
                             </div>
                         </div>
@@ -3660,7 +3659,7 @@
                                         <option value="drive">Solo Drive</option>
                                     </select>
                                 </div>
-                                <button class="btn btn-secondary btn-sm" id="btn-cleanup-photos" style="width: 100%;" onclick="window.settingsUI.handlePhotoCleanup()">🧹 Limpiar fotos tras garantía</button>
+                                <button class="btn btn-secondary" id="btn-cleanup-photos" style="width: 100%; display: flex; align-items: center; justify-content: center;" onclick="window.settingsUI.handlePhotoCleanup()">Limpiar fotos tras garantía</button>
                             </div>
                             <div style="margin-top: 20px; padding-top: 15px; border-top: 2px solid rgba(255, 71, 87, 0.3);">
                                 <h4 style="color: var(--danger); margin: 0 0 8px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;" data-i18n="settings_maintenance_danger_zone">Zona de Peligro</h4>
@@ -3671,7 +3670,7 @@
                                 <button class="btn btn-danger" id="btn-clear-data"
                                     style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;"
                                     onclick="if(window.settingsUI) window.settingsUI.handleClearData()">
-                                    🗑️ <span data-i18n="set_sec_btn_clear">Borrar Todos los Datos</span>
+                                    <span>BORRAR DATOS</span>
                                 </button>
                             </div>
                         </div>
@@ -3693,8 +3692,8 @@
                                 Comprobando disponibilidad...
                             </div>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" id="btn-biometric-enroll" style="display:none;">🔐 Activar huella digital</button>
-                                <button class="btn btn-secondary" id="btn-biometric-disable" style="display:none;">❌ Desactivar</button>
+                                <button class="btn btn-primary" id="btn-biometric-enroll" style="display:none;">Activar huella digital</button>
+                                <button class="btn btn-secondary" id="btn-biometric-disable" style="display:none;">Desactivar</button>
                             </div>
                         </div>
                     </div>
