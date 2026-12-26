@@ -258,7 +258,7 @@
 
                     <!-- Stats Row 2: Ventas Hoy + Caja + Citas Hoy -->
                     <div class="stats-row glass-panel animate-enter animate-delay-1" style="margin-top: var(--spacing-md);">
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('ventas-historial')" title="Ver Historial de Ventas">
                             <div class="stat-icon-wrapper green">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -272,7 +272,7 @@
                             </div>
                         </div>
                         <div class="stat-divider"></div>
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('caja')" title="Ver Caja">
                             <div class="stat-icon-wrapper cyan">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
@@ -286,7 +286,7 @@
                             </div>
                         </div>
                         <div class="stat-divider"></div>
-                        <div class="stat-card">
+                        <div class="stat-card stat-clickable" onclick="navigation.navigateTo('citas')" title="Ver Citas">
                             <div class="stat-icon-wrapper orange">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="stat-svg"
                                     stroke="currentColor" stroke-width="2">
