@@ -188,9 +188,9 @@ class BudgetsUI {
                     <button class="btn btn-sm btn-secondary" id="btn-add-linea">+ Añadir línea</button>
                     <div style="text-align:right; margin-top:10px; font-weight:600;">Total: <span id="budget-total-preview">${this.formatCurrency(this.calcTotal(presupuesto || { lineas }))}</span></div>
                     <label style="margin-top:10px; display:block;">Válido hasta</label>
-                    <input type="date" id="budget-validez" class="form-input" value="${presupuesto?.validez || ''}" style="width:100%; margin-bottom:10px;">
+                    <input type="date" id="budget-validez" class="form-input" value="${this.escapeHtml(presupuesto?.validez || '')}" style="width:100%; margin-bottom:10px;">
                     <label>Notas</label>
-                    <textarea id="budget-notas" class="form-input" rows="2" style="width:100%; margin-bottom:15px;">${presupuesto?.notas || ''}</textarea>
+                    <textarea id="budget-notas" class="form-input" rows="2" style="width:100%; margin-bottom:15px;">${this.escapeHtml(presupuesto?.notas || '')}</textarea>
                     <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
                         <button class="btn btn-secondary" id="btn-cancel-budget">Cancelar</button>
                         ${presupuesto && presupuesto.estado === 'pendiente' ? `<button class="btn btn-success" id="btn-aprobar-budget">✓ Aprobar</button>` : ''}

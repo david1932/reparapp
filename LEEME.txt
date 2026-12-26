@@ -1,0 +1,61 @@
+REPARAPP PREMIUM - GUIA DE INSTALACION Y USO
+============================================
+
+Gracias por instalar ReparApp Premium.
+
+1. PRIMER INICIO (ASISTENTE DE CONFIGURACION)
+---------------------------------------------
+Al abrir la aplicacion por primera vez se mostrara el asistente de
+configuracion con 9 pasos en este orden:
+
+  1. Licencia: introduce tu clave de licencia o inicia la prueba de 15 dias.
+  2. PIN de administrador: crea el PIN (4-6 digitos) de tu cuenta de admin.
+  3. Idioma: espanol, ingles, aleman, frances o portugues.
+  4. Datos del negocio: nombre, titular, NIF/CIF, direccion, telefono, email.
+  5. Configuracion fiscal: Espana / Global (IVA, IRPF, IAE, moneda, impuestos).
+  6. VeriFactu: importa o selecciona tu certificado digital (.pfx / almacen Windows).
+  7. Google: conecta Google Drive y Calendar (opcional).
+  8. Carpetas locales: facturas, tickets, fotos y copias de seguridad.
+  9. Final: restaura tus sucursales y datos desde la nube si ya usas
+     ReparApp Premium en otro dispositivo (Android o Windows).
+
+Si cierras el asistente, puedes volver a abrirlo desde:
+  Ajustes -> Licencia -> boton "Asistente".
+
+2. ACTIVACION Y LICENCIAS
+-------------------------
+- Introduce tu clave de licencia en el paso 1 del asistente o en
+  Ajustes -> Licencia -> Activar.
+- Tambien puedes probar la aplicacion 15 dias gratis (una vez por equipo).
+- En Ajustes -> Licencia -> "Planes / Mejorar" puedes ver las funciones
+  incluidas y los planes disponibles (precios mensuales y anuales).
+- Los planes solo cambian el numero de dispositivos y sucursales;
+  todas las funciones estan incluidas en todos los planes.
+
+3. SINCRONIZACION Y RESTAURACION EN LA NUBE
+-------------------------------------------
+- Al activar tu licencia, la configuracion de ajustes guardada en la nube
+  se recupera automaticamente.
+- Al finalizar el asistente se detectan tus sucursales en la nube y puedes
+  restaurar todos tus clientes, reparaciones, facturas, inventario, caja,
+  citas, proveedores y usuarios.
+
+4. COPIAS DE SEGURIDAD
+----------------------
+- Configura carpetas locales o Google Drive en Ajustes.
+- Puedes guardar copias en JSON/ZIP y restaurarlas desde el asistente.
+- Copias automaticas programables desde Ajustes -> Copias.
+
+5. NOTAS DEL SISTEMA
+--------------------
+- Al cerrar la ventana la aplicacion puede quedar en la bandeja del sistema
+  (junto al reloj) para sincronizar y recordar citas. Para salir por completo
+  pulsa el icono de la bandeja y elige "Salir".
+- Si la aplicacion ya esta abierta, volver a abrirla enfoca la ventana
+  existente en lugar de crear otra instancia.
+- Desinstalar: Panel de control -> Programas -> ReparApp Premium.
+  La desinstalacion no borra tus datos locales salvo que se indique.
+
+6. SOPORTE
+----------
+Correo: reparapppremium@gmail.com

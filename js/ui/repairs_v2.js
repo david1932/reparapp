@@ -790,9 +790,6 @@ class RepairsUI {
                 if (window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
                 }
-                if (licenseKey === 'REDACTED_OWNER_TOKEN') {
-                    licenseKey = 'REDACTED_TENANT_KEY';
-                }
 
                 let sucursalId = await db.getConfig('sucursal_id');
                 if (!sucursalId || sucursalId === 'default') {
@@ -1897,8 +1894,9 @@ class RepairsUI {
         try {
             const port = await window.api.signature.startServer();
             const ip = await window.api.signature.getLocalIp();
+            const sigToken = (window.api.signature.getToken ? await window.api.signature.getToken() : '') || '';
 
-            const signUrl = `http://${ip}:${port}/remote_sign.html?id=${id}&local=true&sigType=${type}`;
+            const signUrl = `http://${ip}:${port}/remote_sign.html?id=${encodeURIComponent(id)}&local=true&sigType=${encodeURIComponent(type)}&token=${encodeURIComponent(sigToken)}`;
             const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(signUrl)}`;
 
             qrContent.innerHTML = `
@@ -2977,7 +2975,7 @@ class RepairsUI {
 
         modal.innerHTML = `
             <h3 style="margin:0 0 8px 0;font-size:1.1rem;">Enviar WhatsApp</h3>
-            <p style="margin:0 0 18px 0;font-size:0.85rem;color:var(--text-secondary, #aaa);">¿Cómo quiere notificar la entrega a ${cliente.nombre}?</p>
+            <p style="margin:0 0 18px 0;font-size:0.85rem;color:var(--text-secondary, #aaa);">¿Cómo quiere notificar la entrega a ${this.escapeHtml(cliente.nombre || '')}?</p>
             <button id="wa-choice-taller" class="btn btn-primary" style="width:100%;margin-bottom:10px;justify-content:center;align-items:center;height:42px;padding:0 12px;">
                 📦 Recogida en taller
             </button>

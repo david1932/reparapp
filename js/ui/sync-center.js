@@ -43,7 +43,7 @@ class SyncCenterUI {
     esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
     async getContext() {
-        const licenseKey = window.licenseManager?.licenseData?.licenseKey || 'REDACTED_TENANT_KEY';
+        const licenseKey = window.licenseManager?.licenseData?.licenseKey || '';
         let branch = await db.getSelectedSucursalId().catch(() => '') || '';
         if (!branch || branch === 'all' || branch === 'default') {
             try { branch = await db.getConfig('sucursal_id') || branch; } catch (_) {}

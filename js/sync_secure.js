@@ -66,9 +66,6 @@ class SyncManager {
             if (window.licenseManager && window.licenseManager.licenseData) {
                 licenseKey = window.licenseManager.licenseData.licenseKey || '';
             }
-            if (licenseKey === 'REDACTED_OWNER_TOKEN') {
-                licenseKey = 'REDACTED_TENANT_KEY';
-            }
 
             let sucursalId = await db.getConfig('sucursal_id');
             try {
@@ -429,6 +426,12 @@ class SyncManager {
                             nombre: s.nombre,
                             direccion: s.direccion || '',
                             telefono: s.telefono || '',
+                            tipo_via: s.tipo_via || (local && (local.tipo_via || local.tipoVia)) || '',
+                            cp: s.cp || (local && local.cp) || '',
+                            titular: s.titular || (local && local.titular) || '',
+                            cif: s.cif || (local && local.cif) || '',
+                            iae: s.iae || (local && local.iae) || '',
+                            email: s.email || (local && local.email) || '',
                             esCentral: local ? local.esCentral : (s.id === 'default'),
                             deleted: 0
                         });
@@ -504,6 +507,19 @@ class SyncManager {
         // Subir sucursales locales
         try {
             const localSucursales = await db.getAllSucursales();
+            let companyProfile = {};
+            try {
+                companyProfile = {
+                    titular: await db.getConfig('company_legal_name') || '',
+                    cif: await db.getConfig('company_dni') || '',
+                    iae: await db.getConfig('company_iae_codes') || '',
+                    email: await db.getConfig('company_email') || '',
+                    direccion: await db.getConfig('company_address') || '',
+                    tipo_via: await db.getConfig('company_tipo_via') || '',
+                    cp: await db.getConfig('company_cp') || '',
+                    telefono: await db.getConfig('company_phone') || ''
+                };
+            } catch (_) { /* sin perfil de empresa */ }
             const sucursalTasks = localSucursales.map(async (sucursal) => {
                 try {
                     if (sucursal.deleted) {
@@ -516,6 +532,22 @@ class SyncManager {
                             telefono: sucursal.telefono || '',
                             licencia_key: licenseKey
                         };
+                        if (sucursal.tipo_via || sucursal.tipoVia) payload.tipo_via = sucursal.tipo_via || sucursal.tipoVia;
+                        if (sucursal.cp) payload.cp = sucursal.cp;
+                        if (sucursal.titular) payload.titular = sucursal.titular;
+                        if (sucursal.cif) payload.cif = sucursal.cif;
+                        if (sucursal.iae) payload.iae = sucursal.iae;
+                        if (sucursal.email) payload.email = sucursal.email;
+                        if (sucursal.esCentral) {
+                            if (!payload.direccion && companyProfile.direccion) payload.direccion = companyProfile.direccion;
+                            if (!payload.telefono && companyProfile.telefono) payload.telefono = companyProfile.telefono;
+                            if (!payload.tipo_via && companyProfile.tipo_via) payload.tipo_via = companyProfile.tipo_via;
+                            if (!payload.cp && companyProfile.cp) payload.cp = companyProfile.cp;
+                            if (!payload.titular && companyProfile.titular) payload.titular = companyProfile.titular;
+                            if (!payload.cif && companyProfile.cif) payload.cif = companyProfile.cif;
+                            if (!payload.iae && companyProfile.iae) payload.iae = companyProfile.iae;
+                            if (!payload.email && companyProfile.email) payload.email = companyProfile.email;
+                        }
                         await supabaseClient.upsertSucursal(payload);
                     }
                 } catch (e) {
@@ -1327,9 +1359,6 @@ class SyncManager {
             let licenseKey = '';
             if (window.licenseManager && window.licenseManager.licenseData) {
                 licenseKey = window.licenseManager.licenseData.licenseKey || '';
-            }
-            if (licenseKey === 'REDACTED_OWNER_TOKEN') {
-                licenseKey = 'REDACTED_TENANT_KEY';
             }
             const sucursalId = await db.getConfig('sucursal_id') || 'default';
 

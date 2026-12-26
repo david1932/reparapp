@@ -2604,11 +2604,38 @@ class Database {
      * Guarda o actualiza un usuario
      */
     async saveUser(user) {
+        if (!this.db) await this.init();
+        if (user.id) {
+            const existing = await this.getRawFromStore('users', user.id);
+            if (existing) user = { ...existing, ...user };
+        }
+        if (!user.pin || !user.nombre) throw new Error("Datos incompletos");
+
         if (!user.id) {
             user.id = this.generateUUID();
-            user.fecha_creacion = this.getTimestamp();
+            user.fecha_creacion = Date.now();
         }
-        user.ultima_modificacion = this.getTimestamp();
+
+        // Hash bcrypt del PIN (compatible con Android SecurityUtils.hashPin)
+        if (!this._isBcryptHash(user.pin)) {
+            const rawPin = String(user.pin).trim();
+            if (!/^\d{4,6}$/.test(rawPin)) throw new Error('PIN inválido');
+            const all = await this.getAllUsers().catch(() => []);
+            for (const other of all) {
+                if (other.id === user.id) continue;
+                if (other.activo === false) continue;
+                const oh = String(other.pin || '');
+                let same = false;
+                if (this._isBcryptHash(oh)) {
+                    try { same = await window.api.crypto.verifyPin(rawPin, oh); } catch (_) { same = false; }
+                } else same = oh === rawPin;
+                if (same) throw new Error('El PIN ya está en uso');
+            }
+            if (!window.api?.crypto?.hashPin) throw new Error('Servicio de cifrado no disponible');
+            user.pin = await window.api.crypto.hashPin(rawPin);
+        }
+
+        user.ultima_modificacion = Date.now();
 
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['users'], 'readwrite');
@@ -2616,13 +2643,13 @@ class Database {
             const request = store.put(user);
 
             request.onsuccess = () => resolve(user);
-            request.onerror = () => reject(request.error);
+            request.onerror = () => {
+                // Probablemente error de constraint (PIN duplicado)
+                reject(request.error);
+            };
         });
     }
 
-    /**
-     * Elimina un usuario
-     */
     async deleteUser(id) {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction(['users'], 'readwrite');
@@ -2638,53 +2665,54 @@ class Database {
      * Verifica un PIN y devuelve el usuario si coincide
      * Si no hay usuarios en la base de datos, permite acceso con 1234 (Rescue Mode)
      */
+    _isBcryptHash(v) {
+        return /^\$2[aby]\$\d{2}\$/.test(String(v || ''));
+    }
+
+    async migrateUserPins() {
+        if (!this.db) await this.init();
+        if (!window.api?.crypto?.hashPin) return;
+        try {
+            const users = await this.getAllUsers();
+            for (const u of users) {
+                const p = String(u.pin || '');
+                if (!p || this._isBcryptHash(p)) continue;
+                try {
+                    const hash = await window.api.crypto.hashPin(p);
+                    await new Promise((resolve, reject) => {
+                        const tx = this.db.transaction(['users'], 'readwrite');
+                        const store = tx.objectStore('users');
+                        store.put({ ...u, pin: hash, ultima_modificacion: Date.now() });
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = () => reject(tx.error);
+                    });
+                } catch (e) { console.warn('No se pudo migrar PIN de usuario:', u.nombre, e.message); }
+            }
+        } catch (e) { console.warn('migrateUserPins:', e.message); }
+    }
+
     async verifyPin(pin) {
         if (!this.db) await this.init();
-        return new Promise((resolve, reject) => {
-            const transaction = this.db.transaction(['users'], 'readwrite');
-            const store = transaction.objectStore('users');
-
-            // 1. Intentar buscar por PIN directamente
-            const index = store.index('pin');
-            const request = index.get(pin);
-
-            request.onsuccess = () => {
-                const user = request.result;
-                if (user) {
-                    resolve(user);
-                } else {
-                    // 2. Si falló y el PIN es 1234, verificamos si existe ALGÚN admin
-                    if (pin === '1234') {
-                        const allReq = store.getAll();
-                        allReq.onsuccess = () => {
-                            const users = allReq.result;
-                            const hasAdmin = users.some(u => u.role === 'admin');
-
-                            if (!hasAdmin) {
-                                // NO hay admins: Crear Admin de Rescate
-                                const defaultUser = {
-                                    id: this.generateUUID(),
-                                    nombre: 'Jefe (Rescate)',
-                                    role: 'admin',
-                                    pin: '1234',
-                                    fecha_creacion: this.getTimestamp(),
-                                    ultima_modificacion: this.getTimestamp()
-                                };
-                                store.put(defaultUser);
-                                resolve(defaultUser);
-                            } else {
-                                // Ya existe un admin y el PIN 1234 no es correcto
-                                resolve(null);
-                            }
-                        };
-                        allReq.onerror = () => reject(allReq.error);
-                    } else {
-                        resolve(null);
-                    }
-                }
-            };
-            request.onerror = () => reject(request.error);
-        });
+        const raw = String(pin || '').trim();
+        if (!/^\d{4,6}$/.test(raw)) return null;
+        const users = await this.getAllUsers();
+        for (const u of users) {
+            if (u.activo === false || u.activo === 0 || u.activo === 'false') continue;
+            const stored = String(u.pin || '');
+            let ok = false;
+            if (this._isBcryptHash(stored)) {
+                try { ok = await window.api.crypto.verifyPin(raw, stored); } catch (_) { ok = false; }
+            } else if (stored === raw) {
+                ok = true;
+                // Migrar PIN heredado en claro a bcrypt
+                try {
+                    const hash = await window.api.crypto.hashPin(raw);
+                    await this.saveUser({ ...u, pin: hash });
+                } catch (_) { /* noop */ }
+            }
+            if (ok) return { ...u, pin: this._isBcryptHash(stored) ? stored : (u.pin || '') };
+        }
+        return null;
     }
 
     // ==================== CONFIGURACIÓN ====================
@@ -3227,12 +3255,28 @@ class Database {
             const existing = await this.getRawFromStore('users', user.id);
             if (existing) user = { ...existing, ...user };
         }
-        // Validación básica
         if (!user.pin || !user.nombre) throw new Error("Datos incompletos");
 
         if (!user.id) {
             user.id = this.generateUUID();
             user.fecha_creacion = Date.now();
+        }
+
+        if (!this._isBcryptHash(user.pin)) {
+            const rawPin = String(user.pin).trim();
+            if (!/^\d{4,6}$/.test(rawPin)) throw new Error('PIN inválido');
+            const all = await this.getAllUsers().catch(() => []);
+            for (const other of all) {
+                if (other.id === user.id || other.activo === false) continue;
+                const oh = String(other.pin || '');
+                let same = false;
+                if (this._isBcryptHash(oh)) {
+                    try { same = await window.api.crypto.verifyPin(rawPin, oh); } catch (_) { same = false; }
+                } else same = oh === rawPin;
+                if (same) throw new Error('El PIN ya está en uso');
+            }
+            if (!window.api?.crypto?.hashPin) throw new Error('Servicio de cifrado no disponible');
+            user.pin = await window.api.crypto.hashPin(rawPin);
         }
 
         user.ultima_modificacion = Date.now();
@@ -3241,18 +3285,11 @@ class Database {
             const transaction = this.db.transaction(['users'], 'readwrite');
             const store = transaction.objectStore('users');
             const request = store.put(user);
-
             request.onsuccess = () => resolve(user);
-            request.onerror = () => {
-                // Probablemente error de constraint (PIN duplicado)
-                reject(request.error);
-            };
+            request.onerror = () => reject(request.error);
         });
     }
 
-    /**
-     * Elimina un usuario por ID
-     */
     async deleteUser(id) {
         if (!this.db) await this.init();
         return new Promise((resolve, reject) => {

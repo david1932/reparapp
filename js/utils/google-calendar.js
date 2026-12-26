@@ -1,7 +1,7 @@
 class GoogleCalendarManager {
     constructor() {
         this.DEFAULT_CLIENT_ID = '296031856546-dta7bl2o7nlk817sregs385tunah8bnt.apps.googleusercontent.com';
-        this.DEFAULT_CLIENT_SECRET = 'REDACTED_GOOGLE_CLIENT_SECRET';
+        this.DEFAULT_CLIENT_SECRET = ''; // El secreto por defecto vive solo en el proceso principal
         this.CLIENT_ID = this.DEFAULT_CLIENT_ID;
         this.CLIENT_SECRET = this.DEFAULT_CLIENT_SECRET;
         this.SCOPE = 'https://www.googleapis.com/auth/calendar.events openid https://www.googleapis.com/auth/userinfo.email';
@@ -26,16 +26,27 @@ class GoogleCalendarManager {
             this.CLIENT_SECRET = storedSecret.trim();
         }
 
-        const saved = await db.getConfig('google_calendar_token');
-        if (saved) {
-            try {
+        try {
+            let saved = '';
+            if (window.api?.secrets?.get) saved = await window.api.secrets.get('google_calendar_token').catch(() => '');
+            if (!saved) {
+                const legacy = await db.getConfig('google_calendar_token');
+                if (legacy) {
+                    saved = typeof legacy === 'string' ? legacy : JSON.stringify(legacy);
+                    if (window.api?.secrets?.set) {
+                        await window.api.secrets.set('google_calendar_token', saved).catch(() => {});
+                        await db.saveConfig('google_calendar_token', null);
+                    }
+                }
+            }
+            if (saved) {
                 const data = typeof saved === 'string' ? JSON.parse(saved) : saved;
                 this.accessToken = data.access_token;
                 this.refreshToken = data.refresh_token || null;
                 this.tokenExpiry = data.expiry || 0;
                 this.userEmail = data.email || null;
-            } catch (e) { console.warn('Invalid saved calendar token'); }
-        }
+            }
+        } catch (e) { console.warn('Invalid saved calendar token'); }
 
         this.isInitialized = true;
     }
@@ -90,12 +101,17 @@ class GoogleCalendarManager {
     }
 
     _saveToken() {
-        db.saveConfig('google_calendar_token', {
+        const payload = JSON.stringify({
             access_token: this.accessToken,
             refresh_token: this.refreshToken,
             expiry: this.tokenExpiry,
             email: this.userEmail
         });
+        if (window.api?.secrets?.set) {
+            window.api.secrets.set('google_calendar_token', payload).catch(() => {});
+        } else {
+            db.saveConfig('google_calendar_token', payload);
+        }
     }
 
     clearToken() {
@@ -103,6 +119,7 @@ class GoogleCalendarManager {
         this.refreshToken = null;
         this.tokenExpiry = 0;
         this.userEmail = null;
+        if (window.api?.secrets?.set) window.api.secrets.set('google_calendar_token', '').catch(() => {});
         db.saveConfig('google_calendar_token', null);
     }
 

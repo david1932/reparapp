@@ -242,6 +242,11 @@ class StatsUI {
         }
     }
 
+    _sendFollowupFromBtn(btn) {
+        if (!btn) return;
+        this.sendFollowupMessage(btn.dataset.phone || '', btn.dataset.nombre || '', btn.dataset.equipo || '');
+    }
+
     async showFollowupList() {
         if (this.followupCandidates.length === 0) return;
 
@@ -261,6 +266,7 @@ class StatsUI {
                     <tbody>
         `;
 
+        const escH = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         for (const rep of this.followupCandidates) {
             const cliente = await db.getCliente(rep.cliente_id);
             const nombreCli = cliente ? `${cliente.nombre} ${cliente.apellido || ''}` : 'Cliente desconocido';
@@ -268,11 +274,11 @@ class StatsUI {
 
             html += `
                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
-                    <td style="padding: 10px;">${nombreCli}</td>
-                    <td style="padding: 10px;">${rep.marca} ${rep.modelo}</td>
+                    <td style="padding: 10px;">${escH(nombreCli)}</td>
+                    <td style="padding: 10px;">${escH(rep.marca)} ${escH(rep.modelo)}</td>
                     <td style="padding: 10px; text-align: center;">
                         <button class="btn btn-sm btn-success" style="background: #25D366; border: none;"
-                            onclick="window.statsUI.sendFollowupMessage('${telefono}', '${nombreCli}', '${rep.marca} ${rep.modelo}')">
+                            data-phone="${escH(telefono)}" data-nombre="${escH(nombreCli)}" data-equipo="${escH((rep.marca || '') + ' ' + (rep.modelo || ''))}" onclick="window.statsUI._sendFollowupFromBtn(this)">
                             <svg style="width: 14px; height: 14px; fill: white;" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.588-5.946 0-6.556 5.332-11.891 11.891-11.891 3.181 0 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.481 8.403 0 6.556-5.332 11.891-11.891 11.891-2.011 0-3.978-.511-5.719-1.48L0 .057zM12.043 2.1c-5.421 0-9.834 4.413-9.834 9.834 0 2.126.671 4.104 1.815 5.733l-1.099 4.01 4.137-1.085c1.558.915 3.321 1.398 5.122 1.398h.001c5.42 0 9.833-4.413 9.833-9.834 0-2.627-1.022-5.101-2.876-6.958L12.043 2.1zm5.385 13.43c-.295-.148-1.743-.86-2.012-.958-.268-.098-.463-.148-.658.148-.195.298-.755.958-.927 1.15-.172.193-.344.218-.639.071-.295-.148-1.243-.458-2.37-1.465-.873-.78-1.464-1.745-1.635-2.041-.172-.297-.018-.458.13-.605.132-.132.296-.345.443-.518.148-.172.197-.297.296-.495.097-.198.05-.37-.024-.518-.076-.148-.658-1.587-.901-2.174-.237-.573-.478-.495-.66-.505l-.56-.01c-.195 0-.512.073-.78.37-.268.297-1.025 1.013-1.025 2.47s1.06 2.87 1.208 3.07c.148.196 2.083 3.179 5.045 4.462.705.305 1.255.487 1.683.623.708.226 1.353.194 1.861.118.571-.085 1.743-.712 1.99-1.402.246-.688.246-1.278.172-1.402-.074-.124-.268-.193-.564-.343l.001.001z"/></svg>
                         </button>
                     </td>

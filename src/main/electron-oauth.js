@@ -36,7 +36,7 @@ function postToGoogle(urlStr, params) {
             let data = '';
             res.on('data', chunk => data += chunk);
             res.on('end', () => {
-                console.log(`OAuth: Respuesta de Google (status ${res.statusCode}): ${data.slice(0, 500)}`);
+                // No registrar respuestas OAuth (contienen tokens)
                 try {
                     const parsed = JSON.parse(data);
                     if (res.statusCode >= 400) {
@@ -157,7 +157,7 @@ async function authenticate(clientId, scope, clientSecret) {
                 grant_type: 'authorization_code',
                 code_verifier: codeVerifier
             }).then(async (tokenData) => {
-                console.log(`OAuth: Tokens recibidos (access_token: ${tokenData.access_token ? tokenData.access_token.substring(0, 20) + '...' : 'VACÍO'})`);
+                console.log('OAuth: Tokens recibidos correctamente');
                 // Get user email
                 try {
                     const email = await getUserEmail(tokenData.access_token);
@@ -188,8 +188,10 @@ async function authenticate(clientId, scope, clientSecret) {
             }
 
             if (parsed.query.error) {
+                const escHtml = (v) => String(v || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
                 res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end(`<h1>Error: ${parsed.query.error}</h1><p>${parsed.query.error_description || ''}</p>`);
+                res.end(`<h1>Error: ${escHtml(parsed.query.error)}</h1><p>${escHtml(parsed.query.error_description)}</p>`);
+                if (parsed.query.state !== state) { cleanup(); reject(new Error('Estado OAuth inválido')); return; }
                 cleanup();
                 reject(new Error(parsed.query.error_description || parsed.query.error));
                 return;
@@ -211,7 +213,8 @@ async function authenticate(clientId, scope, clientSecret) {
                 webPreferences: {
                     nodeIntegration: false,
                     contextIsolation: true,
-                    webSecurity: false
+                    webSecurity: true,
+                    sandbox: true
                 },
                 autoHideMenuBar: true
             });

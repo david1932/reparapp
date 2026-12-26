@@ -32,7 +32,6 @@
     function normalizeLicenseSeed(key) {
         const k = String(key || '').trim();
         if (!k) return null;
-        if (k === 'REDACTED_OWNER_TOKEN') return 'REDACTED_TENANT_KEY';
         return k;
     }
 

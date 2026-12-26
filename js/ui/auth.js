@@ -52,8 +52,18 @@ class AuthUI {
         // Legacy fallback
         const display = document.getElementById('current-user-display');
         if (display) {
-            display.textContent = name || '';
-            if (name) display.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:6px;"><span class="material-icons" style="font-size:16px;">person</span>${name}</div>`;
+            display.textContent = '';
+            if (name) {
+                const wrap = document.createElement('div');
+                wrap.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px;';
+                const icon = document.createElement('span');
+                icon.className = 'material-icons';
+                icon.style.fontSize = '16px';
+                icon.textContent = 'person';
+                wrap.appendChild(icon);
+                wrap.appendChild(document.createTextNode(String(name)));
+                display.appendChild(wrap);
+            }
         }
     }
 
@@ -64,6 +74,8 @@ class AuthUI {
         // Listeners Jefe
         document.getElementById('auth-form-jefe')?.addEventListener('submit', (e) => this.handleAuthJefe(e));
         document.getElementById('btn-toggle-register')?.addEventListener('click', (e) => this.toggleMode(e));
+        const _tr = document.getElementById('btn-toggle-register');
+        if (_tr) _tr.style.display = 'none';
 
         // Listeners Empleado (Keypad)
         // Listeners Empleado (Keypad) - Use mousedown for instant response
@@ -143,22 +155,29 @@ class AuthUI {
      * Verifica si hay sesión activa
      */
     async checkSession() {
-        // 1. Verificar sesión de Empleado (Local)
+        // 1. Verificar sesión de Empleado (Local) contrastando con la BD (evita manipular role en localStorage)
         const employeeSession = localStorage.getItem('employee_session');
         if (employeeSession) {
             try {
-                const user = JSON.parse(employeeSession);
-                let role = user.role || 'employee';
-                if (user.nombre === 'Jefe (Rescate)') role = 'admin';
-                await navigation.setRole(role);
-                this.updateCurrentUserDisplay(user.nombre || 'Técnico', role);
+                const saved = JSON.parse(employeeSession);
+                const all = await db.getAllUsers().catch(() => []);
+                const fresh = all.find(u => (saved.id && u.id === saved.id) || (!saved.id && u.nombre === saved.nombre));
+                const inactive = !fresh || fresh.activo === false || fresh.activo === 0 || fresh.activo === 'false';
+                if (inactive) {
+                    localStorage.removeItem('employee_session');
+                    localStorage.removeItem('user_role');
+                } else {
+                    const safeUser = { id: fresh.id, nombre: fresh.nombre, role: fresh.role || 'employee' };
+                    localStorage.setItem('employee_session', JSON.stringify(safeUser));
+                    await navigation.setRole(safeUser.role);
+                    this.updateCurrentUserDisplay(safeUser.nombre || 'Técnico', safeUser.role);
+                    this.hideAuthScreen();
+                    return true;
+                }
             } catch (e) {
-                console.error('Error parsing session:', e);
-                await navigation.setRole('employee');
-                this.updateCurrentUserDisplay('Técnico', 'employee');
+                console.error('Error validando sesión local:', e);
+                localStorage.removeItem('employee_session');
             }
-            this.hideAuthScreen();
-            return true;
         }
 
         // 2. Verificar sesión de Jefe (Supabase)
@@ -172,7 +191,13 @@ class AuthUI {
         }
 
         this.showAuthScreen();
-        // Check biometric availability
+        // Si no existe ningún usuario (instalación nueva y wizard cerrado), reabrir el asistente
+        try {
+            const existingUsers = await db.getAllUsers();
+            if (!existingUsers || existingUsers.length === 0) {
+                setTimeout(() => { if (window.setupWizard) window.setupWizard.show(); }, 400);
+            }
+        } catch (_) { /* noop */ }
         setTimeout(async () => {
             const biometricBtn = document.getElementById('btn-biometric-login');
             if (biometricBtn && window.biometricAuth) {
@@ -210,9 +235,6 @@ class AuthUI {
                 let licenseKey = '';
                 if (window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
-                }
-                if (!licenseKey || licenseKey === 'REDACTED_OWNER_TOKEN') {
-                    licenseKey = 'REDACTED_TENANT_KEY';
                 }
                 if (window.supabaseClient && window.supabaseClient.checkConfiguration()) {
                     const serverSucursales = await window.supabaseClient.getSucursales(licenseKey).catch(() => []);
@@ -369,6 +391,12 @@ class AuthUI {
         const btn = document.querySelector('#auth-form-jefe button[type="submit"]');
 
         errorDiv.style.display = 'none';
+        // Registro público deshabilitado por seguridad
+        if (!this.isLoginMode) {
+            errorDiv.textContent = 'El registro de nuevas cuentas está deshabilitado. Contacta con soporte.';
+            errorDiv.style.display = 'block';
+            return;
+        }
         if (btn) btn.disabled = true;
 
         try {
@@ -417,12 +445,17 @@ class AuthUI {
             const user = await db.verifyPin(this.currentPin);
             if (user) {
                 app.showToast(i18n.t('auth_welcome_user', { name: user.nombre }), 'success');
-                localStorage.setItem('employee_session', JSON.stringify(user));
+                const { pin: _pin, ...safeUser } = user;
+                localStorage.setItem('employee_session', JSON.stringify(safeUser));
                 await navigation.setRole(user.role || 'employee');
                 this.updateCurrentUserDisplay(user.nombre);
                 this.hideAuthScreen();
                 this.currentPin = '';
                 this.updatePinDisplay();
+                // Abrir el wizard de configuración inicial con el usuario de rescate
+                if (user.nombre === 'Jefe (Rescate)' && window.app?.checkSetupWizard) {
+                    window.app.checkSetupWizard();
+                }
             } else {
                 errorDiv.style.display = 'block';
                 errorDiv.textContent = i18n.t('auth_error_pin');

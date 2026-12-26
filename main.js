@@ -1,4 +1,6 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, Notification, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, Notification, safeStorage, session } = require('electron');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -12,6 +14,8 @@ let tray = null;
 let isQuitting = false;
 let staticServer = null;
 const STATIC_SERVER_PORT = 3456; // Fixed port to keep consistent IndexedDB origin
+// La instancia única se solicita más abajo, después de fijar app.setPath('userData'),
+// para que dev/packaged y los overrides de pruebas compartan el mismo candado.
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -40,11 +44,14 @@ function startStaticServer() {
             let urlPath = req.url.split('?')[0];
             if (urlPath === '/') urlPath = '/index.html';
 
-            const filePath = path.join(__dirname, urlPath);
+            let decodedPath = urlPath;
+            try { decodedPath = decodeURIComponent(urlPath); } catch (_) { decodedPath = urlPath; }
+            if (decodedPath.includes('\u0000')) { res.writeHead(400); res.end('Bad Request'); return; }
+            const filePath = path.resolve(__dirname, '.' + decodedPath);
             const ext = path.extname(filePath).toLowerCase();
 
-            // Security: prevent directory traversal
-            if (!filePath.startsWith(__dirname)) {
+            // Seguridad: impedir directory traversal (incluidos hermanos con prefijo similar)
+            if (filePath !== __dirname && !filePath.startsWith(__dirname + path.sep)) {
                 res.writeHead(403);
                 res.end('Forbidden');
                 return;
@@ -58,7 +65,8 @@ function startStaticServer() {
                 }
                 res.writeHead(200, {
                     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-                    'Access-Control-Allow-Origin': '*',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
                     'Cross-Origin-Opener-Policy': 'same-origin',
                     'Cross-Origin-Embedder-Policy': 'require-corp'
                 });
@@ -165,6 +173,7 @@ function createTray() {
 }
 
 function createWindow(serverPort) {
+    const appOrigin = `http://localhost:${serverPort}`;
     mainWindow = new BrowserWindow({
         width: 1280,
         height: 800,
@@ -174,18 +183,46 @@ function createWindow(serverPort) {
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
+            webSecurity: true,
+            sandbox: true,
             backgroundThrottling: false,
-            sandbox: false, // preload.js uses require('electron') which needs sandbox off
-            preload: path.join(__dirname, 'preload.js'),
-            // webSecurity: true // Default
+            preload: path.join(__dirname, 'preload.js')
         },
         backgroundColor: '#000000',
         show: false
     });
 
-    mainWindow.loadURL(`http://localhost:${serverPort}/index.html`);
+    mainWindow.loadURL(`${appOrigin}/index.html${consumeForceWizardFlag() ? '?wizard=1' : ''}`);
 
-    // mainWindow.webContents.openDevTools(); // Uncomment for debug
+    // Bloquear navegación fuera del servidor local de la app
+    mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+        try {
+            const u = new URL(targetUrl);
+            if (u.origin === appOrigin) return;
+            event.preventDefault();
+            if (['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol)) {
+                shell.openExternal(targetUrl).catch(() => {});
+            }
+        } catch (_) {
+            event.preventDefault();
+        }
+    });
+
+    // Bloquear atajos de DevTools / recarga en la app empaquetada
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+        if (!app.isPackaged) return;
+        const key = String(input.key || '').toLowerCase();
+        const ctrl = input.control || input.meta;
+        const blocked = key === 'f12' || key === 'f5'
+            || (ctrl && input.shift && ['i', 'j', 'c'].includes(key))
+            || (ctrl && ['r'].includes(key));
+        if (blocked) event.preventDefault();
+    });
+    mainWindow.webContents.on('devtools-opened', () => {
+        if (app.isPackaged) {
+            try { mainWindow.webContents.closeDevTools(); } catch (_) { /* noop */ }
+        }
+    });
 
     mainWindow.once('ready-to-show', () => {
         mainWindow.show();
@@ -207,13 +244,26 @@ function createWindow(serverPort) {
         }
     });
 
-    // OPEN LINKS IN BROWSER
+    // Enlaces externos: solo http/https/mailto/tel se abren en el navegador; el resto se deniega.
+    // Se permiten ventanas internas about:blank/blob (vistas previas/PDF) pero sin exponer window.api
+    // (preload.js solo expone la API en orígenes http://localhost).
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-        if (url.startsWith('https:') || url.startsWith('http:')) {
-            shell.openExternal(url);
-            return { action: 'deny' };
-        }
-        return { action: 'allow' };
+        try {
+            const u = new URL(url);
+            if (['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol)) {
+                shell.openExternal(url).catch(() => {});
+                return { action: 'deny' };
+            }
+            if (url === 'about:blank' || u.protocol === 'blob:') {
+                return {
+                    action: 'allow',
+                    overrideBrowserWindowOptions: {
+                        webPreferences: { nodeIntegration: false, contextIsolation: true, webSecurity: true, sandbox: true, preload: path.join(__dirname, 'preload.js') }
+                    }
+                };
+            }
+        } catch (_) { /* noop */ }
+        return { action: 'deny' };
     });
 }
 
@@ -247,13 +297,62 @@ function createWindow(serverPort) {
     }
 })();
 
+// Abre el asistente en el próximo arranque si existe el archivo .force_wizard en userData
+function consumeForceWizardFlag() {
+    try {
+        const flag = path.join(app.getPath('userData'), '.force_wizard');
+        if (fs.existsSync(flag)) {
+            try { fs.unlinkSync(flag); } catch (_) { /* noop */ }
+            return true;
+        }
+    } catch (_) { /* noop */ }
+    return false;
+}
+
+// Instancia única: si ya hay una instancia abierta (p. ej. minimizada en la bandeja),
+// reutilizarla/enfocarla en lugar de abrir otra en un puerto distinto (otro origen IndexedDB).
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+    app.quit();
+} else {
+    app.on('second-instance', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            if (!mainWindow.isVisible()) mainWindow.show();
+            mainWindow.focus();
+        }
+    });
+}
+
 app.whenReady().then(async () => {
-    // Initialize License Handler safely
+    if (!gotSingleInstanceLock) return;
+
+    // Inicializar License Handler safely
     licenseHandler.init();
+
+    // Sin menú por defecto de Electron (evita View → Toggle Developer Tools / Recarga)
+    try { Menu.setApplicationMenu(null); } catch (_) { /* noop */ }
 
     const port = await startStaticServer();
     createWindow(port);
     createTray();
+
+    // Permisos: solo cámara/micrófono/notificaciones desde el origen local de la app
+    try {
+        const allowPerms = new Set(['media', 'audioCapture', 'videoCapture', 'notifications', 'clipboard-sanitized-write', 'fullscreen']);
+        const isLocalOrigin = (wc) => {
+            try {
+                const u = new URL(wc.getURL());
+                return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+            } catch (_) { return false; }
+        };
+        session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+            callback(isLocalOrigin(wc) && allowPerms.has(permission));
+        });
+        session.defaultSession.setPermissionCheckHandler((wc, permission) => {
+            return isLocalOrigin(wc) && allowPerms.has(permission);
+        });
+    } catch (e) { console.warn('No se pudieron configurar permisos de sesión:', e.message); }
 
     // Periodic license revalidation (every 2 hours, like Android LicenseWorker)
     setInterval(() => {
@@ -261,22 +360,19 @@ app.whenReady().then(async () => {
     }, 7200000); // 2 hours
 
     app.on('activate', function () {
-        if (BrowserWindow.getAllWindows().length === 0) createWindow();
+        if (BrowserWindow.getAllWindows().length === 0) createWindow(port);
     });
 });
 
 let signatureServer = null;
 let signatureServerPort = 8080;
+let signatureSessionToken = '';
 
 function startSignatureServer() {
     if (signatureServer) return signatureServerPort;
 
     signatureServer = http.createServer((req, res) => {
-        // Simple CORS
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
+        // Mismo origen: sin CORS abierto
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
             res.end();
@@ -290,7 +386,7 @@ function startSignatureServer() {
                     res.writeHead(404);
                     res.end('Not Found');
                 } else {
-                    res.writeHead(200, { 'Content-Type': 'text/html' });
+                    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
                     res.end(data);
                 }
             });
@@ -298,26 +394,50 @@ function startSignatureServer() {
         }
 
         if (req.url === '/upload-signature' && req.method === 'POST') {
+            const maxBytes = 2.5 * 1024 * 1024;
             let body = '';
-            req.on('data', chunk => { body += chunk.toString(); });
+            let aborted = false;
+            req.on('data', chunk => {
+                body += chunk.toString();
+                if (body.length > maxBytes) {
+                    aborted = true;
+                    res.writeHead(413, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: 'Payload demasiado grande' }));
+                    req.destroy();
+                }
+            });
             req.on('end', () => {
+                if (aborted) return;
                 try {
                     const data = JSON.parse(body);
-                    console.log('Signature data received in main process for repair:', data.id);
-
-                    const windows = BrowserWindow.getAllWindows();
-                    if (windows.length > 0) {
-                        windows[0].webContents.send('signature:received', data);
-                        console.log('Signal sent to first available window');
-                    } else {
-                        console.error('No windows available to receive signature');
+                    const token = String(req.headers['x-sign-token'] || data.token || '');
+                    if (!signatureSessionToken || token !== signatureSessionToken) {
+                        res.writeHead(403, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: 'Token de firma inválido' }));
+                        return;
+                    }
+                    if (!data || typeof data.id !== 'string' || !data.id.trim() || data.id.length > 120) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: 'ID inválido' }));
+                        return;
+                    }
+                    const sig = typeof data.signature === 'string' ? data.signature : '';
+                    if (sig && !/^data:image\/(png|jpeg|webp);base64,/i.test(sig)) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: 'Firma inválida' }));
+                        return;
+                    }
+                    delete data.token;
+                    const payload = { ...data, id: data.id.trim().slice(0, 120), sigType: data.sigType === 'entry' ? 'entry' : 'pickup' };
+                    const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : BrowserWindow.getAllWindows()[0];
+                    if (win) {
+                        win.webContents.send('signature:received', payload);
                     }
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ success: true }));
                 } catch (e) {
-                    console.error('Error parsing signature upload:', e);
-                    res.writeHead(400);
-                    res.end('Bad Request');
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: 'JSON inválido' }));
                 }
             });
             return;
@@ -329,13 +449,16 @@ function startSignatureServer() {
 
     signatureServer.on('error', (e) => {
         if (e.code === 'EADDRINUSE') {
+            try { signatureServer.close(); } catch (_) {}
+            signatureServer = null;
             signatureServerPort++;
             startSignatureServer();
         }
     });
 
-    signatureServer.listen(signatureServerPort);
-    console.log(`Local Signature Server running on port ${signatureServerPort}`);
+    signatureServer.listen(signatureServerPort, () => {
+        console.log(`Local Signature Server running on port ${signatureServerPort}`);
+    });
     return signatureServerPort;
 }
 
@@ -354,8 +477,50 @@ app.on('window-all-closed', function () {
 // IPC HANDLERS
 // ==========================================
 
+// --- Validación de remitente IPC (solo la ventana principal y origen local) ---
+function isTrustedSender(event) {
+    try {
+        if (!mainWindow || mainWindow.isDestroyed()) return false;
+        if (event.sender !== mainWindow.webContents) return false;
+        const frameUrl = (event.senderFrame && event.senderFrame.url) ? event.senderFrame.url : event.sender.getURL();
+        return /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(String(frameUrl || ''));
+    } catch (_) { return false; }
+}
+function secureHandle(channel, handler) {
+    ipcMain.handle(channel, (event, ...args) => {
+        if (!isTrustedSender(event)) {
+            console.warn('[IPC] Llamada bloqueada de remitente no confiable:', channel);
+            return { success: false, error: 'No autorizado' };
+        }
+        return handler(event, ...args);
+    });
+}
+
+// --- Normalización de datos de licencia para el renderer ---
+const OWNER_TENANT_KEY = 'REDACTED_TENANT_KEY';
+function publicLicenseForRenderer(lic) {
+    if (!lic || typeof lic !== 'object') return lic;
+    const out = { ...lic };
+    if (out.isOwner || out.hwid === 'MASTER-BYPASS') {
+        out.licenseKey = OWNER_TENANT_KEY;
+    }
+    delete out.encryptionKey;
+    return out;
+}
+
+// --- Carpetas PDF autorizadas (solo la elegida por diálogo nativo) ---
+function _pdfAllowedFile() { return path.join(app.getPath('userData'), 'pdf_allowed_folder.json'); }
+function _getAllowedPdfFolder() {
+    try { const f = _pdfAllowedFile(); if (fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return typeof j.folder === 'string' ? j.folder : ''; } } catch (_) {}
+    return '';
+}
+function _setAllowedPdfFolder(folder) {
+    try { fs.writeFileSync(_pdfAllowedFile(), JSON.stringify({ folder: String(folder || '') }), 'utf8'); } catch (_) {}
+}
+const SECRET_ALLOWED_KEYS = new Set(['ai_api_key', 'google_drive_token', 'google_calendar_token', 'supabase_session']);
+
 // --- License Handlers ---
-ipcMain.handle('license:check', async () => {
+secureHandle('license:check', async () => {
     try {
         const wiped = await licenseHandler.checkRemoteWipe();
         if (wiped) {
@@ -368,55 +533,56 @@ ipcMain.handle('license:check', async () => {
         lic = licenseHandler.getLicense();
     }
     lic.trial = licenseHandler.getTrialStatus();
+    if (lic && lic.license) lic.license = publicLicenseForRenderer(lic.license);
     return lic;
 });
 
-ipcMain.handle('license:revalidate', async () => {
+secureHandle('license:revalidate', async () => {
     return licenseHandler.revalidateOnline();
 });
 
-ipcMain.handle('license:trial-start', async () => {
+secureHandle('license:trial-start', async () => {
     return licenseHandler.startTrial();
 });
 
-ipcMain.handle('license:trial-status', async () => {
+secureHandle('license:trial-status', async () => {
     return licenseHandler.getTrialStatus();
 });
 
-ipcMain.handle('license:deactivate', async () => {
+secureHandle('license:deactivate', async () => {
     return licenseHandler.deactivate();
 });
 
-ipcMain.handle('license:remote-wipe-check', async () => {
+secureHandle('license:remote-wipe-check', async () => {
     const revoked = await licenseHandler.checkRemoteWipe();
     return { revoked };
 });
 
-ipcMain.handle('license:activate', async (event, name, key) => {
+secureHandle('license:activate', async (event, name, key) => {
     // console.log('Activating...', name, key);
     return licenseHandler.activate(name, key);
 });
 
-ipcMain.handle('license:get-hwid', async () => {
+secureHandle('license:get-hwid', async () => {
     return licenseHandler.getHardwareId();
 });
 
-ipcMain.handle('app:get-version', () => app.getVersion());
-ipcMain.handle('app:get-auto-launch', () => {
+secureHandle('app:get-version', () => app.getVersion());
+secureHandle('app:get-auto-launch', () => {
     try { return !!app.getLoginItemSettings().openAtLogin; } catch (_) { return false; }
 });
-ipcMain.handle('app:set-auto-launch', (event, enabled) => {
+secureHandle('app:set-auto-launch', (event, enabled) => {
     try {
         app.setLoginItemSettings({ openAtLogin: !!enabled, path: process.execPath, args: [] });
         return { success: true };
     } catch (e) { return { success: false, error: e.message }; }
 });
-ipcMain.handle('app:get-close-to-tray', () => getCloseToTray());
-ipcMain.handle('app:set-close-to-tray', (event, enabled) => ({ success: setCloseToTray(!!enabled), enabled: !!enabled }));
-ipcMain.handle('app:show-window', () => { showMainWindow(); return { success: true }; });
-ipcMain.handle('app:quit', () => { isQuitting = true; app.quit(); return { success: true }; });
+secureHandle('app:get-close-to-tray', () => getCloseToTray());
+secureHandle('app:set-close-to-tray', (event, enabled) => ({ success: setCloseToTray(!!enabled), enabled: !!enabled }));
+secureHandle('app:show-window', () => { showMainWindow(); return { success: true }; });
+secureHandle('app:quit', () => { isQuitting = true; app.quit(); return { success: true }; });
 
-ipcMain.handle('app:get-local-ip', async () => {
+secureHandle('app:get-local-ip', async () => {
     const interfaces = os.networkInterfaces();
     for (const name of Object.keys(interfaces)) {
         for (const iface of interfaces[name]) {
@@ -428,12 +594,33 @@ ipcMain.handle('app:get-local-ip', async () => {
     return '127.0.0.1';
 });
 
-ipcMain.handle('signature:start-server', async () => {
-    console.log('IPC: signature:start-server called');
+secureHandle('signature:start-server', async () => {
+    signatureSessionToken = crypto.randomBytes(24).toString('hex');
     return startSignatureServer();
 });
+secureHandle('signature:get-token', async () => signatureSessionToken);
 
-ipcMain.handle('sound:select-file', async () => {
+secureHandle('crypto:hash-pin', async (event, pin) => {
+    const p = String(pin || '').trim();
+    if (!/^\d{4,6}$/.test(p)) throw new Error('PIN inválido');
+    return bcrypt.hashSync(p, 10);
+});
+secureHandle('crypto:verify-pin', async (event, pin, hash) => {
+    try { return bcrypt.compareSync(String(pin || ''), String(hash || '')); } catch (_) { return false; }
+});
+
+// Abrir enlaces externos con lista blanca (launches del navegador/SO)
+ipcMain.on('open-external', (event, url) => {
+    try {
+        if (!mainWindow || event.sender !== mainWindow.webContents) return;
+        const u = new URL(String(url || ''));
+        const allowed = ['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol) || (u.protocol === 'ms-settings:' && u.href === 'ms-settings:bluetooth');
+        if (!allowed) return;
+        shell.openExternal(u.href).catch(() => {});
+    } catch (_) { /* noop */ }
+});
+
+secureHandle('sound:select-file', async () => {
     try {
         const win = mainWindow || BrowserWindow.getFocusedWindow();
         if (!win) return null;
@@ -456,12 +643,18 @@ ipcMain.handle('sound:select-file', async () => {
     }
 });
 
-ipcMain.handle('sound:read-file', async (event, filePath) => {
+secureHandle('sound:read-file', async (event, filePath) => {
     try {
-        const data = fs.readFileSync(filePath);
-        const ext = path.extname(filePath).toLowerCase().replace('.', '');
+        const p = String(filePath || '');
+        const allowedExt = ['.mp3', '.wav', '.ogg', '.m4a', '.wma'];
+        const ext = path.extname(p).toLowerCase();
+        if (!allowedExt.includes(ext)) return null;
+        let st;
+        try { st = fs.statSync(p); } catch (_) { return null; }
+        if (!st.isFile() || st.size > 10 * 1024 * 1024) return null;
+        const data = fs.readFileSync(p);
         const mimeMap = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', wma: 'audio/x-ms-wma' };
-        const mime = mimeMap[ext] || 'audio/mpeg';
+        const mime = mimeMap[ext.replace('.', '')] || 'audio/mpeg';
         const base64 = data.toString('base64');
         return { dataUrl: `data:${mime};base64,${base64}` };
     } catch (e) {
@@ -470,7 +663,7 @@ ipcMain.handle('sound:read-file', async (event, filePath) => {
     }
 });
 
-ipcMain.handle('signature:stop-server', async () => {
+secureHandle('signature:stop-server', async () => {
     console.log('IPC: signature:stop-server called');
     if (signatureServer) {
         signatureServer.close(() => {
@@ -482,7 +675,7 @@ ipcMain.handle('signature:stop-server', async () => {
 });
 
 // --- Printer / Cash Drawer Handlers ---
-ipcMain.handle('printer:open-drawer', async (event, printerName, pinMode = 2) => {
+secureHandle('printer:open-drawer', async (event, printerName, pinMode = 2) => {
     if (!printerName) return { success: false, error: 'No printer name provided' };
 
     // Sanitize printer name to prevent command injection
@@ -522,7 +715,7 @@ $escPos | Out-Printer -Name "${safeName}"
     }
 });
 
-ipcMain.handle('security:check-os', async () => {
+secureHandle('security:check-os', async () => {
     let isVM = false;
     let details = '';
     
@@ -559,7 +752,7 @@ ipcMain.handle('security:check-os', async () => {
     };
 });
 
-ipcMain.handle('printer:print-raw', async (event, printerName, rawText) => {
+secureHandle('printer:print-raw', async (event, printerName, rawText) => {
     if (!printerName) return { success: false, error: 'No printer name provided' };
     
     const safeName = printerName.replace(/[^a-zA-Z0-9\s\-_().]/g, '');
@@ -590,7 +783,7 @@ ipcMain.handle('printer:print-raw', async (event, printerName, rawText) => {
     }
 });
 
-ipcMain.handle('printer:print-wifi', async (event, ip, port, rawText) => {
+secureHandle('printer:print-wifi', async (event, ip, port, rawText) => {
     const net = require('net');
     return new Promise((resolve) => {
         const client = new net.Socket();
@@ -615,7 +808,7 @@ ipcMain.handle('printer:print-wifi', async (event, ip, port, rawText) => {
     });
 });
 
-ipcMain.handle('printer:list-com-ports', async () => {
+secureHandle('printer:list-com-ports', async () => {
     if (process.platform !== 'win32') return { success: false, ports: [], error: 'Solo Windows' };
     const tempScript = path.join(app.getPath('temp'), `list_com_${Date.now()}.ps1`);
     const ps = [
@@ -661,7 +854,7 @@ ipcMain.handle('printer:list-com-ports', async () => {
     }
 });
 
-ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9600) => {
+secureHandle('printer:print-com', async (event, comPort, rawText, baudRate = 9600) => {
     const cleanPort = String(comPort || '').trim().toUpperCase();
     if (!/^COM\d+$/.test(cleanPort)) return { success: false, error: 'Puerto COM no válido: ' + comPort };
     const baud = parseInt(baudRate, 10) || 9600;
@@ -711,7 +904,7 @@ ipcMain.handle('printer:print-com', async (event, comPort, rawText, baudRate = 9
     }
 });
 
-ipcMain.handle('printer:print-com-bytes', async (event, comPort, base64Data, baudRate = 9600) => {
+secureHandle('printer:print-com-bytes', async (event, comPort, base64Data, baudRate = 9600) => {
     const cleanPort = String(comPort || '').trim().toUpperCase();
     if (!/^COM\d+$/.test(cleanPort)) return { success: false, error: 'Puerto COM no válido: ' + comPort };
     const baud = parseInt(baudRate, 10) || 9600;
@@ -762,7 +955,7 @@ ipcMain.handle('printer:print-com-bytes', async (event, comPort, base64Data, bau
     }
 });
 
-ipcMain.handle('printer:print-wifi-bytes', async (event, ip, port, base64Data) => {
+secureHandle('printer:print-wifi-bytes', async (event, ip, port, base64Data) => {
     const net = require('net');
     return new Promise((resolve) => {
         if (!ip) return resolve({ success: false, error: 'IP no configurada' });
@@ -781,7 +974,7 @@ ipcMain.handle('printer:print-wifi-bytes', async (event, ip, port, base64Data) =
     });
 });
 
-ipcMain.handle('printer:list-windows-printers', async () => {
+secureHandle('printer:list-windows-printers', async () => {
     if (process.platform !== 'win32') return { success: false, printers: [], defaultPrinter: '', error: 'Solo Windows' };
     const tempScript = path.join(app.getPath('temp'), `list_printers_${Date.now()}.ps1`);
     const ps = [
@@ -816,7 +1009,7 @@ ipcMain.handle('printer:list-windows-printers', async () => {
     }
 });
 
-ipcMain.handle('printer:get-bluetooth-state', async () => {
+secureHandle('printer:get-bluetooth-state', async () => {
     if (process.platform !== 'win32') return { success: false, bluetoothOn: false, radios: [], error: 'Solo Windows' };
     const tempScript = path.join(app.getPath('temp'), `bt_state_${Date.now()}.ps1`);
     const ps = [
@@ -854,7 +1047,7 @@ ipcMain.handle('printer:get-bluetooth-state', async () => {
     }
 });
 
-ipcMain.handle('printer:print-system-raw', async (event, printerName, base64Data, docName = 'ReparApp Premium') => {
+secureHandle('printer:print-system-raw', async (event, printerName, base64Data, docName = 'ReparApp Premium') => {
     if (!printerName) return { success: false, error: 'Selecciona una impresora de Windows' };
     const tempFile = path.join(app.getPath('temp'), `system_raw_${Date.now()}.bin`);
     const tempScript = path.join(app.getPath('temp'), `system_raw_${Date.now()}.ps1`);
@@ -923,15 +1116,15 @@ ipcMain.handle('printer:print-system-raw', async (event, printerName, base64Data
     }
 });
 
-ipcMain.handle('printer:print-system-html', async (event, printerName, html, opts = {}) => {
+secureHandle('printer:print-system-html', async (event, printerName, html, opts = {}) => {
     const tempHtml = path.join(app.getPath('temp'), `system_print_${Date.now()}.html`);
     let printWin = null;
     try {
-        const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page { size: ${opts.cssPageSize || 'A4'}; margin: 0; } html,body{margin:0;padding:0;background:#fff;}</style></head><body>${html}</body></html>`;
+        const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data: blob:; style-src 'unsafe-inline' data: blob:; font-src data: blob:; script-src 'none'; connect-src 'none';"><style>@page { size: ${opts.cssPageSize || 'A4'}; margin: 0; } html,body{margin:0;padding:0;background:#fff;}</style></head><body>${html}</body></html>`;
         fs.writeFileSync(tempHtml, fullHtml, 'utf8');
         printWin = new BrowserWindow({
             show: false, width: 900, height: 1200,
-            webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false }
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
         });
         await printWin.loadFile(tempHtml);
         await new Promise(r => setTimeout(r, 350));
@@ -971,7 +1164,7 @@ ipcMain.handle('printer:print-system-html', async (event, printerName, html, opt
     }
 });
 
-ipcMain.handle('printer:test-route', async (event, payload = {}) => {
+secureHandle('printer:test-route', async (event, payload = {}) => {
     const conn = String(payload.connectionType || '').toLowerCase();
     if (conn === 'bluetooth') {
         const com = String(payload.comPort || '').trim().toUpperCase();
@@ -1046,7 +1239,7 @@ ipcMain.handle('printer:test-route', async (event, payload = {}) => {
 
 
 // --- AI Assistant (OpenAI-compatible: Ollama / llama.cpp / LM Studio / OpenAI) ---
-ipcMain.handle('ai:transcribe', async (event, payload = {}) => {
+secureHandle('ai:transcribe', async (event, payload = {}) => {
     try {
         let base = String(payload.baseUrl || '').trim().replace(/\/+$/, '').replace('://localhost', '://127.0.0.1');
         if (!base) return { success: false, error: 'Configura el servidor Whisper local en Ajustes → IA' };
@@ -1070,7 +1263,7 @@ ipcMain.handle('ai:transcribe', async (event, payload = {}) => {
         return { success: true, text: String(out || '').trim() };
     } catch (e) { return { success: false, error: e.name === 'AbortError' ? 'Tiempo agotado' : (e.message || String(e)) }; }
 });
-ipcMain.handle('ai:speak', async (event, text) => {
+secureHandle('ai:speak', async (event, text) => {
     return new Promise((resolve) => {
         try {
             const clean = String(text || '').replace(/[<>]/g, '').slice(0, 800);
@@ -1088,7 +1281,7 @@ ipcMain.handle('ai:speak', async (event, text) => {
     });
 });
 
-ipcMain.handle('web:search', async (event, payload = {}) => {
+secureHandle('web:search', async (event, payload = {}) => {
     try {
         const query = String(payload.query || '').trim();
         if (!query) return { success: false, error: 'Consulta vacía' };
@@ -1196,13 +1389,13 @@ async function downloadToFile(url, dest, onProgress) {
     } catch (e) { try { out.destroy(); } catch (_) {} throw e; } finally { clearTimeout(timer); }
     return { done, total };
 }
-ipcMain.handle('ai:whisper-local-status', async () => {
+secureHandle('ai:whisper-local-status', async () => {
     const dirs = whisperLocalDirs();
     const exe = findWhisperExe(dirs.bin);
     try { await fs.promises.mkdir(dirs.models, { recursive: true }); } catch (_) {}
     return { success: true, binary: !!exe, exePath: exe || '', models: listWhisperLocalModels(), baseDir: dirs.base };
 });
-ipcMain.handle('ai:whisper-local-download', async (event, payload = {}) => {
+secureHandle('ai:whisper-local-download', async (event, payload = {}) => {
     const dirs = whisperLocalDirs();
     const kind = String(payload.kind || 'all');
     const modelKey = String(payload.model || 'base');
@@ -1248,7 +1441,7 @@ ipcMain.handle('ai:whisper-local-download', async (event, payload = {}) => {
         return { success: true, binary: true, model: modelRes, models: listWhisperLocalModels() };
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:whisper-local-import', async (event) => {
+secureHandle('ai:whisper-local-import', async (event) => {
     try {
         const win = BrowserWindow.getFocusedWindow() || mainWindow;
         const picked = await dialog.showOpenDialog(win, {
@@ -1266,7 +1459,7 @@ ipcMain.handle('ai:whisper-local-import', async (event) => {
         return { success: true, model: { name, size: fs.statSync(dest).size }, models: listWhisperLocalModels() };
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:whisper-local-delete', async (event, payload = {}) => {
+secureHandle('ai:whisper-local-delete', async (event, payload = {}) => {
     try {
         const dirs = whisperLocalDirs();
         if (payload.model) {
@@ -1279,7 +1472,7 @@ ipcMain.handle('ai:whisper-local-delete', async (event, payload = {}) => {
         return { success: true, binary: !!findWhisperExe(dirs.bin), models: listWhisperLocalModels() };
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:whisper-local-transcribe', async (event, payload = {}) => {
+secureHandle('ai:whisper-local-transcribe', async (event, payload = {}) => {
     const dirs = whisperLocalDirs();
     const exe = findWhisperExe(dirs.bin);
     if (!exe) return { success: false, error: 'Whisper local no instalado. Descárgalo en Ajustes → IA.' };
@@ -1322,7 +1515,7 @@ ipcMain.handle('ai:whisper-local-transcribe', async (event, payload = {}) => {
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
 
-ipcMain.handle('ai:disk-free', async () => {
+secureHandle('ai:disk-free', async () => {
     try {
         const dir = app.getPath('userData');
         let free = 0, total = 0;
@@ -1334,7 +1527,7 @@ ipcMain.handle('ai:disk-free', async () => {
         return { success: true, freeBytes: free, totalBytes: total };
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:model-import', async (event, payload = {}) => {
+secureHandle('ai:model-import', async (event, payload = {}) => {
     try {
         const win = BrowserWindow.getFocusedWindow() || mainWindow;
         const picked = await dialog.showOpenDialog(win, {
@@ -1360,7 +1553,7 @@ ipcMain.handle('ai:model-import', async (event, payload = {}) => {
         return result;
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:models-list', async (event, payload = {}) => {
+secureHandle('ai:models-list', async (event, payload = {}) => {
     try {
         const url = aiOllamaRoot(payload.baseUrl) + '/api/tags';
         const controller = new AbortController();
@@ -1380,7 +1573,7 @@ ipcMain.handle('ai:models-list', async (event, payload = {}) => {
         return { success: true, models };
     } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Tiempo de espera agotado' : (e.message || String(e)) }; }
 });
-ipcMain.handle('ai:model-pull', async (event, payload = {}) => {
+secureHandle('ai:model-pull', async (event, payload = {}) => {
     try {
         const model = String(payload.model || '').trim();
         if (!model) return { success: false, error: 'Indica el nombre del modelo' };
@@ -1397,7 +1590,7 @@ ipcMain.handle('ai:model-pull', async (event, payload = {}) => {
         return { success: true, model, status: data?.status || 'success' };
     } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Descarga cancelada por tiempo' : (e.message || String(e)) }; }
 });
-ipcMain.handle('ai:model-delete', async (event, payload = {}) => {
+secureHandle('ai:model-delete', async (event, payload = {}) => {
     try {
         const model = String(payload.model || '').trim();
         if (!model) return { success: false, error: 'Indica el nombre del modelo' };
@@ -1410,7 +1603,7 @@ ipcMain.handle('ai:model-delete', async (event, payload = {}) => {
         return { success: true, model };
     } catch (e) { return { success: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('ai:model-load', async (event, payload = {}) => {
+secureHandle('ai:model-load', async (event, payload = {}) => {
     try {
         const model = String(payload.model || '').trim();
         if (!model) return { success: false, error: 'Indica el nombre del modelo' };
@@ -1427,7 +1620,7 @@ ipcMain.handle('ai:model-load', async (event, payload = {}) => {
     } catch (e) { return { success: false, error: e && e.name === 'AbortError' ? 'Tiempo de espera agotado' : (e.message || String(e)) }; }
 });
 
-ipcMain.handle('ai:chat', async (event, payload = {}) => {
+secureHandle('ai:chat', async (event, payload = {}) => {
     try {
         let baseInput = String(payload.baseUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '');
         baseInput = baseInput.replace('://localhost', '://127.0.0.1');
@@ -1465,7 +1658,7 @@ ipcMain.handle('ai:chat', async (event, payload = {}) => {
 });
 
 // --- Google OAuth Handlers ---
-ipcMain.handle('oauth:authenticate', async (event, clientId, scope, clientSecret) => {
+secureHandle('oauth:authenticate', async (event, clientId, scope, clientSecret) => {
     try {
         const result = await electronOAuth.authenticate(clientId, scope, clientSecret);
         return { success: true, data: result };
@@ -1474,7 +1667,7 @@ ipcMain.handle('oauth:authenticate', async (event, clientId, scope, clientSecret
     }
 });
 
-ipcMain.handle('oauth:refresh', async (event, clientId, refreshToken, clientSecret) => {
+secureHandle('oauth:refresh', async (event, clientId, refreshToken, clientSecret) => {
     try {
         const result = await electronOAuth.refreshToken(clientId, refreshToken, clientSecret);
         return { success: true, data: result };
@@ -1483,7 +1676,7 @@ ipcMain.handle('oauth:refresh', async (event, clientId, refreshToken, clientSecr
     }
 });
 
-ipcMain.handle('oauth:revoke', async (event, token) => {
+secureHandle('oauth:revoke', async (event, token) => {
     try {
         const result = await electronOAuth.revokeToken(token);
         return result;
@@ -1538,10 +1731,11 @@ function _writeSecrets(data) {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, JSON.stringify(data || {}), { mode: 0o600 });
 }
-ipcMain.handle('secrets:set', async (event, key, value) => {
+secureHandle('secrets:set', async (event, key, value) => {
     try {
         const k = String(key || '').trim();
         if (!k) return { success: false, error: 'Clave vacía' };
+        if (!SECRET_ALLOWED_KEYS.has(k)) return { success: false, error: 'Clave no permitida' };
         const data = _readSecrets();
         const val = String(value == null ? '' : value);
         delete data[k + '__plain'];
@@ -1552,10 +1746,10 @@ ipcMain.handle('secrets:set', async (event, key, value) => {
         return { success: true, encrypted: safeStorage.isEncryptionAvailable() };
     } catch (e) { return { success: false, error: e.message }; }
 });
-ipcMain.handle('secrets:get', async (event, key) => {
+secureHandle('secrets:get', async (event, key) => {
     try {
         const k = String(key || '').trim();
-        if (!k) return '';
+        if (!k || !SECRET_ALLOWED_KEYS.has(k)) return '';
         const data = _readSecrets();
         if (typeof data[k] === 'string' && data[k]) {
             try { return safeStorage.decryptString(Buffer.from(data[k], 'base64')); } catch (_) { return ''; }
@@ -1563,7 +1757,7 @@ ipcMain.handle('secrets:get', async (event, key) => {
         return typeof data[k + '__plain'] === 'string' ? data[k + '__plain'] : '';
     } catch (_) { return ''; }
 });
-ipcMain.handle('pdf:reveal', async (event, filePath) => {
+secureHandle('pdf:reveal', async (event, filePath) => {
     try {
         const p = String(filePath || '').trim();
         if (!p || !fs.existsSync(p)) return { success: false, error: 'Archivo no encontrado' };
@@ -1571,7 +1765,7 @@ ipcMain.handle('pdf:reveal', async (event, filePath) => {
         return { success: true };
     } catch (e) { return { success: false, error: e.message }; }
 });
-ipcMain.handle('pdf:choose-folder', async (event, current = '') => {
+secureHandle('pdf:choose-folder', async (event, current = '') => {
     try {
         const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
         const res = await dialog.showOpenDialog(win, {
@@ -1580,23 +1774,36 @@ ipcMain.handle('pdf:choose-folder', async (event, current = '') => {
             properties: ['openDirectory', 'createDirectory']
         });
         if (res.canceled || !res.filePaths || !res.filePaths.length) return { success: false, canceled: true };
+        _setAllowedPdfFolder(res.filePaths[0]);
         return { success: true, path: res.filePaths[0] };
     } catch (e) {
         return { success: false, error: e.message };
     }
 });
 
-ipcMain.handle('pdf:save-auto', async (event, payload = {}) => {
+secureHandle('pdf:save-auto', async (event, payload = {}) => {
     try {
         const kind = payload.kind === 'invoice' ? 'Facturas' : 'Tickets';
         const customFolder = String(payload.folder || '').trim();
-        const dir = customFolder ? path.join(customFolder, kind) : path.join(app.getPath('downloads'), 'ReparApp', kind);
-        fs.mkdirSync(dir, { recursive: true });
+        let dir;
+        if (customFolder) {
+            const allowed = _getAllowedPdfFolder();
+            if (!allowed || path.resolve(customFolder) !== path.resolve(allowed)) {
+                return { success: false, error: 'Carpeta de PDF no autorizada' };
+            }
+            dir = path.join(path.resolve(allowed), kind);
+        } else {
+            dir = path.join(app.getPath('downloads'), 'ReparApp', kind);
+        }
+        const resolvedDir = path.resolve(dir);
+        fs.mkdirSync(resolvedDir, { recursive: true });
         const rawName = String(payload.filename || 'documento.pdf');
-        const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'documento.pdf';
-        const dest = path.join(dir, safeName);
+        const safeName = path.basename(rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')) || 'documento.pdf';
+        const dest = path.resolve(resolvedDir, safeName);
+        if (!dest.startsWith(resolvedDir + path.sep)) return { success: false, error: 'Ruta inválida' };
         const bytes = Buffer.from(String(payload.base64 || ''), 'base64');
         if (!bytes.length) return { success: false, error: 'PDF vacío' };
+        if (bytes.length > 50 * 1024 * 1024) return { success: false, error: 'PDF demasiado grande' };
         fs.writeFileSync(dest, bytes);
         return { success: true, path: dest };
     } catch (e) {
@@ -1604,16 +1811,16 @@ ipcMain.handle('pdf:save-auto', async (event, payload = {}) => {
     }
 });
 
-ipcMain.handle('verifactu:list-certificates', async () => runVerifactuPs('list', {}, 30000));
-ipcMain.handle('verifactu:import-pfx', async (event, payload = {}) => {
+secureHandle('verifactu:list-certificates', async () => runVerifactuPs('list', {}, 30000));
+secureHandle('verifactu:import-pfx', async (event, payload = {}) => {
     if (!payload.base64) return { success: false, error: 'No se recibió el archivo del certificado' };
     return runVerifactuPs('import', { base64: String(payload.base64), password: String(payload.password || '') }, 60000);
 });
-ipcMain.handle('verifactu:probe-certificate', async (event, payload = {}) => {
+secureHandle('verifactu:probe-certificate', async (event, payload = {}) => {
     if (!payload.thumbprint) return { success: false, error: 'Selecciona un certificado' };
     return runVerifactuPs('probe', { thumbprint: String(payload.thumbprint), entorno: payload.entorno === 'pruebas' ? 'pruebas' : 'produccion' }, 40000);
 });
-ipcMain.handle('verifactu:send', async (event, payload = {}) => {
+secureHandle('verifactu:send', async (event, payload = {}) => {
     if (!payload.thumbprint) return { success: false, error: 'No hay certificado configurado' };
     if (!payload.xml) return { success: false, error: 'XML AEAT vacío' };
     return runVerifactuPs('send', { thumbprint: String(payload.thumbprint), xml: String(payload.xml), entorno: payload.entorno === 'pruebas' ? 'pruebas' : 'produccion' }, 70000);

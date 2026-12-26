@@ -23,9 +23,6 @@ class SucursalesUI {
                 if (window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
                 }
-                if (licenseKey === 'REDACTED_OWNER_TOKEN') {
-                    licenseKey = 'REDACTED_TENANT_KEY';
-                }
                 if (licenseKey) {
                     const serverSucursales = await window.supabaseClient.getSucursales(licenseKey);
                     if (serverSucursales && serverSucursales.length > 0) {
@@ -94,8 +91,8 @@ class SucursalesUI {
             <select id="branch-select" class="form-select" style="width:auto; min-width:160px; display:inline-block; font-size:0.85rem; padding:6px 12px; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border-color); border-radius:8px; cursor:pointer;">
                 ${hasMultiple ? `<option value="all" ${this.selectedSucursalId === 'all' ? 'selected' : ''}>🌐 Todas las sucursales</option>` : ''}
                 ${sucursales.map(s => `
-                    <option value="${s.id}" ${s.id === this.selectedSucursalId ? 'selected' : ''}>
-                        ${s.esCentral ? '🏢 ' : '🏪 '}${s.nombre}
+                    <option value="${this.escapeHtml(String(s.id))}" ${s.id === this.selectedSucursalId ? 'selected' : ''}>
+                        ${s.esCentral ? '🏢 ' : '🏪 '}${this.escapeHtml(s.nombre)}
                     </option>
                 `).join('')}
             </select>
@@ -407,14 +404,16 @@ class SucursalesUI {
                 return;
             }
 
-            // --- VALIDACIÓN DE LÍMITE DE SUCURSALES POR LICENCIA ---
+            // --- VALIDACIÓN DE LÍMITE DE SUCURSALES POR LICENCIA (paridad Android) ---
             if (!id) {
-                const currentSucursales = await db.getAllSucursales();
-                const isOwner = window.licenseManager?.licenseData?.isOwner || false;
-                const maxSucursales = window.licenseManager?.licenseData?.max_sucursales || (isOwner ? 999 : 1);
+                const allSucursales = await db.getAllSucursales();
+                const currentSucursales = allSucursales.filter(s => s && s.id !== 'default');
+                const lic = window.licenseManager?.licenseData || {};
+                const isOwner = !!(lic.isOwner || lic.hwid === 'MASTER-BYPASS');
+                const maxSucursales = parseInt(lic.maxBranches ?? lic.max_sucursales, 10) || (isOwner ? 999 : 1);
 
                 if (!isOwner && currentSucursales.length >= maxSucursales) {
-                    app.showToast(`Límite alcanzado: Tu licencia permite un máximo de ${maxSucursales} sucursal(es).`, 'error');
+                    app.showToast(`Límite alcanzado: Tu plan permite un máximo de ${maxSucursales} sucursal(es). Mejora tu plan en Planes / Mejorar.`, 'error');
                     return;
                 }
             }

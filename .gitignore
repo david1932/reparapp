@@ -19,3 +19,12 @@ print_table_counts.js
 test_android_activaciones.js
 test_final_rpcs.js
 fix_database*.sql
+
+# Datos de respaldo/export con PII (no versionar)
+temp_backup_check/
+temp_zip_analysis/
+Reparappantigua.json
+*.pfx
+*.p12
+
+backup_reparalo.zip

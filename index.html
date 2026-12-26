@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <!-- CSP removed: was blocking CDN scripts causing white screen -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; font-src 'self' data: blob: https://fonts.gstatic.com; connect-src 'self' http: https: ws: wss: blob: data:; frame-src 'self' data: blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
     <script>
         // REDIRECCIÓN INTELIGENTE DE SEGUIMIENTO
         // Si entran con ?id=XXXX a ReparApp principal, les mandamos a la página de tracking
@@ -184,7 +184,6 @@
                     <span data-i18n="nav_logout">Cerrar Sesión</span>
                 </button>
                 <div style="text-align: center; margin-top: 10px; opacity: 0.3; font-size: 0.65rem;">
-                    <a href="#" id="btn-open-terminal" style="color: var(--text-secondary); text-decoration: none;" onclick="document.getElementById('debug-terminal-overlay').style.display = 'flex'; return false;">⚡ Dev Terminal (Ctrl+~)</a>
                 </div>
             </div>
 
@@ -2564,8 +2563,9 @@
                             <div id="lic-details" style="display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
                                 <div><strong>ID Hardware:</strong> <code id="lic-hwid" style="font-size: 0.75rem; color: var(--cyber-cyan);">--</code></div>
                                 <div><strong>Licencia:</strong> <code id="lic-key-display" style="font-size: 0.75rem; color: var(--cyber-pink);">--</code></div>
+                                <div><strong>📦 Plan Actual:</strong> <span id="lic-plan-name" style="font-weight: bold; color: var(--cyber-cyan);">--</span></div>
                                 <div><strong>💻 Equipos (Usados / Disponibles):</strong> <span id="lic-devices-count" style="font-weight: bold; color: var(--cyber-green);">1 / 1</span></div>
-                                <div><strong>🏪 Sucursales Registradas:</strong> <span id="lic-sucursales-count" style="font-weight: bold; color: var(--cyber-cyan);">1 sucursal</span></div>
+                                <div><strong>🏪 Sucursales (Usadas / Disponibles):</strong> <span id="lic-sucursales-count" style="font-weight: bold; color: var(--cyber-cyan);">1 / 1</span></div>
                                 <div id="lic-expiry-line" style="display: none;"><strong>Expira:</strong> <span id="lic-expiry">--</span></div>
                             </div>
                             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -2578,6 +2578,7 @@
                                     <span data-i18n="settings_license_activate">Activar</span>
                                 </button>
                                 <button class="btn btn-secondary btn-sm" id="btn-view-plans" onclick="window.settingsUI.openPlansModal()">🚀 Planes / Mejorar</button>
+                                <button class="btn btn-secondary btn-sm" id="btn-open-wizard" onclick="if(window.setupWizard) window.setupWizard.show()">🪄 Asistente</button>
                             </div>
                         </div>
                     </div>
@@ -5404,197 +5405,473 @@
     <script src="js/libs/html5-qrcode.min.js"></script>
     <script src="js/libs/qrcode.min.js"></script>
 
-    <!-- Setup Wizard Overlay -->
+    <!-- Plans UI Styles (paridad Android UserPlansScreen) -->
+    <style>
+        .plans-modal .modal-header { border-bottom: 1px solid var(--border-color); }
+        .plans-hero { text-align: center; padding: 6px 0 14px; }
+        .plans-hero h2 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 900; line-height: 1.2; background: linear-gradient(135deg, #00ffcc, #3399ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .plans-hero p { margin: 0 0 8px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4; }
+        .plans-badge { display: inline-block; background: var(--cyber-cyan); color: #000; font-size: 0.7rem; font-weight: 800; padding: 4px 14px; border-radius: 999px; letter-spacing: 0.5px; }
+        .plans-current { background: rgba(0,240,255,0.07); border: 1px solid rgba(0,240,255,0.45); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.85rem; }
+        .plans-current-usage { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+        .plans-current-usage b { color: var(--text-primary); }
+        .plans-category { border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-card); margin-bottom: 10px; overflow: hidden; }
+        .plans-category.open { border-color: rgba(0,240,255,0.5); }
+        .plans-category-header { display: flex; align-items: center; gap: 12px; padding: 13px 15px; cursor: pointer; user-select: none; }
+        .plans-category-header .emoji { font-size: 1.4rem; }
+        .plans-category-header .title { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
+        .plans-category-header .count { font-size: 0.7rem; color: var(--cyber-cyan); }
+        .plans-category-arrow { color: var(--cyber-cyan); font-size: 0.8rem; }
+        .plans-category-body { display: none; padding: 0 15px 10px; }
+        .plans-category.open .plans-category-body { display: block; }
+        .plans-feature { display: flex; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--border-color); }
+        .plans-feature-icon { width: 30px; height: 30px; border-radius: 50%; background: rgba(0,240,255,0.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 0.9rem; }
+        .plans-feature-title { font-size: 0.84rem; font-weight: 600; color: var(--text-primary); }
+        .plans-feature-desc { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4; }
+        .plans-cta { width: 100%; padding: 14px; font-size: 0.95rem; font-weight: 800; margin-top: 6px; letter-spacing: 0.5px; }
+        .plans-footer-text { text-align: center; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.45; margin: 4px 0 12px; }
+        .plans-steps { border: 1px solid rgba(0,240,255,0.35); background: rgba(0,240,255,0.05); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+        .plans-steps-title { font-size: 0.9rem; font-weight: 700; color: var(--cyber-cyan); margin-bottom: 10px; }
+        .plans-step { display: flex; flex-direction: column; gap: 2px; margin-bottom: 9px; }
+        .plans-step strong { font-size: 0.84rem; color: var(--text-primary); }
+        .plans-step span { font-size: 0.76rem; color: var(--text-secondary); line-height: 1.4; }
+        .plans-billing-row { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 12px 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+        .plans-billing-row .active { color: var(--cyber-cyan); }
+        .plans-switch { width: 46px; height: 24px; border-radius: 999px; background: rgba(148,163,184,0.35); border: none; cursor: pointer; padding: 3px; display: flex; align-items: center; transition: background 0.2s; }
+        .plans-switch span { width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+        .plans-switch.on { background: var(--cyber-cyan); }
+        .plans-switch.on span { transform: translateX(22px); }
+        .plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; }
+        .plans-card { position: relative; border: 1px solid var(--border-color); border-radius: 16px; padding: 16px; background: var(--bg-card); display: flex; flex-direction: column; }
+        .plans-card.recommended { border: 2px solid var(--cyber-cyan); background: rgba(0,240,255,0.05); }
+        .plans-card .rec { position: absolute; top: 0; right: 0; background: var(--cyber-cyan); color: #000; font-size: 0.62rem; font-weight: 800; padding: 3px 9px; border-radius: 0 14px 0 10px; }
+        .plans-card-title { display: flex; align-items: center; gap: 8px; font-size: 1.02rem; font-weight: 800; color: var(--text-primary); }
+        .plans-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cyber-cyan); display: inline-block; }
+        .plans-card-sub { font-size: 0.74rem; color: var(--text-secondary); margin-top: 2px; }
+        .plans-price-row { display: flex; align-items: baseline; gap: 4px; margin: 12px 0; }
+        .plans-price { font-size: 1.75rem; font-weight: 900; color: var(--cyber-cyan); }
+        .plans-period { font-size: 0.8rem; color: var(--text-secondary); }
+        .plans-scale { display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); padding: 10px 0; margin-bottom: 10px; }
+        .plans-scale-item { text-align: center; }
+        .plans-scale-item .num { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); }
+        .plans-scale-item .lbl { font-size: 0.66rem; color: var(--text-secondary); }
+        .plans-scale-sep { width: 1px; height: 34px; background: var(--border-color); }
+        .plans-allfeatures { text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--cyber-cyan); background: rgba(0,240,255,0.08); border-radius: 8px; padding: 6px; margin-bottom: 12px; }
+        .plans-start-btn { width: 100%; }
+        .plans-custom-card { margin-top: 12px; border: 1.5px solid rgba(0,240,255,0.55); border-radius: 16px; padding: 16px; background: var(--bg-card); }
+        .plans-custom-q { font-size: 0.9rem; font-weight: 700; color: var(--cyber-cyan); margin: 10px 0 4px; }
+        .plans-custom-card p { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.45; margin: 0 0 12px; }
+        .plans-disclaimer { font-size: 0.72rem; color: var(--text-muted); text-align: center; margin-top: 12px; line-height: 1.5; }
+    </style>
+
+    <!-- Setup Wizard Overlay (paridad Android: 9 pasos en el mismo orden) -->
+    <style>
+        #setup-wizard-overlay .wiz-container { max-width: 560px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; border: 1px solid rgba(0, 255, 198, 0.3); background: var(--bg-card); position: relative; border-radius: 16px; }
+        #setup-wizard-overlay .wiz-header { padding: 22px 24px 6px; text-align: center; flex-shrink: 0; }
+        #setup-wizard-overlay .wiz-logo { font-size: 2.2rem; line-height: 1; }
+        #setup-wizard-overlay .wiz-brand { font-size: 1.3rem; font-weight: 800; letter-spacing: 2px; background: linear-gradient(135deg, #00ffcc, #3399ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; margin: 6px 0 2px; }
+        #setup-wizard-overlay .wiz-sub { font-size: 0.78rem; color: var(--text-secondary); }
+        #setup-wizard-overlay .wiz-dots { display: flex; justify-content: center; gap: 8px; padding: 12px 0 4px; flex-shrink: 0; }
+        #setup-wizard-overlay .wiz-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(148, 163, 184, 0.35); transition: all 0.2s; }
+        #setup-wizard-overlay .wiz-dot.active { background: var(--cyber-cyan); box-shadow: 0 0 8px var(--cyber-cyan); }
+        #setup-wizard-overlay .wiz-dot.done { background: rgba(0, 240, 255, 0.45); }
+        #setup-wizard-overlay .wiz-body { padding: 10px 24px 6px; overflow-y: auto; flex: 1; }
+        #setup-wizard-overlay .wiz-step { animation: wizFade 0.22s ease; }
+        @keyframes wizFade { from { opacity: 0.4; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+        #setup-wizard-overlay .wiz-card { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; }
+        #setup-wizard-overlay .wiz-title { font-size: 1.12rem; font-weight: 700; color: var(--cyber-cyan); margin: 0 0 4px; }
+        #setup-wizard-overlay .wiz-desc { font-size: 0.82rem; color: var(--text-secondary); margin: 0 0 14px; line-height: 1.45; }
+        #setup-wizard-overlay .wiz-field { margin-bottom: 12px; }
+        #setup-wizard-overlay .wiz-field label { display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 5px; }
+        #setup-wizard-overlay .wiz-field input, #setup-wizard-overlay .wiz-field select { width: 100%; box-sizing: border-box; }
+        #setup-wizard-overlay .wiz-row { display: flex; gap: 10px; }
+        #setup-wizard-overlay .wiz-row > * { flex: 1; min-width: 0; }
+        #setup-wizard-overlay .wiz-seg { display: flex; gap: 10px; margin-bottom: 14px; }
+        #setup-wizard-overlay .btn, #setup-wizard-overlay .wiz-nav .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+        #setup-wizard-overlay .btn,
+        #setup-wizard-overlay .btn-sm,
+        #setup-wizard-overlay .wiz-nav .btn,
+        #setup-wizard-overlay .wiz-seg button,
+        #setup-wizard-overlay .wiz-tab,
+        #setup-wizard-overlay .wiz-lang {
+            min-height: 46px;
+            border-radius: 10px;
+        }
+        #setup-wizard-overlay .btn { padding: 12px 12px; font-size: 0.82rem; letter-spacing: 0.3px; clip-path: none; justify-content: center; text-align: center; }
+        #setup-wizard-overlay .btn-sm { padding: 12px 10px; font-size: 0.82rem; letter-spacing: 0.3px; clip-path: none; }
+        #setup-wizard-overlay .wiz-seg button { min-height: 46px; font-size: 0.82rem; }
+        #setup-wizard-overlay .wiz-tab { min-height: 46px; font-size: 0.82rem; }
+        #setup-wizard-overlay .wiz-lang { min-height: 46px; font-size: 0.82rem; }
+        #setup-wizard-overlay .wiz-seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 10px 8px; border-radius: 10px; border: 1px solid var(--border-color) !important; background: rgba(255, 255, 255, 0.06) !important; color: var(--text-secondary) !important; font-weight: 600; cursor: pointer; font-size: 0.85rem; text-transform: none !important; letter-spacing: 0 !important; box-shadow: none; transition: all 0.15s; }
+        #setup-wizard-overlay .wiz-seg button.active, #setup-wizard-overlay .wiz-entity-btn.active { background: #ffffff !important; color: #06080f !important; border-color: #ffffff !important; font-weight: 800 !important; box-shadow: 0 0 14px rgba(255, 255, 255, 0.45) !important; }
+        #setup-wizard-overlay .wiz-lang { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid transparent !important; background: rgba(255, 255, 255, 0.03) !important; color: var(--text-secondary) !important; cursor: pointer; margin-bottom: 8px; font-size: 0.9rem; text-align: left; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; box-shadow: none !important; }
+        #setup-wizard-overlay .wiz-lang.selected { border-color: var(--cyber-cyan) !important; color: #fff !important; background: rgba(0, 240, 255, 0.08) !important; }
+        #setup-wizard-overlay .wiz-tabs { display: flex; gap: 6px; margin-bottom: 14px; background: rgba(0, 0, 0, 0.25); padding: 4px; border-radius: 10px; }
+        #setup-wizard-overlay .wiz-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 8px; border: none !important; border-radius: 8px; background: transparent !important; color: var(--text-secondary) !important; font-weight: 600; cursor: pointer; font-size: 0.85rem; text-transform: none !important; letter-spacing: 0 !important; box-shadow: none !important; }
+        #setup-wizard-overlay .wiz-tab.active { background: rgba(0, 240, 255, 0.15) !important; color: var(--cyber-cyan) !important; }
+        #setup-wizard-overlay .wiz-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(0, 240, 255, 0.4); background: rgba(0, 240, 255, 0.1); color: var(--cyber-cyan); font-size: 0.8rem; margin: 0 6px 6px 0; }
+        #setup-wizard-overlay .wiz-chip button { background: none !important; border: none !important; color: inherit !important; cursor: pointer; padding: 0 !important; font-size: 0.8rem; text-transform: none !important; letter-spacing: 0 !important; box-shadow: none !important; display: inline-flex; align-items: center; justify-content: center; }
+        #setup-wizard-overlay .wiz-nav { display: flex; gap: 12px; padding: 12px 24px 20px; flex-shrink: 0; }
+        #setup-wizard-overlay .wiz-nav .btn { flex: 1; justify-content: center; text-align: center; }
+        #setup-wizard-overlay #btn-wiz-skip-license { background: transparent !important; border: none !important; color: var(--text-secondary) !important; box-shadow: none !important; text-transform: none !important; letter-spacing: 0 !important; text-align: center; justify-content: center; width: 100%; padding: 6px; display: inline-flex; }
+        #setup-wizard-overlay .wiz-msg { font-size: 0.8rem; margin-bottom: 10px; }
+        #setup-wizard-overlay .wiz-msg.error { color: var(--status-rejected); }
+        #setup-wizard-overlay .wiz-msg.ok { color: #4CAF50; }
+        #setup-wizard-overlay .wiz-folder { padding: 12px 0; border-bottom: 1px dashed var(--border-color); }
+        #setup-wizard-overlay .wiz-folder:last-child { border-bottom: none; }
+        #setup-wizard-overlay .wiz-folder h4 { margin: 0 0 2px; font-size: 0.88rem; color: var(--cyber-cyan); }
+        #setup-wizard-overlay .wiz-folder p { margin: 0 0 4px; font-size: 0.74rem; color: var(--text-secondary); }
+        #setup-wizard-overlay .wiz-folder .path { font-size: 0.78rem; color: var(--cyber-cyan); word-break: break-all; margin-bottom: 6px; display: block; }
+        #setup-wizard-overlay .wiz-close { position: absolute; top: 12px; right: 14px; display: inline-flex; align-items: center; justify-content: center; background: transparent !important; border: none !important; color: var(--text-secondary) !important; font-size: 1.1rem !important; cursor: pointer; z-index: 10; text-transform: none !important; letter-spacing: 0 !important; font-weight: 400 !important; box-shadow: none !important; }
+        #setup-wizard-overlay .wiz-restore-card { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; background: rgba(255,255,255,0.03); cursor: pointer; }
+        #setup-wizard-overlay .wiz-restore-card.selected { border-color: var(--cyber-cyan); background: rgba(0,240,255,0.08); }
+        #setup-wizard-overlay .wiz-restore-card h4 { margin: 0 0 3px; font-size: 0.9rem; color: #fff; display: flex; align-items: center; gap: 8px; }
+        #setup-wizard-overlay .wiz-restore-meta { font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px; }
+        #setup-wizard-overlay .wiz-restore-counts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.72rem; color: var(--text-secondary); }
+        #setup-wizard-overlay .wiz-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(0,240,255,0.25); border-top-color: var(--cyber-cyan); border-radius: 50%; animation: wizSpin 0.8s linear infinite; }
+        @keyframes wizSpin { to { transform: rotate(360deg); } }
+        /* Mientras se decide si toca asistente, ocultar la UI normal para evitar parpadeo */
+        html.wizard-pending #app-container,
+        html.wizard-pending #auth-screen,
+        html.wizard-pending #license-overlay { visibility: hidden !important; }
+        html.wizard-pending body { background: #020617; }
+    </style>
     <div id="setup-wizard-overlay" class="modal-overlay"
         style="z-index: 40000; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); display: none;">
-        <div class="modal"
-            style="max-width: 520px; padding: 0; overflow: hidden; border: 1px solid rgba(0, 255, 198, 0.3); background: var(--bg-card); position: relative;">
-            <button type="button" onclick="if(window.setupWizard) window.setupWizard.hide()" style="position: absolute; top: 12px; right: 15px; background: transparent; border: none; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; z-index: 10;" title="Cerrar">✕</button>
-            <div id="wizard-steps-container">
-                <!-- Step 1: Welcome -->
-                <div class="wizard-step" data-step="1" style="padding: 35px; text-align: center;">
-                    <div style="font-size: 3.5rem; margin-bottom: 15px;">🚀</div>
-                    <h2 style="font-size: 1.7rem; margin-bottom: 12px; background: linear-gradient(135deg, #00ffcc, #3399ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;"
-                        data-i18n="wiz_welcome_title">
-                        ¡Bienvenido a ReparApp Premium!</h2>
-                    <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 25px; font-size: 0.95rem;"
-                        data-i18n="wiz_welcome_subtitle">
-                        Vamos a configurar tu taller en 5 sencillos pasos para dejar la aplicación lista para reparar, facturar y vender.
-                    </p>
-                    <button class="btn btn-primary full-width" onclick="if(window.setupWizard) window.setupWizard.nextStep()"
-                        data-i18n="wiz_start">Empezar Configuración</button>
-                </div>
+        <div class="modal wiz-container">
+            <button type="button" class="wiz-close" onclick="if(window.setupWizard) window.setupWizard.hide()" title="Cerrar">✕</button>
+            <div class="wiz-header">
+                <div class="wiz-logo">🚀</div>
+                <div class="wiz-brand">ReparApp Premium</div>
+                <div class="wiz-sub">CONFIGURACIÓN INICIAL</div>
+                <div class="wiz-dots" id="wiz-dots"></div>
+            </div>
+            <div class="wiz-body" id="wiz-steps-container">
 
-                <!-- Step 2: License Activation -->
-                <div class="wizard-step" data-step="2" style="padding: 25px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                        <span style="font-size: 1.8rem;">🔑</span>
-                        <div>
-                            <h2 style="margin: 0; font-size: 1.3rem;">Activación de Licencia</h2>
-                            <small style="color: var(--text-secondary);">Verificación comercial online del equipo</small>
+                <!-- Paso 1: Licencia -->
+                <div class="wizard-step" data-step="1">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">Activación de Licencia</h2>
+                        <p class="wiz-desc">Al iniciar, usa tu ID de Equipo para solicitar la clave. El sistema vincula la licencia a tu hardware para proteger tu inversión.</p>
+                        <div id="wiz-lic-licensed" style="display: none;">
+                            <div id="wiz-lic-licensed-text" class="wiz-msg ok" style="font-size: 0.95rem; font-weight: 700;">✅ Licencia Válida</div>
                         </div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Titular / Empresa</label>
-                        <input type="text" id="wizard-lic-name" class="form-input" placeholder="Ej: Reparaciones David" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Clave de Licencia (Token)</label>
-                        <input type="text" id="wizard-lic-key" class="form-input" placeholder="REDACTED_TENANT_KEY" required>
-                    </div>
-                    <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 20px;">
-                        <span style="font-size: 0.8rem; color: var(--text-secondary); display: block;">ID Hardware del Equipo (HWID):</span>
-                        <code id="wizard-lic-fingerprint" style="font-size: 0.85rem; color: var(--cyber-cyan); font-weight: bold;">Generando...</code>
-                    </div>
-                    <div id="wizard-lic-error" style="display: none; color: var(--status-rejected); font-size: 0.85rem; margin-bottom: 15px;"></div>
-                    <div style="display: flex; gap: 10px;">
-                        <button type="button" class="btn btn-secondary" onclick="if(window.setupWizard) window.setupWizard.prevStep()">Atrás</button>
-                        <button type="button" class="btn btn-primary" id="btn-wizard-activate" style="flex: 1;" onclick="if(window.setupWizard) window.setupWizard.activateLicense()">Activar Licencia</button>
-                    </div>
-                </div>
-
-                <!-- Step 3: Restore Backup Check -->
-                <div class="wizard-step" data-step="3" style="padding: 25px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 15px;">
-                        <span style="font-size: 1.8rem;">📦</span>
-                        <div>
-                            <h2 style="margin: 0; font-size: 1.3rem;">Restauración de Datos</h2>
-                            <small style="color: var(--text-secondary);">Copia de seguridad previa de tu taller/sucursales</small>
-                        </div>
-                    </div>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5;">
-                        ¿Tenés una copia de seguridad anterior? Podés restaurar tus sucursales, clientes, reparaciones e inventario ahora mismo.
-                    </p>
-                    <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-                        <button type="button" class="btn btn-secondary" style="justify-content: center; gap: 8px; border: 1px solid var(--cyber-cyan);"
-                            onclick="setupWizard.restoreFromDrive()">
-                            ☁️ <span>Restaurar desde Google Drive</span>
-                        </button>
-                        <button type="button" class="btn btn-secondary" style="justify-content: center; gap: 8px;"
-                            onclick="setupWizard.triggerLocalFileImport()">
-                            📂 <span>Restaurar Archivo Local (.json / .zip)</span>
-                        </button>
-                        <input type="file" id="wizard-backup-file-input" accept=".json,.zip" style="display: none;"
-                            onchange="setupWizard.handleLocalFileSelected(event)">
-                    </div>
-                    <div id="wizard-restore-status" style="display: none; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 15px;"></div>
-                    <div style="display: flex; gap: 10px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
-                        <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()">Atrás</button>
-                        <button type="button" class="btn btn-primary" style="flex: 1;" onclick="setupWizard.nextStep()">
-                            Omitir y Crear Nuevo Negocio ➡️
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Step 4: Shop Info -->
-                <div class="wizard-step" data-step="4" style="padding: 25px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                        <span style="font-size: 1.8rem;">🏢</span>
-                        <h2 style="margin: 0; font-size: 1.3rem;" data-i18n="wiz_shop_title">Datos de tu Negocio</h2>
-                    </div>
-                    <form id="wizard-form-shop">
-                        <div class="form-group">
-                            <label class="form-label" data-i18n="wiz_shop_name">Nombre Comercial</label>
-                            <input type="text" id="wizard-shop-name" class="form-input"
-                                placeholder="Ej: Reparaciones Rápidas" required data-i18n-placeholder="wiz_shop_name">
-                        </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="wiz_shop_nif">NIF / CIF</label>
-                                <input type="text" id="wizard-shop-nif" class="form-input" placeholder="B12345678"
-                                    data-i18n-placeholder="wiz_shop_nif">
+                        <div id="wiz-lic-form">
+                            <div class="wiz-field">
+                                <label for="wiz-lic-name">Titular / Empresa</label>
+                                <input type="text" id="wiz-lic-name" class="form-input" placeholder="Ej: Reparaciones David">
                             </div>
-                            <div class="form-group">
-                                <label class="form-label">Teléfono</label>
-                                <input type="text" id="wizard-shop-phone" class="form-input" placeholder="600000000">
+                            <div class="wiz-field">
+                                <label for="wiz-lic-key">CLAVE DE LICENCIA</label>
+                                <input type="text" id="wiz-lic-key" class="form-input" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off">
+                            </div>
+                            <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 12px;">
+                                <span style="font-size: 0.75rem; color: var(--text-secondary); display: block;">ID Hardware del Equipo (HWID):</span>
+                                <code id="wizard-lic-fingerprint" style="font-size: 0.82rem; color: var(--cyber-cyan); font-weight: bold; word-break: break-all;">Generando...</code>
+                            </div>
+                            <div id="wiz-lic-error" class="wiz-msg error" style="display: none;"></div>
+                            <div id="wiz-lic-success" class="wiz-msg ok" style="display: none;"></div>
+                            <button type="button" class="btn btn-primary full-width" id="btn-wiz-activate" style="margin-bottom: 10px;">ACTIVAR AHORA</button>
+                            <button type="button" class="btn btn-secondary full-width" id="btn-wiz-trial" style="margin-bottom: 8px;">INICIAR 15 DÍAS GRATIS</button>
+                            <div style="text-align: center;">
+                                <button type="button" id="btn-wiz-skip-license" style="background: transparent; border: none; color: var(--text-secondary); cursor: pointer; font-size: 0.8rem;">CANCELAR</button>
                             </div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" data-i18n="wiz_shop_address">Dirección</label>
-                            <input type="text" id="wizard-shop-address" class="form-input"
-                                placeholder="Calle Ejemplo, 12" data-i18n-placeholder="wiz_shop_address">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Email</label>
-                            <input type="email" id="wizard-shop-email" class="form-input" placeholder="email@ejemplo.com">
-                        </div>
-                        <div style="margin-top: 20px; display: flex; gap: 10px;">
-                            <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()"
-                                data-i18n="wiz_prev">Atrás</button>
-                            <button type="submit" class="btn btn-primary" style="flex: 1;"
-                                data-i18n="wiz_next">Siguiente</button>
-                        </div>
-                    </form>
+                    </div>
                 </div>
 
-                <!-- Step 5: Fiscal & Printer Preferences -->
-                <div class="wizard-step" data-step="5" style="padding: 25px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                        <span style="font-size: 1.8rem;">⚙️</span>
-                        <h2 style="margin: 0; font-size: 1.3rem;">Moneda e Impresión</h2>
+                <!-- Paso 2: PIN de administrador -->
+                <div class="wizard-step" data-step="2" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">Crea tu PIN</h2>
+                        <p class="wiz-desc">Este PIN protegerá el acceso de administrador.</p>
+                        <div id="wiz-pin-configured" style="display: none; text-align: center; padding: 8px 0;">
+                            <div class="wiz-msg ok" style="font-size: 0.9rem; font-weight: 700;">✅ El administrador ya está configurado. No es necesario volver a introducir el PIN.</div>
+                        </div>
+                        <div id="wiz-pin-form">
+                            <div class="wiz-field">
+                                <label for="wiz-admin-pin">PIN (4 dígitos)</label>
+                                <input type="password" id="wiz-admin-pin" class="form-input" inputmode="numeric" maxlength="6" placeholder="****" style="text-align: center; font-size: 1.3rem; letter-spacing: 8px;">
+                            </div>
+                            <div id="wiz-pin-error" class="wiz-msg error" style="display: none;"></div>
+                            <button type="button" class="btn btn-primary full-width" id="btn-wiz-save-pin">GUARDAR PIN</button>
+                            <div id="wiz-pin-saved-help" class="wiz-msg ok" style="display: none; text-align: center; margin-top: 10px;">Usa tu PIN para acceder como administrador.</div>
+                        </div>
                     </div>
-                    <form id="wizard-form-prefs">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                            <div class="form-group">
-                                <label class="form-label">Moneda</label>
-                                <select id="wizard-currency" class="form-select">
-                                    <option value="€">EUR (€)</option>
-                                    <option value="$">USD ($)</option>
-                                    <option value="£">GBP (£)</option>
-                                    <option value="MXN$">MXN ($)</option>
+                </div>
+
+                <!-- Paso 3: Idioma -->
+                <div class="wizard-step" data-step="3" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title" style="text-align: center;">Bienvenido a la era digital de tu taller</h2>
+                        <p class="wiz-desc" style="text-align: center;">Selec. tu idioma para empezar:</p>
+                        <div id="wiz-lang-list">
+                            <button type="button" class="wiz-lang" data-lang="es"><span class="wiz-lang-icon">🌐</span><span>Español</span></button>
+                            <button type="button" class="wiz-lang" data-lang="en"><span class="wiz-lang-icon">🌐</span><span>English</span></button>
+                            <button type="button" class="wiz-lang" data-lang="de"><span class="wiz-lang-icon">🌐</span><span>Deutsch</span></button>
+                            <button type="button" class="wiz-lang" data-lang="fr"><span class="wiz-lang-icon">🌐</span><span>Français</span></button>
+                            <button type="button" class="wiz-lang" data-lang="pt"><span class="wiz-lang-icon">🌐</span><span>Português</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Paso 4: Datos del negocio -->
+                <div class="wizard-step" data-step="4" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">Datos Business</h2>
+                        <p class="wiz-desc">Infos para tus tickets y facturas.</p>
+                        <div class="wiz-field">
+                            <label for="wiz-company-name">Nombre Tienda / Sucursal</label>
+                            <input type="text" id="wiz-company-name" class="form-input" placeholder="Mi Taller">
+                        </div>
+                        <div class="wiz-field">
+                            <label for="wiz-company-titular" id="wiz-label-titular">Nombre y apellidos del titular</label>
+                            <input type="text" id="wiz-company-titular" class="form-input" placeholder="Nombre y apellidos del titular">
+                        </div>
+                        <div class="wiz-field">
+                            <label for="wiz-company-cif" id="wiz-label-cif">NIF / DNI / NIE</label>
+                            <input type="text" id="wiz-company-cif" class="form-input" placeholder="12345678A" style="text-transform: uppercase;">
+                        </div>
+                        <div class="wiz-row">
+                            <div class="wiz-field">
+                                <label for="wiz-company-tipo-via">Tipo de vía</label>
+                                <select id="wiz-company-tipo-via" class="form-select">
+                                    <option value="">Tipo de vía...</option>
+                                    <option value="CL">CL - Calle</option><option value="AV">AV - Avenida</option>
+                                    <option value="CM">CM - Camino</option><option value="TR">TR - Travesía</option>
+                                    <option value="PZ">PZ - Plaza</option><option value="PS">PS - Paseo</option>
+                                    <option value="CR">CR - Carretera</option><option value="UR">UR - Urbanización</option>
+                                    <option value="GL">GL - Glorieta</option><option value="GV">GV - Gran Vía</option>
+                                    <option value="RD">RD - Ronda</option><option value="RB">RB - Rambla</option>
+                                    <option value="PT">PT - Puente</option><option value="JR">JR - Jardines</option>
+                                    <option value="CJ">CJ - Calleja</option><option value="BJ">BJ - Bajada</option>
+                                    <option value="CT">CT - Cuesta</option><option value="SU">SU - Subida</option>
+                                    <option value="SC">SC - Sector</option><option value="BO">BO - Barrio</option>
+                                    <option value="EN">EN - Enlace</option><option value="PD">PD - Pasaje</option>
+                                    <option value="PQ">PQ - Parque</option><option value="ML">ML - Muelle</option>
+                                    <option value="RU">RU - Rústica</option><option value="OTRO">OTRO</option>
                                 </select>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label">IVA Predeterminado</label>
-                                <input type="number" id="wizard-tax-rate" class="form-input" value="21" min="0" max="100">
+                            <div class="wiz-field">
+                                <label for="wiz-company-cp">C.P.</label>
+                                <input type="text" id="wiz-company-cp" class="form-input" maxlength="5" inputmode="numeric" placeholder="28001">
                             </div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label">Formato de Ticket / Impresora</label>
-                            <select id="wizard-printer-size" class="form-select">
-                                <option value="80mm">Térmica 80mm (Recomendado)</option>
-                                <option value="58mm">Térmica 58mm (Recibo estrecho)</option>
-                                <option value="a4">Folio Estándar (A4)</option>
-                            </select>
+                        <div class="wiz-field">
+                            <label for="wiz-company-address">Dirección</label>
+                            <input type="text" id="wiz-company-address" class="form-input" placeholder="Calle Ejemplo, 12">
                         </div>
-                        <div style="margin-top: 25px; display: flex; gap: 10px;">
-                            <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()">Atrás</button>
-                            <button type="submit" class="btn btn-primary" style="flex: 1;">Siguiente</button>
+                        <div class="wiz-row">
+                            <div class="wiz-field">
+                                <label for="wiz-company-phone">Teléfono</label>
+                                <input type="tel" id="wiz-company-phone" class="form-input" placeholder="600000000">
+                            </div>
+                            <div class="wiz-field">
+                                <label for="wiz-company-email">Email</label>
+                                <input type="email" id="wiz-company-email" class="form-input" placeholder="email@ejemplo.com">
+                            </div>
                         </div>
-                    </form>
+                        <div id="wiz-company-error" class="wiz-msg error" style="display: none;"></div>
+                    </div>
                 </div>
 
-                <!-- Step 6: Admin User -->
-                <div class="wizard-step" data-step="6" style="padding: 25px; display: none;">
-                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                        <span style="font-size: 1.8rem;">👤</span>
-                        <h2 style="margin: 0; font-size: 1.3rem;" data-i18n="wiz_admin_title">Crea tu Administrador</h2>
+                <!-- Paso 5: Localización y Moneda (España / Global) -->
+                <div class="wizard-step" data-step="5" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">Localización y Moneda</h2>
+                        <p class="wiz-desc">Configura moneda e impuestos locales.</p>
+                        <div class="wiz-tabs">
+                            <button type="button" class="wiz-tab active" id="wiz-tab-spain" data-tab="spain">España</button>
+                            <button type="button" class="wiz-tab" id="wiz-tab-global" data-tab="global">Global</button>
+                        </div>
+                        <div id="wiz-pane-spain">
+                            <div style="background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem; font-weight: 700; color: #fff; margin-bottom: 12px;">Configura tus impuestos</div>
+                            <div style="font-size: 0.7rem; font-weight: 700; color: var(--cyber-cyan); letter-spacing: 0.5px; margin-bottom: 6px;">RÉGIMEN JURÍDICO Y FISCAL</div>
+                            <div class="wiz-seg">
+                                <button type="button" class="wiz-entity-btn active" data-entity="autonomo" aria-pressed="true">Autónomo</button>
+                                <button type="button" class="wiz-entity-btn" data-entity="sociedad" aria-pressed="false">Empresa</button>
+                            </div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                <label style="font-size: 0.82rem; color: #fff; font-weight: 600;">Código IAE</label>
+                                <button type="button" id="btn-wiz-add-iae" class="btn btn-secondary btn-sm" style="padding: 2px 9px;">＋</button>
+                            </div>
+                            <div id="wiz-iae-chips" style="margin-bottom: 6px;"></div>
+                            <div id="wiz-iae-add-row" style="display: none; gap: 6px; margin-bottom: 6px; align-items: center;">
+                                <input type="text" id="wiz-iae-input" class="form-input" placeholder="Ej: 4611, 691.1" style="flex: 1;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-iae-confirm" style="color: #4CAF50;">✔</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-iae-cancel">✕</button>
+                            </div>
+                            <div style="font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 6px;">Códigos de 3 o 4 dígitos (ej. 4611, 691.1, 845)</div>
+                            <div id="wiz-iae-error" class="wiz-msg error" style="display: none;"></div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-tax-irpf" id="wiz-label-irpf" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">% IRPF</label>
+                                <input type="number" id="wiz-tax-irpf" class="form-input" value="15" step="0.01" min="0" max="100" style="flex: 1;">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-tax-iva" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">% IVA</label>
+                                <input type="number" id="wiz-tax-iva" class="form-input" value="21" step="0.01" min="0" max="100" style="flex: 1;">
+                            </div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 0;">
+                                <div>
+                                    <div style="font-size: 0.85rem; color: #fff; font-weight: 600;">Alertas Calendario Fiscal</div>
+                                    <div style="font-size: 0.72rem; color: var(--text-secondary);">Notificaciones sobre periodos impositivos y obligaciones.</div>
+                                </div>
+                                <input type="checkbox" id="wiz-tax-alerts" checked style="width: auto;">
+                            </div>
+                        </div>
+                        <div id="wiz-pane-global" style="display: none;">
+                            <div style="background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem; font-weight: 700; color: #fff; margin-bottom: 12px;">Configura tus impuestos</div>
+                            <div class="wiz-field">
+                                <label for="wiz-currency">Moneda Local</label>
+                                <select id="wiz-currency" class="form-select">
+                                    <option value="EUR">🇪🇺 Euro (€)</option>
+                                    <option value="USD">🇺🇸 Dólar ($)</option>
+                                    <option value="GBP">🇬🇧 Libra (£)</option>
+                                    <option value="MXN">🇲🇽 Peso Mexicano (MXN)</option>
+                                    <option value="BRL">🇧🇷 Real Brasileño (R$)</option>
+                                    <option value="CLP">🇨🇱 Peso Chileno (CLP)</option>
+                                    <option value="COP">🇨🇴 Peso Colombiano (COP)</option>
+                                    <option value="ARS">🇦🇷 Peso Argentino (ARS)</option>
+                                    <option value="PEN">🇵🇪 Sol Peruano (PEN)</option>
+                                    <option value="UYU">🇺🇾 Peso Uruguayo (UYU)</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-intl-tax-label" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">Nombre del impuesto</label>
+                                <input type="text" id="wiz-intl-tax-label" class="form-input" value="IVA" style="flex: 1;">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-intl-tax-rates" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">Impuesto</label>
+                                <input type="text" id="wiz-intl-tax-rates" class="form-input" value="21" style="flex: 1;">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-intl-ret-label" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">Nombre Retenciones</label>
+                                <input type="text" id="wiz-intl-ret-label" class="form-input" value="IRPF" style="flex: 1;">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                <label for="wiz-intl-ret-rates" style="flex: 0 0 42%; font-size: 0.85rem; color: #fff;">Retenciones</label>
+                                <input type="text" id="wiz-intl-ret-rates" class="form-input" value="0" style="flex: 1;">
+                            </div>
+                        </div>
+                        <div id="wiz-fiscal-error" class="wiz-msg error" style="display: none;"></div>
                     </div>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 15px;"
-                        data-i18n="wiz_admin_subtitle">
-                        Define un nombre y PIN de 4 dígitos para tu cuenta personal. El usuario temporal '1234' se eliminará.
-                    </p>
-                    <form id="wizard-form-admin">
-                        <div class="form-group">
-                            <label class="form-label" data-i18n="wiz_admin_name">Tu Nombre</label>
-                            <input type="text" id="wizard-admin-name" class="form-input" placeholder="Ej: David Pérez"
-                                required data-i18n-placeholder="wiz_admin_name">
+                </div>
+
+                <!-- Paso 6: VeriFactu -->
+                <div class="wizard-step" data-step="6" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">VeriFactu (AEAT)</h2>
+                        <p class="wiz-desc">Configura tu certificado digital para emitir y remitir facturas conforme a Veri*Factu desde el primer día.</p>
+                        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(0,240,255,0.35); border-radius: 10px; padding: 12px; margin-bottom: 12px;">
+                            <div style="font-size: 0.72rem; font-weight: 700; color: var(--cyber-cyan); margin-bottom: 6px; letter-spacing: 0.5px;">CERTIFICADO DIGITAL</div>
+                            <div id="wiz-verifactu-cert-status" style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px;">Sin certificado seleccionado.</div>
+                            <div id="wiz-verifactu-cert-detail" style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 8px;"></div>
+                            <div class="wiz-row" style="margin-bottom: 8px;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-import-pfx">📁 Importar .pfx</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-refresh-certs">🔄 Actualizar</button>
+                            </div>
+                            <div id="wiz-verifactu-pfx-row" style="display: none; gap: 6px; margin-bottom: 8px; align-items: center;">
+                                <input type="file" id="wiz-verifactu-pfx-file" accept=".pfx,.p12" style="display: none;">
+                                <input type="password" id="wiz-verifactu-pfx-password" class="form-input" placeholder="Contraseña del certificado" style="flex: 1;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-pfx-confirm">Importar</button>
+                            </div>
+                            <div class="wiz-field" style="margin-bottom: 8px;">
+                                <label for="wiz-verifactu-cert-select">Certificado instalado</label>
+                                <select id="wiz-verifactu-cert-select" class="form-select"><option value="">— Selecciona un certificado —</option></select>
+                            </div>
+                            <div class="wiz-row" style="align-items: center;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-verifactu-env">Entorno: Producción</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-verifactu-clear" style="display: none;">Quitar certificado</button>
+                            </div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" data-i18n="wiz_admin_pin">Tu PIN (4 dígitos)</label>
-                            <input type="password" id="wizard-admin-pin" class="form-input" placeholder="****"
-                                maxlength="4" pattern="\d{4}" inputmode="numeric" required
-                                style="text-align: center; font-size: 1.5rem; letter-spacing: 10px;"
-                                data-i18n-placeholder="****">
+                        <div id="wiz-verifactu-banner" style="background: rgba(0,240,255,0.08); border: 1px solid rgba(0,240,255,0.35); border-radius: 10px; padding: 10px; font-size: 0.78rem; color: var(--cyber-cyan);">Si lo dejas para después, podrás activarlo cuando quieras en Ajustes &gt; Facturación &gt; VeriFactu.</div>
+                    </div>
+                </div>
+
+                <!-- Paso 7: Google -->
+                <div class="wizard-step" data-step="7" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">GOOGLE</h2>
+                        <p class="wiz-desc">Conecta tu cuenta de Google para sincronizar y guardar copias de seguridad en Drive y citas en Calendar, todo con una sola cuenta.</p>
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; margin-bottom: 10px;">
+                            <span id="wiz-google-status-icon">○</span>
+                            <span id="wiz-google-status-text" style="color: var(--text-secondary);">No conectado</span>
                         </div>
-                        <div style="margin-top: 25px; display: flex; gap: 10px;">
-                            <button type="button" class="btn btn-secondary" onclick="setupWizard.prevStep()"
-                                data-i18n="wiz_prev">Atrás</button>
-                            <button type="submit" class="btn btn-primary"
-                                style="flex: 1; background: var(--status-success) !important;"
-                                data-i18n="wiz_finish">Finalizar y Reiniciar</button>
+                        <div id="wiz-google-error" class="wiz-msg error" style="display: none;"></div>
+                        <div class="wiz-row">
+                            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-google-connect">CONECTAR</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-google-disconnect" style="display: none; background: rgba(229,57,53,0.85); border-color: rgba(229,57,53,0.85); color: #fff;">DESCONECTAR</button>
                         </div>
-                    </form>
+                    </div>
+                </div>
+
+                <!-- Paso 8: Carpetas -->
+                <div class="wizard-step" data-step="8" style="display: none;">
+                    <div class="wiz-card">
+                        <h2 class="wiz-title">Carpetas Locales</h2>
+                        <p class="wiz-desc">Configura dónde se guardan los archivos generados. Si no eliges carpeta, se usará la ruta interna que se muestra por defecto.</p>
+                        <div class="wiz-folder">
+                            <h4>FACTURAS</h4>
+                            <p>Los PDF de las facturas emitidas se guardan aquí.</p>
+                            <span class="path" id="wiz-folder-invoice-path">Por defecto: Descargas/ReparApp/Facturas</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-wiz-folder="invoice">CAMBIAR</button>
+                        </div>
+                        <div class="wiz-folder">
+                            <h4>TICKETS</h4>
+                            <p>Los PDF de los tickets del TPV se guardan aquí.</p>
+                            <span class="path" id="wiz-folder-ticket-path">Por defecto: Descargas/ReparApp/Tickets</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-wiz-folder="ticket">CAMBIAR</button>
+                        </div>
+                        <div class="wiz-folder">
+                            <h4>FOTOS</h4>
+                            <p>Las fotos de las reparaciones se guardan aquí o se exportan a esta carpeta.</p>
+                            <span class="path" id="wiz-folder-photos-path">Por defecto: carpeta de datos de la app</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-wiz-folder="photos">CAMBIAR</button>
+                        </div>
+                        <div class="wiz-folder">
+                            <h4>BACKUPS</h4>
+                            <p>Copia local extra de los backups automáticos.</p>
+                            <span class="path" id="wiz-folder-backups-path">Por defecto: sin carpeta de copias asignada</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-wiz-folder="backups">CAMBIAR</button>
+                        </div>
+                        <div style="font-size: 0.74rem; color: var(--text-secondary); margin-top: 12px; text-align: center;">Puedes dejarlas como están; más tarde podrás cambiarlas desde los Ajustes de la aplicación.</div>
+                    </div>
+                </div>
+
+                <!-- Paso 9: Final -->
+                <div class="wizard-step" data-step="9" style="display: none;">
+                    <div class="wiz-card" style="text-align: center;">
+                        <h2 class="wiz-title" id="wiz-final-title" style="font-size: 1.25rem; color: #fff; margin: 0 0 8px; padding-top: 6px;">¡Listo!</h2>
+                        <p class="wiz-desc">Tu taller está preparado para el éxito. Cambia los ajustes en cualquier momento en Ajustes.</p>
+                        <button type="button" class="btn btn-primary full-width" id="btn-wiz-final-start" style="margin-bottom: 16px;">INICIAR EXPERIENCIA</button>
+                        <div style="border-top: 1px dashed var(--border-color); padding-top: 14px; text-align: left;">
+                            <div style="font-size: 0.8rem; font-weight: 600; color: var(--cyber-cyan); margin-bottom: 8px;">¿Tienes una copia de seguridad anterior? (Opcional)</div>
+                            <div class="wiz-row" style="margin-bottom: 8px; gap: 12px;">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-restore-drive" style="white-space: nowrap;">RESTAURAR DESDE DRIVE</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-restore-local" style="white-space: nowrap;">RESTAURAR ARCHIVO LOCAL</button>
+                            </div>
+                            <input type="file" id="wizard-backup-file-input" accept=".json,.zip" style="display: none;">
+                            <div id="wizard-restore-status" style="display: none; padding: 10px; border-radius: 8px; font-size: 0.8rem; margin-top: 8px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="wiz-nav" id="wiz-nav">
+                <button type="button" class="btn btn-secondary" id="btn-wiz-prev">← Atrás</button>
+                <button type="button" class="btn btn-primary" id="btn-wiz-next">Siguiente →</button>
+            </div>
+            <!-- Diálogo de restauración de sucursales desde la nube -->
+            <div id="wiz-restore-dialog" style="display: none; position: absolute; inset: 0; background: rgba(8,10,18,0.97); z-index: 20; padding: 22px; flex-direction: column; border-radius: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                    <h3 id="wiz-restore-dialog-title" style="margin: 0; font-size: 1.05rem; color: var(--cyber-cyan);">Restaurar datos</h3>
+                </div>
+                <p id="wiz-restore-progress" style="font-size: 0.82rem; color: var(--text-secondary); margin: 0 0 12px; line-height: 1.45;"></p>
+                <div id="wiz-restore-list" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;"></div>
+                <div id="wiz-restore-error" class="wiz-msg error" style="display: none;"></div>
+                <div class="wiz-row" id="wiz-restore-actions" style="display: none;">
+                    <button type="button" class="btn btn-secondary" id="btn-wiz-restore-skip">OMITIR</button>
+                    <button type="button" class="btn btn-primary" id="btn-wiz-restore-confirm">RESTAURAR</button>
                 </div>
             </div>
         </div>
@@ -5787,6 +6064,7 @@
     <script src="js/ui/auth.js"></script>
     <script src="js/ui/progress.js"></script>
     <script src="js/ui/setup-wizard.js"></script>
+    <script src="js/ui/plans.js"></script>
     <script src="js/ui/help.js"></script>
     <script src="js/ui/pos.js"></script>
     <script src="js/ui/caja-historico.js"></script>
@@ -5799,7 +6077,6 @@
     <script src="js/utils/printer_v2.js"></script>
     <script src="js/security_manager.js"></script>
     <script src="js/ui/universal-import.js"></script>
-    <script src="js/ui/debug-console.js"></script>
     <script src="js/ui/providers.js"></script>
     <script src="js/ui/sucursales.js"></script>
     <script src="js/ui/sync-center.js"></script>

@@ -547,6 +547,13 @@ class SettingsUI {
 
             app.showToast(i18n.t('toast_saved'), 'success');
 
+            // Guardar configuración de ajustes en la nube (app_config), igual que Android
+            try {
+                if (window.setupWizard && typeof window.setupWizard.pushConfigToCloud === 'function') {
+                    window.setupWizard.pushConfigToCloud().catch(() => {});
+                }
+            } catch (_) { /* noop */ }
+
             // Refresh UIs that use currency
             if (window.managerUI) window.managerUI.renderDashboard();
             if (window.repairsUI) window.repairsUI.render();
@@ -1330,6 +1337,7 @@ class SettingsUI {
             const keyEl = document.getElementById('lic-key-display');
             const devicesEl = document.getElementById('lic-devices-count');
             const sucursalesEl = document.getElementById('lic-sucursales-count');
+            const planEl = document.getElementById('lic-plan-name');
             const expiryLine = document.getElementById('lic-expiry-line');
             const expiryEl = document.getElementById('lic-expiry');
 
@@ -1357,17 +1365,33 @@ class SettingsUI {
 
             if (hwidEl) hwidEl.textContent = window.licenseManager?.hwid || 'No disponible';
             if (keyEl) {
-                let k = lic?.licenseKey || 'N/A';
-                if (k === 'REDACTED_OWNER_TOKEN') k = 'REDACTED_TENANT_KEY';
-                keyEl.textContent = k;
+                keyEl.textContent = lic?.licenseKey || 'N/A';
             }
 
             const sucursales = await db.getAllSucursales();
-            if (sucursalesEl) sucursalesEl.textContent = `${sucursales.length} sucursal${sucursales.length !== 1 ? 'es' : ''}`;
+            const planInfo = (window.plansUI && typeof window.plansUI.planInfo === 'function')
+                ? window.plansUI.planInfo(lic || null)
+                : null;
+            if (planEl) {
+                if (planInfo) {
+                    planEl.textContent = (planInfo.planId && planInfo.planId !== 'TRIAL')
+                        ? `${planInfo.planLabel} (${planInfo.planId})`
+                        : planInfo.planLabel;
+                    planEl.style.color = planInfo.isOwner ? 'var(--electric-purple, #9b4dff)' : 'var(--cyber-cyan)';
+                } else {
+                    planEl.textContent = lic?.plan || (inTrial ? 'Prueba 15 días' : (isLic ? 'PRO' : 'Standard'));
+                }
+            }
 
-            const usedDev = lic?.usedDevices || 1;
-            const maxDev = lic?.maxDevices || (lic?.isOwner ? 'Ilimitados' : '1');
+            const usedDev = lic?.usedDevices ?? lic?.currentDevices ?? 1;
+            const maxDev = (planInfo && planInfo.maxDevices) || lic?.maxDevices || lic?.max_dispositivos || (lic?.isOwner ? 'Ilimitados' : '1');
+            const maxBra = (planInfo && planInfo.maxBranches) || lic?.maxBranches || lic?.max_sucursales || (lic?.isOwner ? 'Ilimitadas' : '1');
             if (devicesEl) devicesEl.textContent = `${usedDev} / ${maxDev}`;
+            if (sucursalesEl) {
+                sucursalesEl.textContent = `${sucursales.length} / ${maxBra}`;
+                const atLimit = Number.isFinite(Number(maxBra)) && sucursales.length >= Number(maxBra);
+                sucursalesEl.style.color = atLimit ? 'var(--status-rejected, #f87171)' : 'var(--cyber-cyan)';
+            }
 
             if (expiryLine && expiryEl && lic?.expirationDate) {
                 expiryLine.style.display = 'block';
@@ -1421,58 +1445,9 @@ class SettingsUI {
     }
 
     async openPlansModal() {
-        const overlay = document.createElement('div');
-        overlay.className = 'modal-overlay active';
-        overlay.style.zIndex = '6000';
-        const lic = window.licenseManager?.licenseData || {};
-        const currentPlan = lic.isOwner ? 'Owner / Máster' : (lic.plan || (window.licenseManager?.isInTrial ? 'Prueba 15 días' : (lic.isValid ? 'PRO' : 'Standard')));
-        const features = ['Reparaciones ilimitadas + estados personalizados','Escáner QR/IMEI + fotos + firmas + RGPD','Facturación, presupuestos y VeriFactu','TPV, caja, arqueo y devoluciones','Inventario, proveedores y pronóstico de compras','Copia de seguridad local, Drive y nube','Estadísticas BI e informes PDF/Excel','Sincronización Windows ↔ Android'];
-        overlay.innerHTML = `
-            <div class="modal" style="max-width:760px;">
-                <div class="modal-header">
-                    <h2 class="modal-title">🚀 Planes ReparApp Premium</h2>
-                    <button class="modal-close" data-plan-close>✕</button>
-                </div>
-                <div class="modal-body">
-                    <div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(0,240,255,0.08);border:1px solid var(--electric-cyan);">
-                        <strong>Plan actual:</strong> <span style="color:var(--electric-cyan);font-weight:800;">${this.escapeHtml ? this.escapeHtml(currentPlan) : currentPlan}</span>
-                        <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">Equipos: <span id="plan-devices">--</span> · Sucursales: <span id="plan-branches">--</span></div>
-                    </div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
-                        <div style="padding:14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-card);">
-                            <h3 style="margin:0 0 4px;color:var(--electric-cyan);">Standard</h3>
-                            <div style="font-size:1.4rem;font-weight:800;">Gratis / básico</div>
-                            <p style="font-size:0.8rem;color:var(--text-secondary);">Ideal para empezar un taller pequeño.</p>
-                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;"><li>Clientes y reparaciones</li><li>Facturación básica</li><li>1 equipo / 1 sucursal</li></ul>
-                        </div>
-                        <div style="padding:14px;border:2px solid var(--electric-cyan);border-radius:12px;background:rgba(0,240,255,0.06);">
-                            <h3 style="margin:0 0 4px;color:var(--electric-cyan);">PRO</h3>
-                            <div style="font-size:1.4rem;font-weight:800;">Recomendado</div>
-                            <p style="font-size:0.8rem;color:var(--text-secondary);">Todas las funciones del taller profesional.</p>
-                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;">${features.map(f => '<li>'+f+'</li>').join('')}</ul>
-                            <div style="margin-top:10px;font-size:0.8rem;color:var(--status-completed);font-weight:700;">✅ Equipos y sucursales según licencia</div>
-                        </div>
-                        <div style="padding:14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-card);">
-                            <h3 style="margin:0 0 4px;color:var(--electric-purple);">Owner / Máster</h3>
-                            <div style="font-size:1.4rem;font-weight:800;">Sin límites</div>
-                            <p style="font-size:0.8rem;color:var(--text-secondary);">Para grupos con varias tiendas.</p>
-                            <ul style="font-size:0.8rem;padding-left:18px;line-height:1.7;"><li>Todo PRO</li><li>Equipos y sucursales ampliables</li><li>Soporte prioritario</li></ul>
-                        </div>
-                    </div>
-                    <p style="margin-top:12px;font-size:0.78rem;color:var(--text-muted);">Para activar o mejorar tu plan usa tu clave de licencia en Ajustes → Licencia o contacta con soporte.</p>
-                </div>
-                <div class="modal-footer"><button class="btn btn-secondary" data-plan-close>Cerrar</button></div>
-            </div>`;
-        document.body.appendChild(overlay);
-        const close = () => overlay.remove();
-        overlay.querySelectorAll('[data-plan-close]').forEach(b => b.addEventListener('click', close));
-        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-        try {
-            const devEl = overlay.querySelector('#plan-devices');
-            const brEl = overlay.querySelector('#plan-branches');
-            if (devEl) devEl.textContent = document.getElementById('lic-devices-count')?.textContent || '--';
-            if (brEl) brEl.textContent = (await db.getAllSucursales()).length;
-        } catch (_) {}
+        if (window.plansUI && typeof window.plansUI.open === 'function') {
+            return window.plansUI.open();
+        }
     }
 
     async choosePdfFolder() {
@@ -2114,8 +2089,9 @@ class SettingsUI {
 
         try {
             if (pin) {
-                await db.setConfig('security_pin', pin);
-                this.pin = pin;
+                const hashed = await window.api.crypto.hashPin(pin);
+                await db.setConfig('security_pin', hashed);
+                this.pin = hashed;
                 app.showToast(i18n.t('set_sec_pin_activated'), 'success');
             } else {
                 await db.setConfig('security_pin', null);
@@ -2465,14 +2441,10 @@ class SettingsUI {
                 const permission = await handle.queryPermission({ mode: 'readwrite' });
                 if (permission === 'granted') {
                     const backupData = await window.backupManager.getBackupData({ embedPhotos: true });
-                    let jsonString;
-                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function') {
-                        jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
-                    } else if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
-                        jsonString = window.BackupCrypto.buildPortablePlainWrapper(backupData);
-                    } else {
-                        jsonString = JSON.stringify({ data: backupData });
+                    if (!window.BackupCrypto || typeof window.BackupCrypto.buildEncryptedAutoBackup !== 'function') {
+                        throw new Error('Cifrado de backups no disponible; no se guarda copia en claro');
                     }
+                    const jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
                     const fileName = `reparapp_autobackup_${dateStr}.json`;
                     const fileHandle = await handle.getFileHandle(fileName, { create: true });
                     const writable = await fileHandle.createWritable();
@@ -2494,13 +2466,10 @@ class SettingsUI {
                 let fileName;
                 try {
                     const backupData = await window.backupManager.getBackupData({ embedPhotos: true });
-                    if (window.BackupCrypto && typeof window.BackupCrypto.buildEncryptedAutoBackup === 'function') {
-                        jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
-                    } else if (window.BackupCrypto && typeof window.BackupCrypto.buildPortablePlainWrapper === 'function') {
-                        jsonString = window.BackupCrypto.buildPortablePlainWrapper(backupData);
-                    } else {
-                        jsonString = JSON.stringify({ data: backupData });
+                    if (!window.BackupCrypto || typeof window.BackupCrypto.buildEncryptedAutoBackup !== 'function') {
+                        throw new Error('Cifrado de backups no disponible');
                     }
+                    jsonString = await window.BackupCrypto.buildEncryptedAutoBackup(backupData);
                     const sucInfo = await window.googleDriveManager._getCurrentBranchInfo ? await window.googleDriveManager._getCurrentBranchInfo() : { sucursalId: 'default' };
                     const sucursales = await db.getAllSucursales().catch(() => []);
                     const sucNum = Math.max(1, sucursales.findIndex(s => String(s.id) === String(sucInfo.sucursalId)) + 1);
@@ -2509,17 +2478,9 @@ class SettingsUI {
                     const nice = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
                     fileName = `RP_${nice}_S${sucNum}_auto.json`;
                 } catch (encErr) {
-                    console.warn('AutoBackup cifrado falló, usando JSON plano portable:', encErr);
-                    try {
-                        const data = await window.backupManager.getBackupData({ embedPhotos: true });
-                        jsonString = window.BackupCrypto && window.BackupCrypto.buildPortablePlainWrapper
-                            ? window.BackupCrypto.buildPortablePlainWrapper(data)
-                            : JSON.stringify({ data });
-                    } catch (fallbackErr) {
-                        console.warn('AutoBackup portable fallback falló:', fallbackErr);
-                        jsonString = null;
-                    }
-                    fileName = `reparapp_auto_drive_${dateStr}.json`;
+                    console.warn('AutoBackup Drive omitido: no se pudo cifrar el backup:', encErr.message);
+                    jsonString = null;
+                    fileName = null;
                 }
                 if (jsonString) await window.googleDriveManager.uploadFile(jsonString, fileName);
                 if (!silent) app.showToast('Copia subida a Drive', 'success');
@@ -4133,20 +4094,27 @@ class SettingsUI {
         const role = roleSelect.value;
         const pin = pinInput.value.trim();
 
-        if (!nombre || !pin) {
+        if (!nombre || (!this.editingUserId && !pin)) {
             app.showToast('Nombre y PIN son obligatorios', 'error');
             return;
         }
 
-        if (pin.length !== 4 || isNaN(pin)) {
-            app.showToast('El PIN debe ser de 4 números', 'error');
+        if (pin && (!/^\d{4,6}$/.test(pin))) {
+            app.showToast('El PIN debe tener 4-6 números', 'error');
             return;
         }
 
         try {
             if (this.editingUserId) {
-                // UPDATE
-                await db.saveUser({ id: this.editingUserId, nombre, role, pin, ultima_modificacion: Date.now() });
+                // UPDATE: si el PIN se deja vacío se conserva el actual
+                const patchUser = { id: this.editingUserId, nombre, role, ultima_modificacion: Date.now() };
+                if (pin) patchUser.pin = pin;
+                else {
+                    const all = await db.getAllUsers();
+                    const cur = all.find(u => u.id === this.editingUserId);
+                    if (cur) patchUser.pin = cur.pin;
+                }
+                await db.saveUser(patchUser);
                 app.showToast('Usuario actualizado', 'success');
                 this.editingUserId = null;
                 if (btnFn) {
@@ -4203,7 +4171,7 @@ class SettingsUI {
             container.innerHTML = users.map(user => `
                 <div style="padding: 10px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 4px; position: relative;">
                     <div style="font-weight: bold; font-size: 0.9rem; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${user.nombre || 'Sin nombre'}
+                        ${this.escapeHtml(user.nombre || 'Sin nombre')}
                     </div>
                     <div style="font-size: 0.75rem; color: #aaaaaa; display: flex; align-items: center; gap: 4px;">
                         <span>${user.role === 'admin' ? '👑' : (user.role === 'global_technician' ? '🌍' : '🛠️')}</span>
@@ -4251,7 +4219,7 @@ class SettingsUI {
 
         if (nameInput) nameInput.value = user.nombre;
         if (roleSelect) roleSelect.value = user.role;
-        if (pinInput) pinInput.value = user.pin;
+        if (pinInput) { pinInput.value = ''; pinInput.placeholder = 'Dejar vacío para mantener el PIN actual'; }
 
         if (btnFn) {
             btnFn.textContent = i18n.t('btn_save').toUpperCase();

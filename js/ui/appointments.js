@@ -506,8 +506,10 @@ class AppointmentsUI {
                 show.forEach(cita => {
                     const time = cita.hora || (cita.fechaInicio ? new Date(cita.fechaInicio).toTimeString().substring(0, 5) : '--:--');
                     const color = this.estadoColor(cita.estado);
-                    pills += `<div class="cita-pill" style="border-left: 3px solid ${color}" title="${cita.cliente_nombre} - ${cita.motivo || ''}" data-cita-id="${cita.id}" onclick="event.stopPropagation();appointmentsUI.openModal('${cita.id}')">
-                        ${time} ${this.escapeHtml(cita.cliente_nombre.split(' ')[0])}
+                    const safeId = this.escapeHtml(String(cita.id || ''));
+                    const safeTitle = this.escapeHtml(String(cita.cliente_nombre || '') + ' - ' + String(cita.motivo || ''));
+                    pills += `<div class="cita-pill" style="border-left: 3px solid ${color}" title="${safeTitle}" data-cita-id="${safeId}" onclick="event.stopPropagation();appointmentsUI.openModal('${safeId}')">
+                        ${this.escapeHtml(String(time))} ${this.escapeHtml(String(cita.cliente_nombre || '').split(' ')[0])}
                     </div>`;
                 });
                 if (dayCitas.length > 3) pills += `<div class="cita-pill more">+${dayCitas.length - 3}</div>`;
@@ -558,14 +560,14 @@ class AppointmentsUI {
             const time = cita.hora || date.toTimeString().substring(0, 5);
             const color = this.estadoColor(cita.estado);
             return `
-            <div class="cita-item" onclick="appointmentsUI.openModal('${cita.id}')">
+            <div class="cita-item" onclick="appointmentsUI.openModal('${this.escapeHtml(String(cita.id || ''))}')">
                 <div class="cita-time">
                     <strong>${dayLabel}</strong>
                     <span>${time}</span>
                 </div>
                 <div class="cita-info">
                     <h4>${this.escapeHtml(cita.cliente_nombre)}</h4>
-                    <p>${cita.motivo || ''}</p>
+                    <p>${this.escapeHtml(cita.motivo || '')}</p>
                 </div>
                 <span class="cita-estado-badge-sm" style="background:${color}22;color:${color}">${this.estadoLabel(cita.estado)}</span>
             </div>`;

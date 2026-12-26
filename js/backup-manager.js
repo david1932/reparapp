@@ -92,9 +92,9 @@ class BackupManager {
         const users = await db.getAllUsers().catch(() => []);
         const config = await db.getAllConfig().catch(() => ({}));
         if (config && typeof config === 'object') {
-            const SENSITIVE = ['undo_restore_snapshot','google_drive_token','google_client_secret','google_drive_tokens','supabase_access_token','supabase_session','license_key'];
+            const SENSITIVE = ['undo_restore_snapshot','google_drive_token','google_client_secret','google_drive_tokens','supabase_access_token','supabase_session','license_key','security_pin','app_pin','ai_api_key'];
             for (const k of Object.keys(config)) {
-                if (SENSITIVE.includes(k) || /token|secret|password/i.test(k)) delete config[k];
+                if (SENSITIVE.includes(k) || /token|secret|password|api_key|security_pin|app_pin/i.test(k)) delete config[k];
             }
         }
         const handles = await db.getAllFromStore('handles').catch(() => []);
@@ -666,7 +666,7 @@ class BackupManager {
             S('printer_char_width', cfg.pos_printer_char_width);
             for (const [k, v] of Object.entries(cfg || {})) {
                 if (map[k] !== undefined || v === null || v === undefined) continue;
-                if (k === 'undo_restore_snapshot' || /token|secret|password|license_key/i.test(k)) continue;
+                if (k === 'undo_restore_snapshot' || /token|secret|password|license_key|api_key|security_pin|app_pin/i.test(k)) continue;
                 if (typeof v === 'string') map['win_' + k] = 'S|' + v;
                 else if (typeof v === 'boolean') map['win_' + k] = 'B|' + v;
                 else if (typeof v === 'number') map['win_' + k] = (Number.isInteger(v) ? 'I|' : 'F|') + v;
@@ -969,13 +969,10 @@ class BackupManager {
                     zip.file('integrity.json', built.integrityJson);
                     zip.file('preferences.json', built.preferencesJson);
                 } catch (cryptoErr) {
-                    console.warn('BackupCrypto no disponible, escribiendo backup_data.json plano:', cryptoErr);
-                    zip.file('backup_data.json', JSON.stringify(backupData, null, 2));
-                    zip.file('preferences.json', JSON.stringify(backupData.preferences || {}, null, 2));
+                    throw new Error('No se pudo cifrar el backup: ' + cryptoErr.message);
                 }
             } else {
-                zip.file('backup_data.json', JSON.stringify(backupData, null, 2));
-                zip.file('preferences.json', JSON.stringify(backupData.preferences || {}, null, 2));
+                throw new Error('BackupCrypto no disponible: no se exporta backup sin cifrar');
             }
 
             app.progress.update(18, 'Generando metadata.json...');
@@ -1088,11 +1085,10 @@ class BackupManager {
                 zip.file('integrity.json', built.integrityJson);
                 zip.file('preferences.json', built.preferencesJson);
             } catch (cryptoErr) {
-                console.warn('BackupCrypto no disponible en blob, escribiendo plano:', cryptoErr);
-                zip.file('backup_data.json', JSON.stringify(backupData, null, 2));
+                throw new Error('No se pudo cifrar el backup: ' + cryptoErr.message);
             }
         } else {
-            zip.file('backup_data.json', JSON.stringify(backupData, null, 2));
+            throw new Error('BackupCrypto no disponible: no se exporta backup sin cifrar');
         }
         zip.file('metadata.json', JSON.stringify(this.getMetadata(backupData), null, 2));
         this.addCsvToZip(zip, 'sucursales.csv', (backupData.sucursales || []).map(s => ({
@@ -2488,7 +2484,7 @@ class BackupManager {
             if (data.config && typeof data.config === 'object') {
                 for (const [key, value] of Object.entries(data.config)) {
                     if (key === 'undo_restore_snapshot') continue;
-                    if (/license_key|token|secret|password/i.test(key)) continue;
+                    if (/license_key|token|secret|password|api_key|security_pin|app_pin/i.test(key)) continue;
                     try { await db.setConfig(key, value); } catch (e) { console.warn('Config skip:', e.message); }
                 }
             }

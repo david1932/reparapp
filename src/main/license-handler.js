@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execSync } = require('child_process');
 const os = require('os');
-const { app } = require('electron');
+const { app, safeStorage } = require('electron');
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://yihgvgsajrncsamkwjlq.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpaGd2Z3NhanJuY3NhbWt3amxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwOTc0MzQsImV4cCI6MjA4NDY3MzQzNH0.BPeBsv2QRU_aWeO5jNWvcbh-66PpVNZ4OgVczEELMJA';
@@ -47,6 +47,13 @@ class LicenseHandler {
     }
 
     encrypt(text) {
+        // Preferir DPAPI (safeStorage) en Windows: la clave queda ligada al usuario del SO.
+        try {
+            if (safeStorage && safeStorage.isEncryptionAvailable()) {
+                const b64 = safeStorage.encryptString(String(text)).toString('base64');
+                return 'DPAPI:' + b64;
+            }
+        } catch (_) { /* fallback legacy */ }
         const iv = crypto.randomBytes(16);
         const cipher = crypto.createCipheriv('aes-256-cbc', this.encryptionKey, iv);
         let encrypted = cipher.update(text);
@@ -55,6 +62,12 @@ class LicenseHandler {
     }
 
     decrypt(text) {
+        try {
+            if (typeof text === 'string' && text.startsWith('DPAPI:')) {
+                const buf = Buffer.from(text.slice(6), 'base64');
+                return safeStorage.decryptString(buf);
+            }
+        } catch (e) { return null; }
         try {
             const textParts = text.split(':');
             const iv = Buffer.from(textParts.shift(), 'hex');
@@ -110,34 +123,42 @@ class LicenseHandler {
                 return { success: false, error: 'Ya tienes una licencia activa. No es necesario activar el periodo de prueba.' };
             }
             const hwid = this.getHardwareId();
-            // 1) Verificar en servidor si el dispositivo ya usó la prueba (best-effort ante fallo de red)
+            // 1) Verificar en servidor si el dispositivo ya usó la prueba (obligatorio, fail-closed)
             try {
                 const resp = await fetch(`${SUPABASE_URL}/functions/v1/license-gate/trial_check`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
                     body: JSON.stringify({ HardwareId: hwid })
                 });
-                if (resp.ok) {
-                    const data = await resp.json().catch(() => ({}));
-                    if (data && (data.used === true || data.Used === true)) {
-                        return { success: false, error: 'La prueba gratuita ya fue utilizada para este equipo.' };
-                    }
+                if (!resp.ok) {
+                    return { success: false, error: 'No se pudo verificar la prueba gratuita en el servidor. Conéctate a internet e inténtalo de nuevo.' };
+                }
+                const data = await resp.json().catch(() => ({}));
+                if (data && (data.used === true || data.Used === true)) {
+                    return { success: false, error: 'La prueba gratuita ya fue utilizada para este equipo.' };
                 }
             } catch (e) {
-                console.warn('Trial check network error (continuando):', e.message);
+                console.warn('Trial check network error:', e.message);
+                return { success: false, error: 'Sin conexión con el servidor de licencias: no se puede activar la prueba gratuita.' };
+            }
+            // 2) Registrar en servidor (obligatorio) antes de crear el archivo local
+            try {
+                const resp2 = await fetch(`${SUPABASE_URL}/functions/v1/license-gate/trial_register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                    body: JSON.stringify({ HardwareId: hwid, Email: '' })
+                });
+                if (!resp2.ok) {
+                    return { success: false, error: 'No se pudo registrar la prueba gratuita en el servidor.' };
+                }
+            } catch (e) {
+                console.warn('Trial register network error:', e.message);
+                return { success: false, error: 'Sin conexión con el servidor de licencias: no se puede activar la prueba gratuita.' };
             }
             const now = Date.now();
             const expiresAt = now + TRIAL_DAYS * DAY_MS;
             const trialData = { hwid, startDate: now, expiresAt };
             fs.writeFileSync(this.trialFile, this.encrypt(JSON.stringify(trialData)));
-            // 2) Registrar en servidor (best effort)
-            try {
-                await fetch(`${SUPABASE_URL}/functions/v1/license-gate/trial_register`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
-                    body: JSON.stringify({ HardwareId: hwid, Email: '' })
-                });
-            } catch (e) { /* noop */ }
             return { success: true, message: 'Prueba gratuita de 15 días activada', trial: this.getTrialStatus() };
         } catch (e) {
             return { success: false, error: 'Error al activar prueba: ' + e.message };
@@ -150,7 +171,7 @@ class LicenseHandler {
             console.log('LicenseHandler: Activation attempt for:', name, 'Key:', cleanKey);
 
             // --- MASTER KEY CHECK (Owner Offline Bypass) ---
-            const masterHash = 'b77cf4c8100c7f3d46aa9317f729104bd962b8d019d366fa2d3667b4e9a4ae97';
+            const masterHash = process.env.REPARAPP_MASTER_KEY_SHA256 || '38e1b2f1e6802275594167fef33a79a827523c29df17769b7d2798053e2679c0';
             const inputHash = crypto.createHash('sha256').update(cleanKey).digest('hex');
             if (inputHash === masterHash) {
                 const ownerLicense = {
@@ -217,6 +238,14 @@ class LicenseHandler {
                 const decrypted = this.decrypt(encrypted);
                 if (!decrypted) return { valid: false, error: 'Corrupted', trial };
                 this.cachedLicense = JSON.parse(decrypted);
+                // Migrar automáticamente el archivo heredado (AES con clave fija) a DPAPI
+                if (!String(encrypted).startsWith('DPAPI:')) {
+                    try {
+                        if (safeStorage && safeStorage.isEncryptionAvailable()) {
+                            fs.writeFileSync(this.licenseFile, this.encrypt(JSON.stringify(this.cachedLicense)));
+                        }
+                    } catch (_) { /* noop */ }
+                }
             }
 
             // HWID binding (Master bypass excepted)

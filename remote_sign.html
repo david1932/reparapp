@@ -403,6 +403,7 @@
 
         var urlParams = new URLSearchParams(window.location.search);
         var repairId = urlParams.get('id');
+        var signToken = urlParams.get('token') || '';
         var isLocal = urlParams.get('local') === 'true';
         var sigType = urlParams.get('sigType') || 'pickup';
 
@@ -828,6 +829,7 @@
             console.log("Sending signature, length:", dataUrl.length);
 
             var payload = {
+                token: signToken,
                 id: repairId,
                 sigType: sigType,
                 signature: dataUrl,
@@ -844,7 +846,7 @@
                 logDebug("🚀 Enviando a PC...");
                 fetch('/upload-signature', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'X-Sign-Token': signToken },
                     body: JSON.stringify(payload)
                 }).then(function (response) {
                     if (!response.ok) throw new Error('Error local');

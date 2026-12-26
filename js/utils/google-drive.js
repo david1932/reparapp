@@ -1,7 +1,7 @@
 class GoogleDriveManager {
     constructor() {
         this.DEFAULT_CLIENT_ID = '296031856546-dta7bl2o7nlk817sregs385tunah8bnt.apps.googleusercontent.com';
-        this.DEFAULT_CLIENT_SECRET = 'REDACTED_GOOGLE_CLIENT_SECRET';
+        this.DEFAULT_CLIENT_SECRET = ''; // El secreto por defecto vive solo en el proceso principal
         this.CLIENT_ID = this.DEFAULT_CLIENT_ID;
         this.CLIENT_SECRET = this.DEFAULT_CLIENT_SECRET;
         this.SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata openid https://www.googleapis.com/auth/userinfo.email';
@@ -47,14 +47,27 @@ class GoogleDriveManager {
         }
 
         try {
-            const saved = await db.getConfig('google_drive_token');
+            let saved = '';
+            if (window.api?.secrets?.get) {
+                saved = await window.api.secrets.get('google_drive_token').catch(() => '');
+            }
+            if (!saved) {
+                // Migración desde config en claro (versiones antiguas)
+                const legacy = await db.getConfig('google_drive_token');
+                if (legacy) {
+                    saved = typeof legacy === 'string' ? legacy : JSON.stringify(legacy);
+                    if (window.api?.secrets?.set) {
+                        await window.api.secrets.set('google_drive_token', saved).catch(() => {});
+                        await db.saveConfig('google_drive_token', null);
+                    }
+                }
+            }
             if (saved) {
                 const data = typeof saved === 'string' ? JSON.parse(saved) : saved;
                 this.accessToken = data.access_token;
                 this.refreshToken = data.refresh_token || null;
                 this.tokenExpiry = data.expiry || 0;
                 this.userEmail = data.email || null;
-                // Si el token ya expiró y no hay refresh, limpiar
                 if (Date.now() >= this.tokenExpiry && !this.refreshToken) {
                     this.accessToken = null;
                     this.refreshToken = null;
@@ -136,12 +149,18 @@ class GoogleDriveManager {
     }
 
     _saveToken() {
-        db.saveConfig('google_drive_token', {
+        const payload = JSON.stringify({
             access_token: this.accessToken,
             refresh_token: this.refreshToken,
             expiry: this.tokenExpiry,
             email: this.userEmail
         });
+        // Guardar cifrado con DPAPI (safeStorage) en el proceso principal; nunca en claro en IndexedDB
+        if (window.api?.secrets?.set) {
+            window.api.secrets.set('google_drive_token', payload).catch(() => {});
+        } else {
+            db.saveConfig('google_drive_token', payload);
+        }
     }
 
     clearToken() {
@@ -150,6 +169,7 @@ class GoogleDriveManager {
         this.tokenExpiry = 0;
         this.userEmail = null;
         this._folderCache = {};
+        if (window.api?.secrets?.set) window.api.secrets.set('google_drive_token', '').catch(() => {});
         db.saveConfig('google_drive_token', null);
         db.saveConfig('drive_folder_cache', null);
     }

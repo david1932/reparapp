@@ -60,7 +60,7 @@ class ErrorReporter {
 
             // Obtener contexto del sistema
             const hwid = window.licenseManager?.fingerprint || (await window.api?.license?.getHwid?.()) || 'HWID-LOCAL';
-            const licKey = localStorage.getItem('lic_key') || localStorage.getItem('license_key') || 'REDACTED_TENANT_KEY';
+            const licKey = ''; // No enviar claves de licencia a la nube
             const user = localStorage.getItem('current_user_email') || 'system';
 
             const errorPayload = {
@@ -148,7 +148,7 @@ class ErrorReporter {
             message: comments || 'Reporte de diagnóstico manual generado por el usuario',
             stack: 'Manual Trigger',
             hwid: window.licenseManager?.fingerprint || (await window.api?.license?.getHwid?.()) || 'HWID-LOCAL',
-            license_key: localStorage.getItem('lic_key') || 'REDACTED_TENANT_KEY',
+            license_key: '',
             app_version: '1.1.2-win',
             user_agent: navigator.userAgent,
             platform: 'Windows (Electron)',

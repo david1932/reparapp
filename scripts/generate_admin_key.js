@@ -3,7 +3,8 @@ const { execSync } = require('child_process');
 const os = require('os');
 
 // Configuration
-const SECRET = 'REDACTED_MASTER_SECRET';
+const SECRET = process.env.REPARAPP_MASTER_SECRET || '';
+if (!SECRET) { console.error('Define REPARAPP_MASTER_SECRET en el entorno'); process.exit(1); }
 const COMPANY_NAME = "Admin";
 
 function getHardwareId() {

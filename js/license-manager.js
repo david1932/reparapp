@@ -77,6 +77,29 @@ class LicenseManager {
         }
     }
 
+    normalizeLicenseData(license) {
+        if (!license || typeof license !== 'object') return license;
+        const toInt = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+        const isOwner = !!(license.isOwner || license.hwid === 'MASTER-BYPASS');
+        const maxDev = toInt(license.maxDevices ?? license.max_dispositivos, isOwner ? 999 : 1);
+        const maxBra = toInt(license.maxBranches ?? license.max_sucursales, isOwner ? 999 : 1);
+        license.maxDevices = maxDev;
+        license.maxBranches = maxBra;
+        license.max_dispositivos = maxDev;
+        license.max_sucursales = maxBra;
+        license.usedDevices = toInt(license.usedDevices ?? license.currentDevices, 1);
+        if (!license.plan && !license.planName) {
+            let planId = 'CUSTOM';
+            if (isOwner) planId = 'OWNER';
+            else if (maxDev === 1 && maxBra === 1) planId = 'BASIC_1_1';
+            else if (maxDev === 2 && maxBra === 1) planId = 'BASIC_2_1';
+            else if (maxDev === 4 && maxBra === 2) planId = 'PREMIUM_4_2';
+            else if (maxDev === 8 && maxBra === 4) planId = 'ENTERPRISE_8_4';
+            license.plan = planId;
+        }
+        return license;
+    }
+
     async checkLicense() {
         if (!window.api || !window.api.license) {
             console.warn('LicenseManager: No API available, skipping license check');
@@ -104,7 +127,7 @@ class LicenseManager {
                 console.log('%c LicenseManager: MASTER LICENSE ACTIVE (OWNER BYPASS) ', 'background: #0ea5e9; color: #fff');
                 this.isValid = true;
                 this.trialActive = false;
-                this.licenseData = result.license;
+                this.licenseData = this.normalizeLicenseData(result.license);
                 this.unlockApp();
                 return;
             }
@@ -125,7 +148,7 @@ class LicenseManager {
             // --- REGULAR LICENSE VALIDATION ---
             if (result.valid) {
                 this.isValid = true;
-                this.licenseData = result.license;
+                this.licenseData = this.normalizeLicenseData(result.license);
                 this.trialActive = false;
                 this.unlockApp();
                 return;
@@ -165,8 +188,10 @@ class LicenseManager {
             await this.lockApp();
         } catch (e) {
             console.error('LicenseManager: Exception during check:', e);
-            // No bloquear ante error IPC transitorio
-            this.isValid = true;
+            // Fail-closed: ante error de verificación no se asume licencia válida
+            this.isValid = false;
+            this.licenseData = null;
+            try { await this.lockApp(true); } catch (_) {}
         }
     }
 
@@ -338,18 +363,7 @@ class LicenseManager {
     }
 
     async lockApp(force = false) {
-        if (!force) {
-            try {
-                const users = await db.getAllUsers();
-                const hasRealAdmin = users.some(u => u.role === 'admin' && u.nombre !== 'Jefe (Rescate)');
-                if (!hasRealAdmin) {
-                    console.log('LicenseManager: Instalación limpia detectada, omitiendo bloqueo para mostrar Asistente de Configuración.');
-                    return;
-                }
-            } catch (e) {
-                console.warn('Error checking users in lockApp:', e);
-            }
-        }
+        // Bloqueo siempre activo si no hay licencia/prueba válida
         const lockScreen = document.getElementById('license-overlay');
         if (lockScreen) {
             lockScreen.classList.add('active');

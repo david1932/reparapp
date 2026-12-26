@@ -116,6 +116,51 @@ class SupabaseClient {
     /**
      * Iniciar sesión con email y contraseña
      */
+    // ── Sesión cifrada con safeStorage (DPAPI) en el proceso principal ──
+    _purgeLegacySessionKeys() {
+        try {
+            ['supabase_access_token','supabase_expires_in','supabase_expires_at','supabase_user','supabase_refresh_token']
+                .forEach(k => localStorage.removeItem(k));
+        } catch (_) {}
+    }
+
+    async _writeStoredSession(sess) {
+        try {
+            if (window.api?.secrets?.set) {
+                await window.api.secrets.set('supabase_session', JSON.stringify(sess || {}));
+                this._purgeLegacySessionKeys();
+                return;
+            }
+            localStorage.setItem('supabase_access_token', sess.access_token);
+            localStorage.setItem('supabase_expires_at', String(sess.expires_at || 0));
+            localStorage.setItem('supabase_user', JSON.stringify(sess.user || null));
+            if (sess.refresh_token) localStorage.setItem('supabase_refresh_token', sess.refresh_token);
+        } catch (_) {}
+    }
+
+    async _readStoredSession() {
+        try {
+            if (window.api?.secrets?.get) {
+                const raw = await window.api.secrets.get('supabase_session').catch(() => '');
+                if (raw) {
+                    try { return JSON.parse(raw); } catch (_) { return null; }
+                }
+            }
+            const token = localStorage.getItem('supabase_access_token');
+            if (token) {
+                const legacy = {
+                    access_token: token,
+                    refresh_token: localStorage.getItem('supabase_refresh_token') || null,
+                    expires_at: parseInt(localStorage.getItem('supabase_expires_at') || '0', 10) || 0,
+                    user: JSON.parse(localStorage.getItem('supabase_user') || 'null')
+                };
+                await this._writeStoredSession(legacy);
+                return legacy;
+            }
+        } catch (_) {}
+        return null;
+    }
+
     async signIn(email, password) {
         if (!this.isConfigured) throw new Error(i18n.t('err_supabase_not_configured'));
 
@@ -131,7 +176,7 @@ class SupabaseClient {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error_description || data.msg || i18n.t('err_login'));
 
-        this.saveSession(data);
+        await this.saveSession(data);
         return data;
     }
 
@@ -155,7 +200,7 @@ class SupabaseClient {
 
         // Si autoconfirm está activado, guardamos sesión si viene
         if (data.access_token) {
-            this.saveSession(data);
+            await this.saveSession(data);
         }
 
         return data;
@@ -167,7 +212,8 @@ class SupabaseClient {
     async signOut() {
         if (!this.isConfigured) return;
 
-        const token = localStorage.getItem('supabase_access_token');
+        const storedSession = await this._readStoredSession();
+        const token = storedSession?.access_token || '';
         if (token) {
             try {
                 await fetch(`${this.url}/auth/v1/logout`, {
@@ -183,7 +229,7 @@ class SupabaseClient {
             }
         }
 
-        this.clearSession();
+        await this.clearSession();
     }
 
     /**
@@ -198,10 +244,11 @@ class SupabaseClient {
      * Refresca el token JWT usando el refresh_token
      */
     async refreshSession() {
-        const refreshToken = localStorage.getItem('supabase_refresh_token');
+        const stored = await this._readStoredSession();
+        const refreshToken = stored?.refresh_token;
         if (!refreshToken) {
             console.warn('⚠️ No refresh token available, clearing session');
-            this.clearSession();
+            await this.clearSession();
             return null;
         }
 
@@ -219,25 +266,26 @@ class SupabaseClient {
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({}));
                 console.error('❌ Token refresh failed:', response.status, errorData);
-                this.clearSession();
+                await this.clearSession();
                 return null;
             }
 
             const data = await response.json();
             if (data.access_token) {
                 console.log('✅ Token refreshed successfully');
-                this.saveSession(data);
+                if (!data.refresh_token && stored?.refresh_token) data.refresh_token = stored.refresh_token;
+                await this.saveSession(data);
                 return {
                     access_token: data.access_token,
                     user: data.user
                 };
             }
 
-            this.clearSession();
+            await this.clearSession();
             return null;
         } catch (e) {
             console.error('❌ Token refresh error:', e);
-            this.clearSession();
+            await this.clearSession();
             return null;
         }
     }
@@ -246,48 +294,37 @@ class SupabaseClient {
      * Obtener sesión actual (valida expiración, auto-refresca si es necesario)
      */
     async getSession() {
-        const token = localStorage.getItem('supabase_access_token');
-        if (!token) return null;
+        const stored = await this._readStoredSession();
+        if (!stored || !stored.access_token) return null;
 
-        const expiresAt = parseInt(localStorage.getItem('supabase_expires_at') || '0');
+        const expiresAt = Number(stored.expires_at || 0);
         const now = Date.now() / 1000;
-
-        // Si el token expira en menos de 60 segundos o ya expiró, refrescar
-        if (now > expiresAt - 60) {
+        if (expiresAt && now > expiresAt - 60) {
             console.log('⏰ Token expired or expiring soon, attempting refresh...');
             return await this.refreshSession();
         }
 
         return {
-            access_token: token,
-            user: JSON.parse(localStorage.getItem('supabase_user') || 'null')
+            access_token: stored.access_token,
+            user: stored.user || null
         };
     }
 
-    /**
-     * Guardar sesión en local
-     */
-    saveSession(data) {
-        if (data.access_token) {
-            localStorage.setItem('supabase_access_token', data.access_token);
-            localStorage.setItem('supabase_expires_in', data.expires_in);
-            localStorage.setItem('supabase_expires_at', Math.floor(Date.now() / 1000) + data.expires_in);
-            localStorage.setItem('supabase_user', JSON.stringify(data.user));
-            if (data.refresh_token) {
-                localStorage.setItem('supabase_refresh_token', data.refresh_token);
-            }
-        }
+    async saveSession(data) {
+        if (!data || !data.access_token) return;
+        const prev = await this._readStoredSession().catch(() => null);
+        const sess = {
+            access_token: data.access_token,
+            refresh_token: data.refresh_token || prev?.refresh_token || null,
+            expires_at: Math.floor(Date.now() / 1000) + (Number(data.expires_in) || 3600),
+            user: data.user || prev?.user || null
+        };
+        await this._writeStoredSession(sess);
     }
 
-    /**
-     * Limpiar sesión
-     */
-    clearSession() {
-        localStorage.removeItem('supabase_access_token');
-        localStorage.removeItem('supabase_expires_in');
-        localStorage.removeItem('supabase_expires_at');
-        localStorage.removeItem('supabase_user');
-        localStorage.removeItem('supabase_refresh_token');
+    async clearSession() {
+        await this._writeStoredSession({});
+        this._purgeLegacySessionKeys();
     }
 
     // ==================== CLIENTES ====================
@@ -302,8 +339,6 @@ class SupabaseClient {
     buildLicenseFilter(licenseKey) {
         if (!licenseKey) return '';
         const keys = new Set([licenseKey]);
-        keys.add('REDACTED_TENANT_KEY');
-        keys.add('REDACTED_OWNER_TOKEN');
         const clauses = Array.from(keys).map(k => `licencia_key.eq.${encodeURIComponent(k)}`);
         clauses.push('licencia_key.is.null');
         return `&or=(${clauses.join(',')})`;
@@ -614,6 +649,60 @@ class SupabaseClient {
             console.error('Failed to delete sucursal from cloud:', e);
             return false;
         }
+    }
+
+    // ==================== APP_CONFIG (configuración global por licencia) ====================
+
+    async getAppConfig(licenseKey) {
+        if (!licenseKey) return null;
+        try {
+            const rows = await this.request(`app_config?licencia_key=eq.${encodeURIComponent(licenseKey)}&select=*`);
+            return Array.isArray(rows) && rows.length ? rows[0] : null;
+        } catch (e) {
+            console.warn('getAppConfig error:', e);
+            return null;
+        }
+    }
+
+    async saveAppConfig(licenseKey, prefs) {
+        if (!licenseKey) return null;
+        const payload = {
+            licencia_key: licenseKey,
+            prefs: prefs || {},
+            updated_at: Date.now()
+        };
+        try {
+            const result = await this.request('app_config', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(payload)
+            });
+            return result ? result[0] : null;
+        } catch (e) {
+            console.warn('saveAppConfig error:', e);
+            return null;
+        }
+    }
+
+    async getCloudStatus(licenseKey, sucursalId) {
+        const result = {};
+        const tables = [
+            'clientes', 'reparaciones', 'facturas', 'reminders', 'citas',
+            'gastos', 'ingresos', 'stock_items', 'stock_movements', 'proveedores',
+            'caja_sessions', 'caja_movimientos', 'users', 'fiscal_periods', 'stock_reservations'
+        ];
+        if (!licenseKey || !sucursalId) return result;
+        await Promise.all(tables.map(async (table) => {
+            try {
+                const rows = await this.request(
+                    `${table}?licencia_key=eq.${encodeURIComponent(licenseKey)}&sucursal_id=eq.${encodeURIComponent(sucursalId)}&select=id`
+                );
+                result[table] = Array.isArray(rows) ? rows.length : 0;
+            } catch (e) {
+                result[table] = 0;
+            }
+        }));
+        return result;
     }
 
     // ==================== CAJA SESSIONS ====================

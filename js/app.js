@@ -3,6 +3,28 @@
  * Punto de entrada y coordinación general
  */
 
+// Oculta la UI normal desde el primer instante si el asistente va a mostrarse
+// (primera instalación, sesión de rescate o ?wizard=1 / force_setup_wizard),
+// evitando que se vea la app normal antes de que aparezca el wizard.
+(function markWizardPending() {
+    try {
+        const params = new URLSearchParams(window.location.search || '');
+        const forced = params.get('wizard') === '1' || localStorage.getItem('force_setup_wizard') === '1';
+        let rescue = false;
+        const session = localStorage.getItem('employee_session');
+        if (session) {
+            try {
+                const u = JSON.parse(session);
+                rescue = u.nombre === 'Jefe (Rescate)' && u.pin === '1234';
+            } catch (_) { /* noop */ }
+        }
+        const done = localStorage.getItem('onboarding_completed') === 'true';
+        if (forced || rescue || !done) {
+            document.documentElement.classList.add('wizard-pending');
+        }
+    } catch (_) { /* noop */ }
+})();
+
 class App {
     constructor() {
         this.deleteCallback = null;
@@ -36,6 +58,7 @@ class App {
 
             // Inicializar base de datos
             await db.init();
+            try { if (typeof db.migrateUserPins === 'function') await db.migrateUserPins(); } catch (e) { console.warn('migrateUserPins:', e.message); }
 
             // Cargar Moneda Global y Tasa de Impuestos
             window.app_currency = await db.getConfig('app_currency') || 'EUR';
@@ -76,6 +99,10 @@ class App {
                     }
                 }
             }
+
+            // Mostrar el asistente cuanto antes si es primera instalación / rescate / forzado
+            // (antes de las tareas lentas de sincronización y carga de UIs)
+            await this.checkSetupWizard();
 
             // Inicializar sincronización local
             if (typeof fileSync !== 'undefined') {
@@ -127,9 +154,6 @@ class App {
 
             // Renderizar dashboard inicial
             await this.renderDashboard();
-
-            // VERIFICAR SETUP WIZARD (Si es usuario rescate)
-            this.checkSetupWizard();
 
             // Actualizar estado de sync
             syncManager.updateLastSyncDisplay();
@@ -1367,22 +1391,59 @@ class App {
     }
 
     /**
-     * Verifica si el usuario actual es el de rescate y muestra el asistente
+     * Muestra el wizard de instalación si es el usuario de rescate o si el
+     * onboarding aún no se ha completado (primera instalación).
      */
     async checkSetupWizard() {
+        if (this._wizardScheduled) return;
+        let isRescue = false;
+        let onboardingDone = false;
+        try {
+            onboardingDone = localStorage.getItem('onboarding_completed') === 'true'
+                || (await db.getConfig('onboarding_completed').catch(() => 'false')) === 'true';
+        } catch (_) { /* noop */ }
+
         const session = localStorage.getItem('employee_session');
         if (session) {
             try {
                 const user = JSON.parse(session);
                 // Si el nombre es el de rescate y no hay otros administradores reales
                 if (user.nombre === 'Jefe (Rescate)' && user.pin === '1234') {
-                    if (window.setupWizard) {
-                        setTimeout(() => setupWizard.show(), 1000); // Dar tiempo a que cargue todo
-                    }
+                    isRescue = true;
                 }
             } catch (e) {
                 console.error('Error checking wizard session', e);
             }
+        }
+
+        let forceWizard = false;
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            if (params.get('wizard') === '1') {
+                forceWizard = true;
+                // Quitar ?wizard=1 de la URL para que un reload tras finalizar no reabra el asistente
+                try {
+                    params.delete('wizard');
+                    const qs = params.toString();
+                    window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+                } catch (_) { /* noop */ }
+            }
+            if (localStorage.getItem('force_setup_wizard') === '1') forceWizard = true;
+        } catch (_) { /* noop */ }
+
+        // Como si fuera la primera instalación: sin onboarding completado se muestra el wizard
+        if (isRescue || forceWizard || !onboardingDone) {
+            if (window.setupWizard) {
+                this._wizardScheduled = true;
+                setTimeout(() => {
+                    this._wizardScheduled = false;
+                    setupWizard.show();
+                }, 30);
+            } else {
+                document.documentElement.classList.remove('wizard-pending');
+            }
+        } else {
+            document.documentElement.classList.remove('wizard-pending');
         }
     }
 
@@ -1421,7 +1482,7 @@ document.addEventListener('DOMContentLoaded', () => {
     app.init();
 
     // NUCLEAR FIX: Move modals to body to prevent nesting issues
-    const modals = ['modal-reparacion', 'modal-factura', 'modal-cliente', 'modal-confirm', 'modal-producto', 'modal-cita', 'modal-ingreso', 'modal-gasto'];
+    const modals = ['modal-reparacion', 'modal-factura', 'modal-cliente', 'modal-confirm', 'modal-producto', 'modal-cita', 'modal-ingreso', 'modal-gasto', 'setup-wizard-overlay'];
     modals.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
