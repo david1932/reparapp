@@ -7,6 +7,7 @@ class PlansUI {
         this.overlay = null;
         this.showPlans = false;
         this.isAnnual = false;
+        this.selectedPlanId = 'BASIC_2_1';
         this._expanded = new Set();
     }
 
@@ -280,29 +281,36 @@ class PlansUI {
                 </div>`;
         }).join('');
 
-        const plansHtml = plans.map(p => `
-            <div class="plans-card ${p.recommended ? 'recommended' : ''}">
-                ${p.recommended ? '<div class="rec">RECOMENDADO</div>' : ''}
-                <div class="plans-card-title"><span class="plans-dot"></span>${esc(p.title)}</div>
-                <div class="plans-card-sub">${esc(p.subtitle)}</div>
-                <div class="plans-price-row">
-                    <span class="plans-price">${this.isAnnual ? p.annual : p.monthly}</span>
+        const selectedPlan = plans.find(p => p.id === this.selectedPlanId) || plans.find(p => p.recommended) || plans[0];
+        this.selectedPlanId = selectedPlan.id;
+        const planTabsHtml = plans.map(p => `
+            <button type="button" class="plans-tab ${p.id === selectedPlan.id ? 'active' : ''}" data-plan-select="${p.id}">
+                <span class="plans-tab-name">${esc(p.title)}</span>
+                ${p.recommended ? '<span class="plans-tab-rec">RECOMENDADO</span>' : ''}
+            </button>`).join('');
+        const planDetailHtml = `
+            <div class="plans-card plans-detail ${selectedPlan.recommended ? 'recommended' : ''}">
+                ${selectedPlan.recommended ? '<div class="rec">RECOMENDADO</div>' : ''}
+                <div class="plans-card-title"><span class="plans-dot"></span>${esc(selectedPlan.title)}</div>
+                <div class="plans-card-sub">${esc(selectedPlan.subtitle)}</div>
+                <div class="plans-price-row plans-detail-price-row">
+                    <span class="plans-price">${this.isAnnual ? selectedPlan.annual : selectedPlan.monthly}</span>
                     <span class="plans-period">${this.isAnnual ? '/año' : '/mes'}</span>
                 </div>
                 <div class="plans-scale">
                     <div class="plans-scale-item">
-                        <div class="num">${p.devices}</div>
-                        <div class="lbl">${p.devices === 1 ? 'Dispositivo' : 'Dispositivos'}</div>
+                        <div class="num">${selectedPlan.devices}</div>
+                        <div class="lbl">${selectedPlan.devices === 1 ? 'Dispositivo' : 'Dispositivos'}</div>
                     </div>
                     <div class="plans-scale-sep"></div>
                     <div class="plans-scale-item">
-                        <div class="num">${p.branches}</div>
-                        <div class="lbl">${p.branches === 1 ? 'Sucursal' : 'Sucursales'}</div>
+                        <div class="num">${selectedPlan.branches}</div>
+                        <div class="lbl">${selectedPlan.branches === 1 ? 'Sucursal' : 'Sucursales'}</div>
                     </div>
                 </div>
                 <div class="plans-allfeatures">✅ ✨ SIN LIMITACIONES</div>
-                <button type="button" class="btn btn-primary plans-start-btn" data-plan-id="${p.id}">Empezar ahora</button>
-            </div>`).join('');
+                <button type="button" class="btn btn-primary plans-start-btn" data-plan-id="${selectedPlan.id}">Empezar ahora</button>
+            </div>`;
 
         const customBody = encodeURIComponent(
             'Hola equipo de ReparApp Premium,\n\nEstoy interesado en un Plan Personalizado. Mi negocio requiere:\n' +
@@ -356,14 +364,12 @@ class PlansUI {
                     <span class="${this.isAnnual ? 'active' : ''}">Anual (-20%)</span>
                 </div>
 
-                <div class="plans-grid">${plansHtml}</div>
+                <div class="plans-tabs">${planTabsHtml}</div>
+                ${planDetailHtml}
 
-                <div class="plans-custom-card">
-                    <div class="plans-card-title"><span class="plans-dot"></span>Plan Personalizado</div>
-                    <div class="plans-card-sub">A la medida de tu gran empresa o franquicia</div>
-                    <div class="plans-custom-q">¿Necesitas más dispositivos o sucursales?</div>
-                    <p>Si tu negocio requiere una infraestructura superior a la del plan Enterprise (más de 8 dispositivos o 4 sucursales), diseñamos una solución exclusiva con soporte prioritario y sincronización de alto rendimiento.</p>
-                    <button type="button" class="btn btn-primary" id="plans-custom-btn" style="width:100%;">✉️ Soporte Premium</button>
+                <div class="plans-custom-inline">
+                    <span>¿Necesitas más de 8 dispositivos o 4 sucursales? Diseñamos una solución exclusiva con soporte prioritario.</span>
+                    <button type="button" class="plans-link-btn" id="plans-custom-btn">Plan Personalizado</button>
                 </div>
 
                 <p class="plans-disclaimer">* Acceso total al software SIN LIMITACIONES.<br>Solo varía el número de dispositivos y sucursales.<br>* Precios con actualizaciones gratuitas incluidas.</p>
@@ -389,6 +395,14 @@ class PlansUI {
         const toggleBtn = body.querySelector('#plans-toggle-danger');
         if (section) section.style.display = this.showPlans ? 'block' : 'none';
         if (toggleBtn) toggleBtn.textContent = this.showPlans ? 'OCULTAR PLANES' : 'VER PLANES';
+
+        // Selector de plan (4 tarjetas → una sola ventana grande de detalle)
+        body.querySelectorAll('[data-plan-select]').forEach(el => {
+            el.addEventListener('click', () => {
+                this.selectedPlanId = el.dataset.planSelect;
+                this.render(info, branchCount);
+            });
+        });
 
         // Mensual / Anual
         body.querySelector('#plans-billing-toggle')?.addEventListener('click', () => {
