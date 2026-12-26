@@ -3570,3 +3570,12 @@ html {
 body {
     font-size: calc(14px * var(--app-text-scale, 1)) !important;
 }
+
+/* TPV: carrito más ancho en ventanas estrechas */
+@media (max-width: 900px) {
+    #view-pos .pos-cart-area {
+        flex-basis: 380px !important;
+        width: 380px !important;
+        min-width: 380px !important;
+    }
+}

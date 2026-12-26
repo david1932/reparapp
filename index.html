@@ -1597,12 +1597,12 @@
 
             <!-- Right: Cart & Actions -->
             <div class="pos-cart-area"
-                style="width: 350px; background: var(--bg-secondary); display: flex; flex-direction: column; height: 100%;">
+                style="flex: 0 0 clamp(430px, 38vw, 520px); width: clamp(430px, 38vw, 520px); min-width: 430px; max-width: 55%; background: var(--bg-secondary); display: flex; flex-direction: column; height: 100%; border-left: 1px solid var(--border-color); box-shadow: -6px 0 24px rgba(0,0,0,0.35);">
 
                 <!-- Cart Header -->
                 <div
-                    style="padding: 15px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
-                    <h3 style="margin: 0;" data-i18n="pos_ticket_title">Ticket Actual</h3>
+                    style="padding: 18px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="margin: 0; font-size: 1.18rem;" data-i18n="pos_ticket_title">Ticket Actual</h3>
                     <button id="btn-pos-clear" class="btn btn-sm"
                         style="color: var(--danger); background: rgba(255, 71, 87, 0.1);">
                         <span data-i18n="pos_btn_clear">🗑️ Limpiar</span>
@@ -1610,7 +1610,7 @@
                 </div>
 
                 <!-- Cart Items -->
-                <div id="pos-cart-items" style="flex: 1; overflow-y: auto; padding: 10px;">
+                <div id="pos-cart-items" style="flex: 1; overflow-y: auto; padding: 14px;">
                     <!-- Items injected here -->
                     <div id="pos-empty-cart" style="text-align: center; color: var(--text-muted); padding-top: 50px;">
                         <p data-i18n="pos_empty_cart">Rejilla vacía</p>
@@ -1618,7 +1618,7 @@
                 </div>
 
                 <!-- Cart Footer (Totals & Pay) -->
-                <div style="padding: 20px; background: var(--bg-card); border-top: 1px solid var(--border-color);">
+                <div style="padding: 22px 24px; background: var(--bg-card); border-top: 1px solid var(--border-color);">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; color: var(--text-secondary);">
                         <span data-i18n="pos_subtotal">Subtotal</span>
                         <span id="pos-total-subtotal">0.00 €</span>
@@ -1635,13 +1635,13 @@
                             <span id="pos-discount-amount" style="color:var(--text-secondary);min-width:55px;text-align:right;">0.00 €</span>
                         </div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.5rem; font-weight: bold; color: var(--electric-cyan);">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.7rem; font-weight: bold; color: var(--electric-cyan);">
                         <span data-i18n="pos_total">TOTAL</span>
                         <span id="pos-total-total">0.00 €</span>
                     </div>
 
                     <button id="btn-pos-pay" class="btn btn-primary"
-                        style="width: 100%; padding: 15px; font-size: 1.1rem; justify-content: center;">
+                        style="width: 100%; padding: 17px; font-size: 1.18rem; justify-content: center;">
                         <span data-i18n="pos_btn_pay">💳 Cobrar / Finalizar</span>
                     </button>
                 </div>
