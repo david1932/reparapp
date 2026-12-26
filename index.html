@@ -109,18 +109,6 @@
                     <span data-i18n="nav_facturas">Facturas</span>
                     <span class="nav-info-icon" data-view="facturas" title="Ver total">ℹ️</span>
                 </a>
-                <a href="#" class="nav-item" data-view="inventory">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path
-                            d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-                        </path>
-                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                        <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                    </svg>
-                    <span data-i18n="nav_inventario">Inventario</span>
-                    <span class="nav-info-icon" data-view="inventory" title="Ver total">ℹ️</span>
-                </a>
                 <a href="#" class="nav-item" data-view="citas">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
@@ -131,22 +119,6 @@
                     </svg>
                     <span data-i18n="nav_citas">Citas</span>
                 </a>
-                <a href="#" class="nav-item" data-view="ia">
-                    <span class="nav-icon">🤖</span>
-                    <span>IA</span>
-                </a>
-                <a href="#" class="nav-item" data-view="reclamaciones">
-                    <span class="nav-icon">🛡️</span>
-                    <span>Reclamaciones</span>
-                </a>
-                <a href="#" class="nav-item" data-view="insights">
-                    <span class="nav-icon">💡</span>
-                    <span>Insights</span>
-                </a>
-                <a href="#" class="nav-item" data-view="caja">
-                    <span class="nav-icon">💰</span>
-                    <span>Caja</span>
-                </a>
                 <a href="#" class="nav-item" data-view="pos">
                     <span class="nav-icon">🛒</span>
                     <span data-i18n="nav_pos">Caja / TPV</span>
@@ -156,10 +128,6 @@
                     <span class="nav-icon">💼</span>
                     <span data-i18n="nav_gestor">Gestor</span>
                     <span style="font-size: 10px; margin-left: 5px;">🔒</span>
-                </a>
-                <a href="#" class="nav-item" data-view="sync-center">
-                    <span class="nav-icon">☁️</span>
-                    <span>Centro Sync</span>
                 </a>
                 <a href="#" class="nav-item" data-view="settings">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -385,9 +353,9 @@
                                 <div class="action-icon orange">📄</div>
                                 <span data-i18n="btn_new_invoice">Nueva Factura</span>
                             </button>
-                            <button class="action-card" onclick="navigation.navigateTo('pos')">
-                                <div class="action-icon cyan">🛒</div>
-                                <span data-i18n="nav_pos">TPV / Venta</span>
+                            <button class="action-card" onclick="navigation.navigateTo('caja')">
+                                <div class="action-icon cyan">💰</div>
+                                <span>Caja</span>
                             </button>
                             <button class="action-card" onclick="appointmentsUI.openModal()">
                                 <div class="action-icon orange">📅</div>
@@ -412,6 +380,22 @@
                             <button class="action-card" onclick="navigation.navigateTo('inventory')">
                                 <div class="action-icon blue">📦</div>
                                 <span data-i18n="nav_inventario">Inventario</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('ia')">
+                                <div class="action-icon purple">🤖</div>
+                                <span>IA</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('reclamaciones')">
+                                <div class="action-icon blue">🛡️</div>
+                                <span>Reclamaciones</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('insights')">
+                                <div class="action-icon orange">💡</div>
+                                <span>Insights</span>
+                            </button>
+                            <button class="action-card" onclick="navigation.navigateTo('sync-center')">
+                                <div class="action-icon cyan">☁️</div>
+                                <span>Centro Sync</span>
                             </button>
                         </div>
                     </div>
