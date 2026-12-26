@@ -323,6 +323,10 @@
                     <!-- Quick Actions -->
                     <div class="glass-panel animate-enter animate-delay-2" style="padding: 16px; margin-top: 12px;">
                         <div class="quick-actions-grid" style="grid-template-columns: repeat(5, 1fr); gap: 10px;">
+                            <button class="action-card" onclick="clientsUI.openModal()">
+                                <div class="action-icon purple">👥</div>
+                                <span data-i18n="btn_new_client">Nuevo Cliente</span>
+                            </button>
                             <button class="action-card" onclick="repairsUI.openModal()">
                                 <div class="action-icon blue">🔧</div>
                                 <span data-i18n="btn_new_repair">Nueva Reparación</span>
@@ -331,21 +335,13 @@
                                 <div class="action-icon orange">📄</div>
                                 <span data-i18n="btn_new_invoice">Nueva Factura</span>
                             </button>
-                            <button class="action-card" onclick="clientsUI.openModal()">
-                                <div class="action-icon purple">👥</div>
-                                <span data-i18n="btn_new_client">Nuevo Cliente</span>
-                            </button>
-                            <button class="action-card" onclick="navigation.navigateTo('caja')">
-                                <div class="action-icon cyan">💰</div>
-                                <span>Caja</span>
+                            <button class="action-card" onclick="navigation.navigateTo('presupuestos')">
+                                <div class="action-icon blue">📋</div>
+                                <span>Presupuestos</span>
                             </button>
                             <button class="action-card" onclick="appointmentsUI.openModal()">
                                 <div class="action-icon orange">📅</div>
                                 <span data-i18n="btn_new_appointment">Nueva Cita</span>
-                            </button>
-                            <button class="action-card" onclick="navigation.navigateTo('presupuestos')">
-                                <div class="action-icon blue">📋</div>
-                                <span>Presupuestos</span>
                             </button>
                             <button class="action-card" onclick="navigation.navigateTo('inventory')">
                                 <div class="action-icon blue">📦</div>
@@ -359,17 +355,21 @@
                                 <div class="action-icon purple">🤝</div>
                                 <span>Proveedores</span>
                             </button>
+                            <button class="action-card" onclick="navigation.navigateTo('reclamaciones')">
+                                <div class="action-icon blue">🛡️</div>
+                                <span>Reclamaciones</span>
+                            </button>
                             <button class="action-card" onclick="navigation.navigateTo('recordatorios')">
                                 <div class="action-icon orange">⏰</div>
                                 <span>Recordatorios</span>
                             </button>
+                            <button class="action-card" onclick="navigation.navigateTo('caja')">
+                                <div class="action-icon cyan">💰</div>
+                                <span>Caja</span>
+                            </button>
                             <button class="action-card" onclick="navigation.navigateTo('stats')">
                                 <div class="action-icon cyan">📊</div>
                                 <span>Estadísticas</span>
-                            </button>
-                            <button class="action-card" onclick="navigation.navigateTo('reclamaciones')">
-                                <div class="action-icon blue">🛡️</div>
-                                <span>Reclamaciones</span>
                             </button>
                             <button class="action-card" onclick="navigation.navigateTo('ia')">
                                 <div class="action-icon purple">🤖</div>
