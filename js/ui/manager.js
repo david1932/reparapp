@@ -220,7 +220,7 @@ class ManagerUI {
         });
         document.getElementById('btn-add-bien-tab')?.addEventListener('click', () => this.openFixedAssetsModal());
         const savedTab = localStorage.getItem('gestor_active_tab');
-        if (savedTab && ['trimestres','ingresos','gastos','bienes'].includes(savedTab)) this.setGestorTab(savedTab);
+        this.setGestorTab(savedTab && ['trimestres','ingresos','gastos','bienes'].includes(savedTab) ? savedTab : 'trimestres');
 
         // Add Concept Row
         document.getElementById('btn-add-concepto-row')?.addEventListener('click', () => {
@@ -344,10 +344,11 @@ class ManagerUI {
         document.querySelectorAll('.gestor-tab').forEach(btn => {
             const active = btn.dataset.gtab === target;
             btn.classList.toggle('active', active);
-            btn.style.borderBottomColor = active ? 'var(--cyber-cyan)' : 'transparent';
-            btn.style.color = active ? 'var(--cyber-cyan)' : 'var(--text-secondary)';
+            btn.style.borderBottomColor = active ? '#ffffff' : 'transparent';
+            btn.style.color = active ? '#000000' : 'var(--text-secondary)';
             btn.style.fontWeight = active ? '800' : '700';
-            btn.style.background = active ? 'rgba(0,240,255,0.06)' : 'transparent';
+            btn.style.background = active ? '#ffffff' : 'transparent';
+            btn.style.boxShadow = active ? '0 0 12px rgba(255,255,255,0.35)' : 'none';
         });
         document.querySelectorAll('.gestor-tab-panel').forEach(panel => {
             panel.style.display = panel.id === `gestor-tab-${target}` ? 'block' : 'none';
@@ -362,10 +363,11 @@ class ManagerUI {
         const active = annual ? 'Anual' : String(this.currentQuarter || '1T');
         document.querySelectorAll('#gestor-period-chips .period-chip').forEach(chip => {
             const selected = chip.dataset.period === active;
-            chip.style.background = selected ? 'rgba(0,240,255,0.18)' : '#1A1A2E';
-            chip.style.borderColor = selected ? 'var(--cyber-cyan)' : 'rgba(0,240,255,0.25)';
-            chip.style.color = selected ? 'var(--cyber-cyan)' : '#fff';
-            chip.style.boxShadow = selected ? '0 0 10px rgba(0,240,255,0.25)' : 'none';
+            chip.style.background = selected ? '#ffffff' : '#1A1A2E';
+            chip.style.borderColor = selected ? '#ffffff' : 'rgba(0,240,255,0.25)';
+            chip.style.color = selected ? '#000000' : '#fff';
+            chip.style.fontWeight = selected ? '800' : '700';
+            chip.style.boxShadow = selected ? '0 0 10px rgba(255,255,255,0.35)' : 'none';
         });
     }
 
