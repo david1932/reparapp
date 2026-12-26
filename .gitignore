@@ -28,3 +28,6 @@ Reparappantigua.json
 *.p12
 
 backup_reparalo.zip
+
+google_oauth_secret.txt
+master_key.dpapi

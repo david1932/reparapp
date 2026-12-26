@@ -7,7 +7,15 @@ const path = require('path');
 const fs = require('fs');
 
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
-const DEFAULT_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+function _loadDefaultClientSecret() {
+    if (process.env.GOOGLE_CLIENT_SECRET) return process.env.GOOGLE_CLIENT_SECRET;
+    try {
+        const p = path.join(__dirname, '..', '..', 'google_oauth_secret.txt');
+        if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8').trim();
+    } catch (_) { /* noop */ }
+    return '';
+}
+const DEFAULT_CLIENT_SECRET = _loadDefaultClientSecret();
 
 function base64URLEncode(buf) {
     return buf.toString('base64')
