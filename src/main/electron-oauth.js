@@ -24,7 +24,7 @@ function _loadDefaultClientSecret() {
     } catch (_) { /* noop */ }
     return '';
 }
-const DEFAULT_CLIENT_SECRET = _loadDefaultClientSecret();
+// El secreto se carga en tiempo de ejecución (DPAPI/userData) para no depender del orden de inicialización
 
 function base64URLEncode(buf) {
     return buf.toString('base64')
@@ -169,7 +169,7 @@ async function authenticate(clientId, scope, clientSecret) {
             postToGoogle(TOKEN_ENDPOINT, {
                 code: authCode,
                 client_id: clientId,
-                client_secret: clientSecret || DEFAULT_CLIENT_SECRET,
+                client_secret: clientSecret || _loadDefaultClientSecret(),
                 redirect_uri: redirectUri,
                 grant_type: 'authorization_code',
                 code_verifier: codeVerifier
@@ -311,7 +311,8 @@ async function refreshToken(clientId, refreshToken, clientSecret) {
         refresh_token: refreshToken,
         grant_type: 'refresh_token'
     };
-    if (clientSecret) body.client_secret = clientSecret;
+    const sec = clientSecret || _loadDefaultClientSecret();
+    if (sec) body.client_secret = sec;
     const data = await postToGoogle(TOKEN_ENDPOINT, body);
     return data;
 }
