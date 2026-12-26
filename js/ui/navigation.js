@@ -184,6 +184,11 @@ class Navigation {
      * Navega a una vista específica
      */
     navigateTo(viewName, params = null) {
+        if (viewName === 'insights') {
+            this.navigateTo('stats');
+            setTimeout(() => { if (window.statsUI) window.statsUI.switchStatsTab('insights'); }, 120);
+            return;
+        }
         if (!this.views.includes(viewName)) {
             console.error(`View '${viewName}' not found`);
             return;
@@ -307,8 +312,9 @@ class Navigation {
                 if (window.aiUI && typeof window.aiUI.render === 'function') window.aiUI.render();
                 break;
             case 'insights':
-                if (typeof insightsUI !== 'undefined') {
-                    insightsUI.render();
+                if (typeof statsUI !== 'undefined') {
+                    statsUI.renderFullPage();
+                    setTimeout(() => statsUI.switchStatsTab('insights'), 120);
                 }
                 break;
             case 'presupuestos':

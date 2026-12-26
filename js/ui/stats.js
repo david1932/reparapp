@@ -470,6 +470,12 @@ class StatsUI {
             </header>
             <div class="content-body" style="padding: var(--spacing-lg);">
 
+                <div style="display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid var(--border-color); padding-bottom:10px;">
+                    <button type="button" class="btn btn-primary" id="stats-tab-btn-stats" onclick="window.statsUI && window.statsUI.switchStatsTab('stats')">Estadísticas</button>
+                    <button type="button" class="btn btn-secondary" id="stats-tab-btn-insights" onclick="window.statsUI && window.statsUI.switchStatsTab('insights')">Insights</button>
+                </div>
+
+                <div id="stats-tab-panel-stats">
                 <!-- INFORME DE RENDIMIENTO (paridad Android ReportsScreen) -->
                 <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:14px 16px; margin-bottom:20px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -675,6 +681,41 @@ class StatsUI {
                         <p style="color:var(--text-muted); font-size:0.85rem;">${products.length} productos en inventario. ${products.filter(p => p.type !== 'service' && (parseInt(p.stock ?? p.cantidad)||0) <= (parseInt(p.minStock ?? p.stock_minimo)||2)).length} bajo mínimos.</p>
                     </div>
                 </div>
+                </div><!-- /stats-tab-panel-stats -->
+
+                <div id="stats-tab-panel-insights" style="display:none;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                        <h2 style="margin:0; font-size:1.2rem;">Smart Insights</h2>
+                        <button type="button" id="btn-export-forecast-csv" class="btn btn-secondary" onclick="window.insightsUI && window.insightsUI.exportForecastCsv()">Exportar CSV</button>
+                    </div>
+                    <div id="insights-cards-container" style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;"></div>
+                    <div class="glass-panel" style="padding:16px;">
+                        <h3 class="section-title" style="margin:0 0 12px;">Pronóstico de Compras</h3>
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+                                <thead>
+                                    <tr style="border-bottom:1px solid var(--border-color); text-align:left;">
+                                        <th style="padding:8px;">Producto</th>
+                                        <th style="padding:8px;">SKU</th>
+                                        <th style="padding:8px; text-align:center;">Stock</th>
+                                        <th style="padding:8px; text-align:center;">Mín.</th>
+                                        <th style="padding:8px; text-align:center;">En Rep.</th>
+                                        <th style="padding:8px; text-align:center;">Comprar</th>
+                                        <th style="padding:8px; text-align:right;">Coste Ud.</th>
+                                        <th style="padding:8px; text-align:right;">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="forecast-table-body"></tbody>
+                            </table>
+                        </div>
+                        <div id="empty-forecast" style="display:none; padding:20px; text-align:center; color:var(--text-muted);">Sin necesidades de compra detectadas.</div>
+                        <div id="forecast-total-summary" style="margin-top:12px; text-align:right; font-weight:700; color:var(--electric-cyan);"></div>
+                    </div>
+                    <div class="glass-panel" style="padding:16px;margin-top:16px;">
+                        <h3 class="section-title" style="margin:0 0 10px;">Pedidos a Proveedores</h3>
+                        <div id="supplier-orders-container"></div>
+                    </div>
+                </div>
             </div>
         `;
 
@@ -693,6 +734,29 @@ class StatsUI {
             this._refreshCharts();
             this.renderRevenueChartForStats(facturas, extraIncome);
         }, 50);
+    }
+
+    async switchStatsTab(tab) {
+        const isInsights = tab === 'insights';
+        const statsPanel = document.getElementById('stats-tab-panel-stats');
+        const insightsPanel = document.getElementById('stats-tab-panel-insights');
+        const btnStats = document.getElementById('stats-tab-btn-stats');
+        const btnInsights = document.getElementById('stats-tab-btn-insights');
+        if (statsPanel) statsPanel.style.display = isInsights ? 'none' : 'block';
+        if (insightsPanel) insightsPanel.style.display = isInsights ? 'block' : 'none';
+        if (btnStats) {
+            btnStats.classList.toggle('btn-primary', !isInsights);
+            btnStats.classList.toggle('btn-secondary', isInsights);
+        }
+        if (btnInsights) {
+            btnInsights.classList.toggle('btn-primary', isInsights);
+            btnInsights.classList.toggle('btn-secondary', !isInsights);
+        }
+        if (isInsights) {
+            try { if (window.insightsUI) await window.insightsUI.render(); } catch (e) { console.error('Error rendering insights tab:', e); }
+        } else {
+            try { this._refreshCharts(); } catch (_) {}
+        }
     }
 
     _esc(v) {
