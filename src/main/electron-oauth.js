@@ -1,4 +1,4 @@
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, app, safeStorage } = require('electron');
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
@@ -10,8 +10,17 @@ const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 function _loadDefaultClientSecret() {
     if (process.env.GOOGLE_CLIENT_SECRET) return process.env.GOOGLE_CLIENT_SECRET;
     try {
-        const p = path.join(__dirname, '..', '..', 'google_oauth_secret.txt');
-        if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8').trim();
+        // Secreto guardado cifrado con DPAPI en userData/secrets.json (nunca en el código ni en el instalador)
+        const f = path.join(app.getPath('userData'), 'secrets.json');
+        if (fs.existsSync(f)) {
+            const data = JSON.parse(fs.readFileSync(f, 'utf8')) || {};
+            const enc = data.google_oauth_client_secret;
+            if (typeof enc === 'string' && enc) {
+                if (safeStorage && safeStorage.isEncryptionAvailable()) {
+                    return safeStorage.decryptString(Buffer.from(enc, 'base64')).trim();
+                }
+            }
+        }
     } catch (_) { /* noop */ }
     return '';
 }
