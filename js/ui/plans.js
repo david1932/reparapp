@@ -328,7 +328,7 @@ class PlansUI {
             <div id="plans-categories">${categoriesHtml}</div>
 
             <button type="button" class="btn btn-primary plans-cta" id="plans-toggle-danger">
-                🚀 VER PLANES
+                VER PLANES
             </button>
 
             <div id="plans-section" style="display:none; margin-top:16px;">
@@ -388,7 +388,7 @@ class PlansUI {
         const section = body.querySelector('#plans-section');
         const toggleBtn = body.querySelector('#plans-toggle-danger');
         if (section) section.style.display = this.showPlans ? 'block' : 'none';
-        if (toggleBtn) toggleBtn.textContent = this.showPlans ? 'OCULTAR PLANES' : '🚀 VER PLANES';
+        if (toggleBtn) toggleBtn.textContent = this.showPlans ? 'OCULTAR PLANES' : 'VER PLANES';
 
         // Mensual / Anual
         body.querySelector('#plans-billing-toggle')?.addEventListener('click', () => {
