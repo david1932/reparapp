@@ -3,6 +3,17 @@ class StatsUI {
         this.charts = {};
         this.followupCandidates = [];
         this.lowStockProducts = [];
+        this._statsDeviceFilter = 'all';
+        this._statsStrategicFilter = '';
+        this._statsIncomeRange = 'week';
+        this._statsShowIncomeDetails = false;
+        this._statsTechFilter = '';
+        this._statsExpandedTechs = new Set();
+        this._fullPageExtraIncome = [];
+        this._fullPageUsers = [];
+        this._fullPageClientNames = {};
+        this._statsStatusChart = null;
+        this._statsIncomeChart = null;
     }
 
     async init() {
@@ -318,14 +329,28 @@ class StatsUI {
         const rawRepItems = await db.getAllReparacionItems ? await db.getAllReparacionItems() : [];
         const rawUsers = await db.getAllUsers ? await db.getAllUsers() : [];
         const inBranch = (arr) => (window.sucursalesUI ? window.sucursalesUI.filterByBranch(arr) : arr).filter(x => x && !x.deleted);
-        this._fullPageReparaciones = inBranch(rawReparaciones);
+        const normDev = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const matchDeviceFilter = (r) => {
+            const f = this._statsDeviceFilter || 'all';
+            if (f === 'all') return true;
+            const d = normDev(r.dispositivo ?? r.tipoDispositivo ?? r.tipo_dispositivo ?? '');
+            if (f === 'movil') return ['movil','mobile','telefono','phone','smartphone'].includes(d);
+            if (f === 'tablet') return ['tablet','tableta'].includes(d);
+            if (f === 'ordenador') return ['ordenador','pc','portatil','computer','laptop'].includes(d);
+            if (f === 'consola') return ['consola','console','videoconsola'].includes(d);
+            if (f === 'otro') return !['movil','mobile','telefono','phone','smartphone','tablet','tableta','ordenador','pc','portatil','computer','laptop','consola','console','videoconsola'].includes(d) || !d;
+            return true;
+        };
+        this._fullPageReparaciones = inBranch(rawReparaciones).filter(matchDeviceFilter);
         this._fullPageFacturas = inBranch(rawFacturas);
         const extraIncome = inBranch(rawExtraIncome);
+        this._fullPageExtraIncome = extraIncome;
         const gastos = inBranch(rawGastos);
         const products = inBranch(rawProducts);
         const clientes = inBranch(rawClientes);
         const repItems = inBranch(rawRepItems);
         const users = rawUsers.filter(u => u && !u.deleted);
+        this._fullPageUsers = users;
         const reparaciones = this._fullPageReparaciones;
         const facturas = this._fullPageFacturas;
 
@@ -411,13 +436,21 @@ class StatsUI {
         const techBI = {};
         reparaciones.forEach(r => {
             const k = techKeyOf(r);
-            if (!techBI[k]) techBI[k] = { name: k, total: 0, completed: 0, active: 0, billed: 0, benefit: 0 };
+            if (!techBI[k]) techBI[k] = { name: k, total: 0, completed: 0, active: 0, billed: 0, benefit: 0, labor: 0, daysSum: 0, daysCount: 0 };
             const t = techBI[k]; t.total++;
             const est = low(r.estado);
-            if (est === 'listo' || est === 'entregado') { t.completed++; t.billed += n(r.precio_final ?? r.precioFinal ?? r.precio ?? 0); t.benefit += n(r.mano_obra ?? r.precio ?? 0); }
+            if (est === 'listo' || est === 'entregado') {
+                t.completed++;
+                t.billed += n(r.precio_final ?? r.precioFinal ?? r.precio ?? 0);
+                t.benefit += n(r.mano_obra ?? r.precio ?? 0);
+                t.labor += n(r.mano_obra ?? r.precio ?? r.precio_final ?? r.precioFinal ?? 0);
+                const st = n(r.fechaEntrada ?? r.fecha_entrada ?? r.fecha_creacion ?? r.fechaCreacion);
+                const en = n(r.fecha_entrega ?? r.fechaEntrega ?? r.fecha_finalizacion ?? r.fechaFinalizacion);
+                if (st && en && en >= st) { t.daysSum += (en - st) / 86400000; t.daysCount++; }
+            }
             if (est !== 'entregado' && est !== 'cancelado') t.active++;
         });
-        const techRowsBI = Object.values(techBI).sort((a, b) => b.total - a.total);
+        const techRowsBI = Object.values(techBI).sort((a, b) => b.total - a.total).map(t => ({ ...t, avgDays: t.daysCount ? t.daysSum / t.daysCount : 0 }));
         const clientNameBI = {}; clientes.forEach(c => { clientNameBI[String(c.id)] = (String(c.nombre || '') + ' ' + String(c.apellido || c.apellidos || '')).trim() || 'Cliente'; });
         const workQueueBI = reparaciones.filter(r => low(r.estado) !== 'entregado' && low(r.estado) !== 'cancelado').sort((a, b) => n(b.fechaEntrada ?? b.fecha_creacion) - n(a.fechaEntrada ?? a.fecha_creacion));
 
@@ -459,6 +492,85 @@ class StatsUI {
 
         const filterStyle = 'font-size:0.8rem; padding:3px 4px; height:30px; border:none; border-bottom:1px solid rgba(255,255,255,0.12); background:transparent; color:#e0e0e0;';
 
+        const deviceTabs = [
+            ['all', 'Todos'], ['movil', 'Móviles'], ['tablet', 'Tablets'],
+            ['ordenador', 'Ordenadores'], ['consola', 'Consolas'], ['otro', 'Otros']
+        ];
+        const deviceTabsHtml = deviceTabs.map(([val, label]) =>
+            `<button type="button" class="btn ${(this._statsDeviceFilter || 'all') === val ? 'btn-primary' : 'btn-secondary'}" onclick="window.statsUI && window.statsUI.switchStatsDeviceFilter('${val}')">${label}</button>`
+        ).join('');
+
+        const strategicOptions = [
+            ['', 'VISIÓN GLOBAL (MODELOS)'], ['pantalla', 'Pantalla'], ['bateria', 'Batería'],
+            ['carga', 'Puerto Carga'], ['placa', 'Placa Base'], ['software', 'Software'],
+            ['hdmi', 'HDMI'], ['limpieza', 'Limpieza']
+        ];
+        const strategicOptionsHtml = strategicOptions.map(([val, label]) =>
+            `<option value="${val}" ${this._statsStrategicFilter === val ? 'selected' : ''}>${label}</option>`
+        ).join('');
+
+        const incomeRanges = [['week', '7 DÍAS'], ['month', '1 MES'], ['year', '1 AÑO'], ['prev_year', 'AÑO ANTERIOR']];
+        const incomeRangeOptionsHtml = incomeRanges.map(([val, label]) =>
+            `<option value="${val}" ${this._statsIncomeRange === val ? 'selected' : ''}>${label}</option>`
+        ).join('');
+
+        const techFilter = this._statsTechFilter || '';
+        const techFilterOptionsHtml = '<option value="">Todos los técnicos</option>' + techRowsBI.map(t =>
+            `<option value="${this._esc(t.name)}" ${techFilter === t.name ? 'selected' : ''}>${this._esc(t.name)}</option>`
+        ).join('');
+        const techRowsDisplay = techFilter ? techRowsBI.filter(t => t.name === techFilter) : techRowsBI;
+        const statusColors = { recibido: '#ffb300', pendiente: '#ffb300', diagnostico: '#9d00ff', en_proceso: '#00a8ff', en_reparacion: '#00d4ff', reparando: '#00d4ff', listo: '#39ff14', entregado: '#00ff99', garantia: '#ff6d00', cancelado: '#ff1744' };
+        const techCardsHtml = techRowsDisplay.length === 0 ? '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.85rem;">Sin técnicos con reparaciones</div>' : techRowsDisplay.map(t => {
+            const expanded = this._statsExpandedTechs.has(t.name);
+            const activeReps = workQueueBI.filter(r => techKeyOf(r) === t.name);
+            const activeHtml = activeReps.length === 0
+                ? '<div style="font-size:0.8rem;color:var(--text-muted);padding:8px 0;">Sin tareas activas</div>'
+                : activeReps.map(r => {
+                    const dev = ((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || r.problema || 'Reparación';
+                    const est = low(r.estado);
+                    const color = statusColors[est] || '#94a3b8';
+                    const start = n(r.fechaEntrada ?? r.fecha_entrada ?? r.fecha_creacion ?? r.fechaCreacion);
+                    const days = start ? Math.max(0, Math.floor((Date.now() - start) / 86400000)) : 0;
+                    const daysLabel = days === 0 ? 'Hoy' : days === 1 ? 'Ayer' : ('Hace ' + days + ' días');
+                    const client = clientNameBI[String(r.cliente_id ?? r.clienteId)] || 'Cliente';
+                    return `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:8px;border:1px solid ${color}44;border-left:4px solid ${color};border-radius:8px;background:rgba(255,255,255,0.025);flex-wrap:wrap;">
+                        <div style="flex:1;min-width:170px;">
+                            <div style="font-weight:700;font-size:0.86rem;">${this._esc(dev)} <span style="font-size:0.72rem;font-weight:600;color:${color};margin-left:6px;text-transform:uppercase;">${this._esc(r.estado || '')}</span></div>
+                            <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:2px;">${this._esc(client)} · ${this._esc(r.problema || r.descripcion || '')}</div>
+                        </div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">${daysLabel}</div>
+                        <button type="button" class="btn btn-secondary" data-stats-reassign="${this._esc(String(r.id || ''))}" style="white-space:nowrap;padding:6px 12px;">Reasignar</button>
+                    </div>`;
+                }).join('');
+            return `<div class="stats-tech-card" data-tech-card="${this._esc(t.name)}" style="border:1px solid var(--border-color);border-radius:10px;background:rgba(255,255,255,0.02);margin-bottom:10px;overflow:hidden;">
+                <button type="button" data-tech-toggle="${this._esc(t.name)}" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;background:transparent;border:none;cursor:pointer;color:inherit;text-align:left;">
+                    <span style="width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--cyber-cyan);background:rgba(0,240,255,0.12);border:1px solid rgba(0,240,255,0.25);flex-shrink:0;">${this._esc((t.name || 'T').charAt(0).toUpperCase())}</span>
+                    <span style="flex:1;min-width:120px;">
+                        <span style="display:block;font-weight:700;font-size:0.9rem;">${this._esc(t.name)}</span>
+                        <span style="display:block;font-size:0.74rem;color:var(--text-secondary);margin-top:2px;">${t.total} reparaciones · ${t.completed} completadas · ${t.active} activas</span>
+                    </span>
+                    <span style="text-align:right;font-size:0.76rem;color:var(--text-secondary);white-space:nowrap;">
+                        <span style="display:block;color:${t.active > 0 ? '#ffb300' : '#39ff14'};font-weight:700;">${t.active} ${t.active === 1 ? 'tarea' : 'tareas'}</span>
+                        <span style="display:block;">Mano obra: ${this.formatCurrency(t.labor)}</span>
+                        <span style="display:block;">Media: ${t.avgDays.toFixed(1)} días</span>
+                    </span>
+                    <span data-tech-arrow="${this._esc(t.name)}" style="color:var(--cyber-cyan);font-size:0.8rem;flex-shrink:0;">${expanded ? '▲' : '▼'}</span>
+                </button>
+                <div data-tech-body="${this._esc(t.name)}" style="display:${expanded ? 'block' : 'none'};padding:0 14px 14px;border-top:1px solid var(--border-color);">
+                    <div style="display:flex;gap:14px;flex-wrap:wrap;padding:10px 0;font-size:0.78rem;color:var(--text-secondary);">
+                        <span>Total: <b style="color:var(--text-primary);">${t.total}</b></span>
+                        <span>Completadas: <b style="color:var(--status-completed);">${t.completed}</b></span>
+                        <span>Activas: <b style="color:var(--status-pending);">${t.active}</b></span>
+                        <span>Facturado: <b style="color:var(--text-primary);">${this.formatCurrency(t.billed)}</b></span>
+                        <span>Mano de obra: <b style="color:var(--text-primary);">${this.formatCurrency(t.labor)}</b></span>
+                        <span>Tiempo medio: <b style="color:var(--text-primary);">${t.avgDays.toFixed(1)} días</b></span>
+                    </div>
+                    ${activeHtml}
+                </div>
+            </div>`;
+        }).join('');
+        const reassignTechOptionsHtml = users.map(u => `<option value="${this._esc(String(u.id || ''))}">${this._esc(u.nombre || u.name || 'Técnico')}</option>`).join('') || '<option value="">Sin técnicos disponibles</option>';
+
         container.innerHTML = `
             <header class="content-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                 <h1 class="page-title">📊 Estadísticas y Reportes</h1>
@@ -476,6 +588,11 @@ class StatsUI {
                 </div>
 
                 <div id="stats-tab-panel-stats">
+                <!-- Filtro por tipo de dispositivo (paridad Android) -->
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
+                    ${deviceTabsHtml}
+                </div>
+
                 <!-- INFORME DE RENDIMIENTO (paridad Android ReportsScreen) -->
                 <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:14px 16px; margin-bottom:20px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -571,7 +688,7 @@ class StatsUI {
                     <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary); margin-bottom:12px;">🛡️ TRAZABILIDAD Y CALIDAD</div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px;">
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">GARANTÍAS ACTIVAS</div><div style="font-size:1.15rem; font-weight:800; color:#00ff99;">${activeWarrantiesBI} equipos</div></div>
-                        <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">TASA DE REENTRADA</div><div style="font-size:1.15rem; font-weight:800; color:${warrantyRatioBI > 0.1 ? '#ff1744' : '#00ff99'};">${(warrantyRatioBI * 100).toFixed(1)}%</div></div>
+                        <div style="background:rgba(255,255,255,.03); border:1px solid ${warrantyRatioBI > 0.05 ? 'rgba(255,23,68,.45)' : 'var(--border-color)'}; border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">TASA DE REENTRADA</div><div style="font-size:1.15rem; font-weight:800; color:${warrantyRatioBI > 0.05 ? '#ff1744' : '#00ff99'};">${(warrantyRatioBI * 100).toFixed(1)}%</div>${warrantyRatioBI > 0.05 ? '<div style="font-size:0.62rem;font-weight:800;color:#ff1744;letter-spacing:.5px;margin-top:2px;">⚠ ALERTA CALIDAD</div>' : ''}</div>
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">REPARACIONES EN GARANTÍA</div><div style="font-size:1.15rem; font-weight:800;">${warrantyRepairsBI}</div></div>
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">PIEZAS POR REPARACIÓN</div><div style="font-size:1.15rem; font-weight:800;">${avgPartsPerRepairBI.toFixed(1)} uds</div></div>
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">VENTA CRUZADA</div><div style="font-size:1.15rem; font-weight:800;">${(crossSalesRatioBI * 100).toFixed(0)}% clientes</div></div>
@@ -579,72 +696,58 @@ class StatsUI {
                     </div>
                 </div>
 
-                <!-- Charts row -->
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px;">
-                    <div style="background:var(--card-bg); border-radius:8px; padding:15px;">
-                        <h3 style="margin:0 0 8px; font-size:0.95rem;">Distribución por tipo de reparación</h3>
-                        <div class="filter-row" style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:10px;">
-                            <div><label style="font-size:0.85rem;color:#c0c0c0;display:block;margin-bottom:4px;">${i18n.t('filter_date') || 'Fechas'}</label>
-                            <select id="filter-stats-periodo" style="${filterStyle};width:100%;">
-                                <option value="today">${i18n.t('period_today') || 'Hoy'}</option>
-                                <option value="7d">${i18n.t('period_7d') || 'Últimos 7 días'}</option>
-                                <option value="30d">${i18n.t('period_30d') || 'Últimos 30 días'}</option>
-                                <option value="all" selected>${i18n.t('period_all') || 'Todo'}</option>
-                                <option value="90d">${i18n.t('period_90d') || 'Últimos 90 días'}</option>
-                                <option value="this_month">${i18n.t('period_this_month') || 'Este mes'}</option>
-                                <option value="prev_month">${i18n.t('period_prev_month') || 'Mes pasado'}</option>
-                                <option value="this_year">${i18n.t('period_this_year') || 'Este año'}</option>
-                            </select></div>
-                            <div><label style="font-size:0.85rem;color:#c0c0c0;display:block;margin-bottom:4px;">${i18n.t('filter_device') || 'Dispositivo'}</label>
-                            <select id="filter-stats-dispositivo" style="${filterStyle};width:100%;">
-                                <option value="">${i18n.t('filter_all_devices') || 'Todos'}</option>
-                                <option value="movil">${i18n.t('rep_type_mobile') || 'Móvil'}</option>
-                                <option value="tablet">${i18n.t('rep_type_tablet') || 'Tablet'}</option>
-                                <option value="ordenador">${i18n.t('rep_type_pc') || 'Ordenador'}</option>
-                                <option value="consola">${i18n.t('rep_type_console') || 'Consola'}</option>
-                                <option value="otro">${i18n.t('rep_type_other') || 'Otro'}</option>
-                            </select></div>
-                            <div><label style="font-size:0.85rem;color:#c0c0c0;display:block;margin-bottom:4px;">${i18n.t('filter_type') || 'Tipo'}</label>
-                            <select id="filter-stats-tipo" style="${filterStyle};width:100%;">
-                                <option value="">${i18n.t('filter_all_types') || 'Todos'}</option>
-                                ${tipoOptions}
-                            </select></div>
-                            <div><label style="font-size:0.85rem;color:#c0c0c0;display:block;margin-bottom:4px;">${i18n.t('filter_technician') || 'Técnico'}</label>
-                            <select id="filter-stats-tecnico" style="${filterStyle};width:100%;">
-                                <option value="">${i18n.t('filter_all_technicians') || 'Todos'}</option>
-
-                            </select></div>
-                        </div>
-                        <div style="height:200px;"><canvas id="stats-chart-status"></canvas></div>
+                <!-- ANÁLISIS ESTRATÉGICO (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                    <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">📊 ANÁLISIS ESTRATÉGICO</div>
+                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
+                        <label style="font-size:0.82rem; color:var(--text-secondary);">¿Qué quieres analizar?</label>
+                        <select id="stats-strategic-filter" class="form-input" style="flex:1; min-width:200px; max-width:360px;">
+                            ${strategicOptionsHtml}
+                        </select>
                     </div>
-                    <div style="background:var(--card-bg); border-radius:8px; padding:15px;">
-                        <h3 style="margin:0 0 10px; font-size:0.95rem;">Ingresos mensuales</h3>
-                        <div style="height:200px;"><canvas id="stats-chart-revenue"></canvas></div>
+                    <div style="position:relative; height:240px;">
+                        <canvas id="stats-chart-status"></canvas>
+                        <div id="stats-strategic-empty" style="display:none; position:absolute; inset:0; align-items:center; justify-content:center; color:var(--text-muted); font-size:0.88rem;">Sin datos para este filtro</div>
+                        <div id="stats-strategic-total" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); text-align:center; pointer-events:none; display:none;">
+                            <div id="stats-strategic-total-num" style="font-size:1.25rem; font-weight:800; color:var(--text-primary);"></div>
+                            <div style="font-size:0.62rem; color:var(--text-muted); letter-spacing:.6px;">TOTAL PERÍODO</div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Technician performance + workload (paridad Android) -->
-                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px; margin-bottom:20px;">
-                    <h3 style="margin:0 0 10px; font-size:0.95rem;">Rendimiento y carga por técnico</h3>
-                    <div style="overflow-x:auto;">
-                    <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
-                        <thead><tr style="border-bottom:1px solid var(--border-color);">
-                            <th style="padding:8px; text-align:left;">Técnico</th>
-                            <th style="padding:8px; text-align:center;">Total</th>
-                            <th style="padding:8px; text-align:center;">Completadas</th>
-                            <th style="padding:8px; text-align:center;">%</th>
-                            <th style="padding:8px; text-align:center;">Activas</th>
-                            <th style="padding:8px; text-align:right;">Facturado</th>
-                        </tr></thead>
-                        <tbody>
-                            ${techRowsBI.map(t => '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:8px;">' + this._esc(t.name) + '</td><td style="padding:8px; text-align:center;">' + t.total + '</td><td style="padding:8px; text-align:center;">' + t.completed + '</td><td style="padding:8px; text-align:center;">' + (t.total ? Math.round(t.completed / t.total * 100) : 0) + '%</td><td style="padding:8px; text-align:center;">' + t.active + '</td><td style="padding:8px; text-align:right;">' + this.formatCurrency(t.billed) + '</td></tr>').join('')}
-                        </tbody>
-                    </table>
+                <!-- FLUJO DE INGRESOS (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+                        <div>
+                            <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px;">📈 FLUJO DE INGRESOS</div>
+                            <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">Facturas y otros ingresos</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                            <select id="stats-income-range" class="form-input" style="width:auto; min-width:140px; padding:6px 10px; font-size:0.82rem;">
+                                ${incomeRangeOptionsHtml}
+                            </select>
+                            <div style="text-align:right;">
+                                <div id="stats-income-total" style="font-size:1.25rem; font-weight:800; color:var(--text-primary);">0,00 €</div>
+                                <div style="font-size:0.62rem; color:var(--text-muted); letter-spacing:.6px;">TOTAL PERÍODO</div>
+                            </div>
+                        </div>
                     </div>
-                    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
-                        <div style="font-size:0.82rem; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">📋 COLA DE TRABAJO (${workQueueBI.length} activas)</div>
-                        ${workQueueBI.length === 0 ? '<div style="font-size:0.82rem; color:var(--text-muted);">Sin reparaciones pendientes</div>' : '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.82rem;"><thead><tr style="border-bottom:1px solid var(--border-color);"><th style="padding:6px; text-align:left;">Cliente</th><th style="padding:6px; text-align:left;">Equipo / Problema</th><th style="padding:6px; text-align:left;">Estado</th><th style="padding:6px; text-align:left;">Técnico</th><th style="padding:6px; text-align:right;">Días</th></tr></thead><tbody>' + workQueueBI.slice(0, 25).map(r => { const dev = (String(r.marca||'') + ' ' + String(r.modelo||'')).trim() || r.problema || 'Reparación'; const days = Math.max(0, Math.floor((Date.now() - n(r.fechaEntrada ?? r.fecha_creacion)) / 86400000)); return '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:6px;">' + this._esc(clientNameBI[String(r.cliente_id ?? r.clienteId)] || 'Cliente') + '</td><td style="padding:6px;">' + this._esc(dev) + '</td><td style="padding:6px;">' + this._esc(r.estado || '') + '</td><td style="padding:6px;">' + this._esc(techKeyOf(r)) + '</td><td style="padding:6px; text-align:right;">' + days + '</td></tr>'; }).join('') + '</tbody></table></div>'}
+                    <div style="position:relative; height:230px;"><canvas id="stats-chart-revenue"></canvas></div>
+                    <div style="text-align:center; margin-top:10px;">
+                        <button type="button" id="btn-stats-income-details" class="btn btn-secondary" style="padding:6px 14px; font-size:0.78rem;">+ DETALLES</button>
                     </div>
+                    <div id="stats-income-details" style="display:none; margin-top:10px; border-top:1px solid var(--border-color); padding-top:10px; max-height:260px; overflow-y:auto;"></div>
+                </div>
+
+                <!-- RENDIMIENTO DEL EQUIPO (paridad Android) -->
+                <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+                        <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px;">👥 RENDIMIENTO DEL EQUIPO</div>
+                        <select id="filter-stats-tecnico" class="form-input" style="width:auto; min-width:190px; padding:6px 10px; font-size:0.82rem;">
+                            ${techFilterOptionsHtml}
+                        </select>
+                    </div>
+                    ${techCardsHtml}
                 </div>
 
                 <!-- Device distribution -->
@@ -682,6 +785,28 @@ class StatsUI {
                     </div>
                 </div>
                 </div><!-- /stats-tab-panel-stats -->
+
+                <!-- Modal reasignar reparación -->
+                <div class="modal-overlay" id="stats-reassign-modal" style="z-index:9500;">
+                    <div class="modal" style="max-width:430px;">
+                        <div class="modal-header">
+                            <h2 class="modal-title" style="margin:0;">Reasignar reparación</h2>
+                            <button type="button" class="modal-close" id="stats-reassign-cancel">×</button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" id="stats-reassign-repair-id">
+                            <p id="stats-reassign-label" style="font-size:0.85rem;color:var(--text-secondary);margin:0 0 12px;"></p>
+                            <label style="display:block;font-size:0.82rem;color:var(--text-secondary);margin-bottom:6px;">Selecciona el nuevo técnico</label>
+                            <select id="stats-reassign-tech" class="form-input" style="width:100%;">
+                                ${reassignTechOptionsHtml}
+                            </select>
+                        </div>
+                        <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid var(--border-color);">
+                            <button type="button" class="btn btn-secondary" id="stats-reassign-cancel-btn">Cancelar</button>
+                            <button type="button" class="btn btn-primary" id="stats-reassign-confirm">Reasignar</button>
+                        </div>
+                    </div>
+                </div>
 
                 <div id="stats-tab-panel-insights" style="display:none;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
@@ -722,17 +847,54 @@ class StatsUI {
         // ── Informe de rendimiento (paridad Android) ──
         this._initReportControls();
 
-        // Wire filter listeners
-        const filterIds = ['filter-stats-dispositivo', 'filter-stats-tipo', 'filter-stats-tecnico', 'filter-stats-periodo'];
-        for (const id of filterIds) {
-            const el = document.getElementById(id);
-            if (el) el.addEventListener('change', () => this._refreshCharts());
-        }
+        // Análisis estratégico
+        document.getElementById('stats-strategic-filter')?.addEventListener('change', (e) => {
+            this._statsStrategicFilter = e.target.value || '';
+            this._renderStrategicChart();
+        });
+        // Flujo de ingresos
+        document.getElementById('stats-income-range')?.addEventListener('change', (e) => {
+            this._statsIncomeRange = e.target.value || 'week';
+            this._renderIncomeFlow();
+        });
+        document.getElementById('btn-stats-income-details')?.addEventListener('click', () => {
+            this._statsShowIncomeDetails = !this._statsShowIncomeDetails;
+            this._renderIncomeFlow();
+        });
+        // Filtro de técnico de la sección Equipo
+        document.getElementById('filter-stats-tecnico')?.addEventListener('change', (e) => {
+            this._statsTechFilter = e.target.value || '';
+            this.renderFullPage();
+        });
+        // Expansión de tarjetas de técnico
+        container.querySelectorAll('[data-tech-toggle]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const name = btn.dataset.techToggle;
+                if (this._statsExpandedTechs.has(name)) this._statsExpandedTechs.delete(name); else this._statsExpandedTechs.add(name);
+                const body = container.querySelector('[data-tech-body="' + CSS.escape(name) + '"]');
+                const arrow = btn.querySelector('[data-tech-arrow]');
+                const open = this._statsExpandedTechs.has(name);
+                if (body) body.style.display = open ? 'block' : 'none';
+                if (arrow) arrow.textContent = open ? '▲' : '▼';
+            });
+        });
+        // Reasignar reparación
+        container.querySelectorAll('[data-stats-reassign]').forEach(btn => {
+            btn.addEventListener('click', () => this._openStatsReassignModal(btn.dataset.statsReassign));
+        });
+        const closeReassignModal = () => document.getElementById('stats-reassign-modal')?.classList.remove('active');
+        document.getElementById('stats-reassign-cancel')?.addEventListener('click', closeReassignModal);
+        document.getElementById('stats-reassign-cancel-btn')?.addEventListener('click', closeReassignModal);
+        document.getElementById('stats-reassign-confirm')?.addEventListener('click', async () => {
+            const repairId = document.getElementById('stats-reassign-repair-id')?.value || '';
+            const techId = document.getElementById('stats-reassign-tech')?.value || '';
+            await this._reassignStatsRepair(repairId, techId);
+        });
 
         // Render charts
         setTimeout(() => {
-            this._refreshCharts();
-            this.renderRevenueChartForStats(facturas, extraIncome);
+            this._renderStrategicChart();
+            this._renderIncomeFlow();
         }, 50);
     }
 
@@ -756,6 +918,186 @@ class StatsUI {
             try { if (window.insightsUI) await window.insightsUI.render(); } catch (e) { console.error('Error rendering insights tab:', e); }
         } else {
             try { this._refreshCharts(); } catch (_) {}
+        }
+    }
+
+    async switchStatsDeviceFilter(type) {
+        this._statsDeviceFilter = type || 'all';
+        await this.renderFullPage();
+    }
+
+    _normalizeStatsText(v) {
+        return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    _renderStrategicChart() {
+        const ctx = document.getElementById('stats-chart-status');
+        if (!ctx) return;
+        if (this._statsStatusChart) { try { this._statsStatusChart.destroy(); } catch (_) {} this._statsStatusChart = null; }
+        const emptyEl = document.getElementById('stats-strategic-empty');
+        const totalEl = document.getElementById('stats-strategic-total');
+        const totalNum = document.getElementById('stats-strategic-total-num');
+        const repairs = this._fullPageReparaciones || [];
+        const q = this._normalizeStatsText(this._statsStrategicFilter);
+        const filtered = !q ? repairs : repairs.filter(r => {
+            const hay = this._normalizeStatsText([r.problema, r.descripcion, r.solucion, r.marca, r.modelo].filter(Boolean).join(' '));
+            return hay.includes(q);
+        });
+        const groups = {};
+        filtered.forEach(r => {
+            const name = (((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || 'Sin modelo');
+            groups[name] = (groups[name] || 0) + 1;
+        });
+        const top = Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 7);
+        const total = filtered.length;
+        if (!top.length) {
+            ctx.style.display = 'none';
+            if (emptyEl) emptyEl.style.display = 'flex';
+            if (totalEl) totalEl.style.display = 'none';
+            return;
+        }
+        ctx.style.display = 'block';
+        if (emptyEl) emptyEl.style.display = 'none';
+        if (totalEl) { totalEl.style.display = 'block'; if (totalNum) totalNum.textContent = String(total); }
+        const colors = ['#00E5FF', '#FFD600', '#FF1744', '#76FF03', '#D500F9', '#64FFDA', '#FF6D00'];
+        this._statsStatusChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: top.map(([name]) => name.length > 18 ? name.slice(0, 18) + '…' : name),
+                datasets: [{ data: top.map(([, count]) => count), backgroundColor: top.map((_, i) => colors[i] || '#94a3b8'), borderWidth: 0 }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, cutout: '62%',
+                plugins: {
+                    legend: { position: 'right', labels: { color: '#a0a0a0', usePointStyle: true, padding: 12, boxWidth: 8 } },
+                    tooltip: { callbacks: { label: (c) => ' ' + c.label + ': ' + c.raw + ' (' + (total ? Math.round(c.raw / total * 100) : 0) + '%)' } }
+                }
+            }
+        });
+    }
+
+    _statsToMillis(v) {
+        if (v === null || v === undefined || v === '') return 0;
+        if (typeof v === 'number') return v;
+        if (/^\d+$/.test(String(v))) return Number(v);
+        const t = new Date(v).getTime();
+        return Number.isFinite(t) ? t : 0;
+    }
+
+    _renderIncomeFlow() {
+        const ctx = document.getElementById('stats-chart-revenue');
+        if (!ctx) return;
+        if (this._statsIncomeChart) { try { this._statsIncomeChart.destroy(); } catch (_) {} this._statsIncomeChart = null; }
+        const range = this._statsIncomeRange || 'week';
+        const invoices = (this._fullPageFacturas || []).filter(f => !f.anulada && !String(f.estado || '').toLowerCase().includes('anulada') && !f.excluded_from_accounting && !f.excluido_fiscal && !f.excluidoFiscal);
+        const extras = (this._fullPageExtraIncome || []).filter(i => !i.excluido_fiscal && !i.excluidoFiscal && !i.excluded_from_accounting);
+        const entries = [];
+        invoices.forEach(f => entries.push({ ms: this._statsToMillis(f.fecha ?? f.fecha_creacion ?? f.fechaCreacion), total: Number(f.total) || 0 }));
+        extras.forEach(i => entries.push({ ms: this._statsToMillis(i.fecha ?? i.fecha_creacion), total: Number(i.total ?? i.importe ?? i.base) || 0 }));
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const labels = [], values = [];
+        const sumRange = (start, end) => entries.filter(e => e.ms >= start && e.ms < end).reduce((s, e) => s + e.total, 0);
+        if (range === 'week') {
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date(todayStart - i * 86400000);
+                const start = d.getTime(), end = start + 86400000;
+                labels.push(d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '').toUpperCase());
+                values.push(sumRange(start, end));
+            }
+        } else if (range === 'month') {
+            for (let i = 0; i < 6; i++) {
+                const start = todayStart - (29 - i * 5) * 86400000;
+                const end = start + 5 * 86400000;
+                labels.push('D' + (i * 5 + 1) + '-' + (i * 5 + 5));
+                values.push(sumRange(start, end));
+            }
+        } else {
+            const year = range === 'prev_year' ? now.getFullYear() - 1 : now.getFullYear();
+            for (let m = 0; m < 12; m++) {
+                const start = new Date(year, m, 1).getTime();
+                const end = new Date(year, m + 1, 1).getTime();
+                labels.push(new Date(year, m, 1).toLocaleDateString('es-ES', { month: 'short' }).replace('.', '').toUpperCase());
+                values.push(sumRange(start, end));
+            }
+        }
+        const total = values.reduce((a, b) => a + b, 0);
+        const totalEl = document.getElementById('stats-income-total');
+        if (totalEl) totalEl.textContent = this.formatCurrency(total);
+        const maxVal = Math.max(...values, 1);
+        this._statsIncomeChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: values.map(v => v >= maxVal * 0.8 && v > 0 ? 'rgba(57,255,20,0.7)' : 'rgba(0,240,255,0.55)'),
+                    borderColor: values.map(v => v >= maxVal * 0.8 && v > 0 ? '#39ff14' : '#00f0ff'),
+                    borderWidth: 1,
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ' ' + this.formatCurrency(Number(c.raw) || 0) } } },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#808080', callback: (v) => this.formatCurrency(Number(v) || 0) } },
+                    x: { grid: { display: false }, ticks: { color: '#808080', maxRotation: 0, autoSkip: true } }
+                }
+            }
+        });
+        const details = document.getElementById('stats-income-details');
+        const toggleBtn = document.getElementById('btn-stats-income-details');
+        const show = !!this._statsShowIncomeDetails;
+        if (details) {
+            details.style.display = show ? 'block' : 'none';
+            details.innerHTML = labels.map((label, i) => `<div style="display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:0.82rem;"><span style="color:var(--text-secondary);"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${values[i] > 0 ? 'var(--cyber-cyan)' : 'rgba(148,163,184,0.3)'};margin-right:8px;"></span>${this._esc(label)}</span><span style="font-weight:700;color:${values[i] > 0 ? '#39ff14' : 'var(--text-muted)'};">${this.formatCurrency(values[i])}</span></div>`).join('');
+        }
+        if (toggleBtn) toggleBtn.textContent = show ? 'OCULTAR DETALLES' : '+ DETALLES';
+    }
+
+    _openStatsReassignModal(repairId) {
+        const modal = document.getElementById('stats-reassign-modal');
+        if (!modal) return;
+        const rep = (this._fullPageReparaciones || []).find(r => String(r.id) === String(repairId));
+        const label = document.getElementById('stats-reassign-label');
+        if (label) {
+            const dev = rep ? (((String(rep.marca || '') + ' ' + String(rep.modelo || '')).trim()) || rep.dispositivo || rep.problema || 'Reparación') : '';
+            label.textContent = 'Selecciona el nuevo técnico para: ' + dev;
+        }
+        const idEl = document.getElementById('stats-reassign-repair-id');
+        if (idEl) idEl.value = repairId || '';
+        const sel = document.getElementById('stats-reassign-tech');
+        if (sel && rep) {
+            const currentTech = rep.assigned_to_id ?? rep.tecnico_id ?? rep.tecnicoId ?? '';
+            if (currentTech && [...sel.options].some(o => String(o.value) === String(currentTech))) sel.value = String(currentTech);
+        }
+        modal.classList.add('active');
+    }
+
+    async _reassignStatsRepair(repairId, techId) {
+        try {
+            if (!repairId || !techId) return;
+            const rep = await db.getReparacion(repairId);
+            if (!rep) throw new Error('Reparación no encontrada');
+            const user = (this._fullPageUsers || []).find(u => String(u.id) === String(techId) || String(u.cloud_id || '') === String(techId));
+            if (!user) throw new Error('Técnico no encontrado');
+            rep.assigned_to_id = user.id;
+            rep.assigned_to_name = user.nombre || user.name || '';
+            if ('tecnico_id' in rep || 'tecnicoId' in rep || rep.tecnico !== undefined) {
+                rep.tecnico_id = user.cloud_id || user.id;
+                rep.tecnicoId = user.cloud_id || user.id;
+                rep.tecnico = user.nombre || user.name || '';
+            }
+            if ('tecnico_asignado' in rep) rep.tecnico_asignado = user.nombre || user.name || '';
+            rep.ultima_modificacion = Date.now();
+            await db.saveReparacion(rep);
+            document.getElementById('stats-reassign-modal')?.classList.remove('active');
+            if (window.app?.showToast) app.showToast('Reparación reasignada a ' + (user.nombre || user.name || 'técnico'), 'success');
+            await this.renderFullPage();
+        } catch (e) {
+            console.error('Error reasignando reparación:', e);
+            if (window.app?.showToast) app.showToast('No se pudo reasignar: ' + (e.message || e), 'error');
         }
     }
 
