@@ -112,12 +112,11 @@ class LicenseHandler {
     async startTrial() {
         try {
             const existing = this.getTrialStatus();
-            if (existing.exists) {
-                if (existing.active) {
-                    return { success: true, message: 'La prueba gratuita ya está activa', trial: existing };
-                }
-                return { success: false, error: 'La prueba gratuita ya fue utilizada en este dispositivo', trial: existing };
+            if (existing.exists && existing.active) {
+                return { success: true, message: 'La prueba gratuita ya está activa', trial: existing };
             }
+            // Si la prueba local está caducada, se consulta el servidor:
+            // si un admin la reseteó en el panel, el servidor devolverá used=false y se podrá reactivar.
             const lic = this.getLicense();
             if (lic && lic.valid) {
                 return { success: false, error: 'Ya tienes una licencia activa. No es necesario activar el periodo de prueba.' };
@@ -150,6 +149,10 @@ class LicenseHandler {
                 });
                 if (!resp2.ok) {
                     return { success: false, error: 'No se pudo registrar la prueba gratuita en el servidor.' };
+                }
+                const regData = await resp2.json().catch(() => ({}));
+                if (regData && (regData.success === false || regData.alreadyRegistered === true)) {
+                    return { success: false, error: regData.message || 'La prueba gratuita ya fue utilizada para este equipo.', trial: existing };
                 }
             } catch (e) {
                 console.warn('Trial register network error:', e.message);
