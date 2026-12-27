@@ -111,6 +111,52 @@ class SupabaseClient {
         return text ? JSON.parse(text) : null;
     }
 
+    /**
+     * Devuelve la clave de aislamiento del usuario: licencia de pago o trial:<uid>
+     */
+    async getTenantKey() {
+        try {
+            const lic = window.licenseManager && window.licenseManager.licenseData;
+            if (lic && lic.licenseKey && !/^trial/i.test(String(lic.licenseKey).trim())) {
+                return String(lic.licenseKey).trim();
+            }
+            const session = await this.getSession();
+            const uid = session && session.user ? session.user.id : null;
+            return uid ? `trial:${uid}` : '';
+        } catch (_) { return ''; }
+    }
+
+    /**
+     * Vincula la licencia de pago activada en este equipo al usuario autenticado
+     * (el servidor escribe usuarios.licencia_key; necesario para RLS).
+     */
+    async linkLicenseToUser(licenseKey, hardwareId) {
+        try {
+            const cleanKey = String(licenseKey || '').trim();
+            if (!this.isConfigured || !cleanKey || !hardwareId) return { success: false };
+            const session = await this.getSession();
+            const token = session && session.access_token;
+            if (!token) return { success: false, error: 'no_session' };
+            let sucursalId = null;
+            try {
+                if (typeof db !== 'undefined' && db && db.getConfig) sucursalId = await db.getConfig('sucursal_id');
+            } catch (_) {}
+            const response = await fetch(`${this.url}/functions/v1/license-gate/validate`, {
+                method: 'POST',
+                headers: {
+                    'apikey': this.anonKey,
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ Key: cleanKey, HardwareId: hardwareId, SucursalId: sucursalId || undefined })
+            });
+            const data = await response.json().catch(() => ({}));
+            return { success: !!response.ok && !!data.success, status: response.status, data };
+        } catch (e) {
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
     // ==================== AUTHENTICATION ====================
 
     /**

@@ -63,7 +63,10 @@ class SyncManager {
         try {
             // Resolve license key and sucursal ID
             let licenseKey = '';
-            if (window.licenseManager && window.licenseManager.licenseData) {
+            try {
+                if (window.supabaseClient?.getTenantKey) licenseKey = await window.supabaseClient.getTenantKey();
+            } catch (_) {}
+            if (!licenseKey && window.licenseManager && window.licenseManager.licenseData) {
                 licenseKey = window.licenseManager.licenseData.licenseKey || '';
             }
 
@@ -1357,7 +1360,10 @@ class SyncManager {
 
             // Resolve license key and sucursal ID
             let licenseKey = '';
-            if (window.licenseManager && window.licenseManager.licenseData) {
+            try {
+                if (window.supabaseClient?.getTenantKey) licenseKey = await window.supabaseClient.getTenantKey();
+            } catch (_) {}
+            if (!licenseKey && window.licenseManager && window.licenseManager.licenseData) {
                 licenseKey = window.licenseManager.licenseData.licenseKey || '';
             }
             const sucursalId = await db.getConfig('sucursal_id') || 'default';

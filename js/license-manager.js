@@ -9,6 +9,26 @@ class LicenseManager {
         this._initialized = false;
     }
 
+    async getTenantKey() {
+        try {
+            if (window.supabaseClient && window.supabaseClient.getTenantKey) {
+                return await window.supabaseClient.getTenantKey();
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    async linkWithServer() {
+        try {
+            const lic = this.licenseData;
+            if (!lic || !lic.licenseKey || lic.isOwner || lic.hwid === 'MASTER-BYPASS') return { success: false };
+            if (!window.supabaseClient || !window.supabaseClient.linkLicenseToUser) return { success: false };
+            return await window.supabaseClient.linkLicenseToUser(lic.licenseKey, lic.hwid || this.hwid);
+        } catch (e) {
+            return { success: false, error: e.message || String(e) };
+        }
+    }
+
     // Compatibility getters for app.js / settings
     get isLicensed() { return this.isValid; }
     get fingerprint() { return this.hwid; }
@@ -337,6 +357,7 @@ class LicenseManager {
         try {
             const result = await this.activate(name, key);
             if (result && result.success) {
+                try { await this.linkWithServer(); } catch (_) {}
                 if (errorMsg) errorMsg.style.display = 'none';
                 if (window.app && window.app.showToast) window.app.showToast('¡Licencia activada correctamente!', 'success');
                 setTimeout(() => window.location.reload(), 1000);

@@ -787,7 +787,10 @@ class RepairsUI {
                 window.app.showToast('☁️ Subiendo reparación a la nube...', 'info');
 
                 let licenseKey = '';
-                if (window.licenseManager && window.licenseManager.licenseData) {
+                try {
+                    if (window.supabaseClient?.getTenantKey) licenseKey = await window.supabaseClient.getTenantKey();
+                } catch (_) {}
+                if (!licenseKey && window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
                 }
 

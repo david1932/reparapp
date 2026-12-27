@@ -184,7 +184,7 @@ class AuthUI {
             await navigation.setRole('admin');
             this.updateCurrentUserDisplay('Admin', 'admin');
             this.hideAuthScreen();
-            this.loadAndSyncCompanyProfile(session.user);
+            await this.loadAndSyncCompanyProfile(session.user);
             return true;
         }
 
@@ -216,6 +216,13 @@ class AuthUI {
                 authUser = await window.supabaseClient.getUser().catch(() => null);
             }
 
+            // Enlazar licencia de pago con la cuenta (servidor -> usuarios.licencia_key)
+            try {
+                if (window.licenseManager && window.licenseManager.linkWithServer) {
+                    await window.licenseManager.linkWithServer();
+                }
+            } catch (_) {}
+
             const meta = authUser?.user_metadata || {};
             const loginEmail = authUser?.email || document.getElementById('auth-email-jefe')?.value || '';
 
@@ -231,7 +238,10 @@ class AuthUI {
             let centralBranch = null;
             try {
                 let licenseKey = '';
-                if (window.licenseManager && window.licenseManager.licenseData) {
+                try {
+                    if (window.supabaseClient?.getTenantKey) licenseKey = await window.supabaseClient.getTenantKey();
+                } catch (_) {}
+                if (!licenseKey && window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
                 }
                 if (window.supabaseClient && window.supabaseClient.checkConfiguration()) {
@@ -413,6 +423,7 @@ class AuthUI {
                 }
             } else {
                 await supabaseClient.signUp(email, password);
+                try { if (window.licenseManager && window.licenseManager.linkWithServer) await window.licenseManager.linkWithServer(); } catch (_) {}
                 app.showToast(i18n.t('auth_account_created'), 'success');
                 this.toggleMode();
             }

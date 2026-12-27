@@ -20,7 +20,10 @@ class SucursalesUI {
             const supabaseAvailable = window.supabaseClient && window.supabaseClient.checkConfiguration();
             if (supabaseAvailable) {
                 let licenseKey = '';
-                if (window.licenseManager && window.licenseManager.licenseData) {
+                try {
+                    if (window.supabaseClient?.getTenantKey) licenseKey = await window.supabaseClient.getTenantKey();
+                } catch (_) {}
+                if (!licenseKey && window.licenseManager && window.licenseManager.licenseData) {
                     licenseKey = window.licenseManager.licenseData.licenseKey || '';
                 }
                 if (licenseKey) {

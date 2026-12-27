@@ -669,6 +669,7 @@ class SetupWizard {
         try {
             const result = await licenseManager.activate(name || 'PROPIETARIO', key);
             if (result && result.success) {
+                try { await licenseManager.linkWithServer(); } catch (_) {}
                 if (errorEl) errorEl.style.display = 'none';
                 if (successEl) {
                     successEl.innerText = '✅ Licencia activada correctamente.';
