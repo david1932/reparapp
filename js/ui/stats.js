@@ -329,6 +329,9 @@ class StatsUI {
         const rawRepItems = await db.getAllReparacionItems ? await db.getAllReparacionItems() : [];
         const rawUsers = await db.getAllUsers ? await db.getAllUsers() : [];
         const rawPresupuestos = await db.getAllPresupuestos ? await db.getAllPresupuestos() : [];
+        const rawSucursales = await db.getAllSucursales ? await db.getAllSucursales() : [];
+        const rawProveedores = await db.getAllProveedores ? await db.getAllProveedores() : [];
+        const rawCajaSessions = await db.getAllCajaSessions ? await db.getAllCajaSessions(9999) : [];
         const inBranch = (arr) => (window.sucursalesUI ? window.sucursalesUI.filterByBranch(arr) : arr).filter(x => x && !x.deleted);
         const normDev = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
         const matchDeviceFilter = (r) => {
@@ -628,6 +631,129 @@ class StatsUI {
         const topWarrantyModelsBI = Object.entries(modelRepStats).filter(([, x]) => x.warranty > 0).map(([name, x]) => ({ name, total: x.total, warranty: x.warranty, rate: x.total ? x.warranty / x.total * 100 : 0 })).sort((a, b) => b.warranty - a.warranty || b.rate - a.rate).slice(0, 5);
         const techWarrantyTotal = Object.values(techBI).reduce((sum, t) => sum + (t.warranty || 0), 0);
 
+
+        // ── FASE 5: INVENTARIO, PROVEEDORES Y ROTACIÓN ──
+        const prodNameKey = (v) => String(v || '').trim().toLowerCase();
+        const salesByProduct = {};
+        const salesAdd = (name, qty, ms) => {
+            const k = prodNameKey(name);
+            if (!k) return;
+            if (!salesByProduct[k]) salesByProduct[k] = { qty30: 0, qty60: 0, qty90: 0, qtyAll: 0, lastSale: 0 };
+            const x = salesByProduct[k];
+            x.qtyAll += qty; if (ms) x.lastSale = Math.max(x.lastSale, ms);
+            if (ms && nowBI - ms <= 30 * 86400000) x.qty30 += qty;
+            if (ms && nowBI - ms <= 60 * 86400000) x.qty60 += qty;
+            if (ms && nowBI - ms <= 90 * 86400000) x.qty90 += qty;
+        };
+        validInvoices.forEach(f => {
+            const ms = toMs(f.fecha ?? f.fecha_creacion ?? f.fechaCreacion);
+            const lines = Array.isArray(f.lineas) ? f.lineas : (Array.isArray(f.items) ? f.items : []);
+            lines.forEach(l => {
+                const name = l.concepto || l.descripcion || l.nombre || '';
+                const qty = n(l.cantidad ?? l.quantity) || 1;
+                if (name) salesAdd(name, qty, ms);
+            });
+        });
+        const invProducts = products.filter(p => p && p.type !== 'service' && !p.deleted);
+        let stockValueBI = 0, lowStockCountBI = 0, totalStockUnitsBI = 0, deadStockValueBI = 0;
+        const productRowsBI = invProducts.map(p => {
+            const name = p.nombre || p.name || '';
+            const k = prodNameKey(name);
+            const stock = n(p.stock ?? p.cantidad);
+            const cost = n(p.costo ?? p.cost ?? p.precioCompra ?? p.precio_compra);
+            const price = n(p.precio ?? p.price ?? p.pvp ?? p.precioVenta);
+            const minStock = n(p.minStock ?? p.stock_minimo ?? p.stockMinimo ?? 2);
+            const sales = salesByProduct[k] || { qty30: 0, qty60: 0, qty90: 0, qtyAll: 0, lastSale: 0 };
+            const value = stock * cost;
+            stockValueBI += value; totalStockUnitsBI += Math.max(0, stock);
+            if (stock <= minStock) lowStockCountBI++;
+            const dead = stock > 0 && !sales.qty90;
+            if (dead) deadStockValueBI += value;
+            return { name, stock, cost, price, minStock, proveedorId: p.proveedor_id || p.proveedorId || '', category: p.category || p.categoria || '', sales, value, dead, marginPct: price > 0 ? ((price - cost) / price * 100) : 0, marginTotal30: (price - cost) * (sales.qty30 || 0) };
+        });
+        const deadStockListBI = productRowsBI.filter(x => x.dead && x.stock > 0).sort((a, b) => b.value - a.value).slice(0, 5);
+        const topMarginProductsBI = productRowsBI.filter(x => x.sales.qty30 > 0 || x.sales.qtyAll > 0).sort((a, b) => b.marginTotal30 - a.marginTotal30).slice(0, 5);
+        const rotation30BI = totalStockUnitsBI > 0 ? (Object.values(salesByProduct).reduce((sum, x) => sum + x.qty30, 0) / totalStockUnitsBI) : 0;
+        const provMapBI = new Map();
+        (rawProveedores || []).filter(p => p && !p.deleted).forEach(p => provMapBI.set(String(p.id), { name: p.nombre || p.name || 'Proveedor', value: 0, products: 0 }));
+        productRowsBI.forEach(p => {
+            const pid = p.proveedorId || '';
+            if (pid && provMapBI.has(String(pid))) { const x = provMapBI.get(String(pid)); x.value += p.value; x.products++; }
+        });
+        const topProvidersBI = [...provMapBI.values()].filter(x => x.products > 0).sort((a, b) => b.value - a.value).slice(0, 5);
+        const providerCountBI = provMapBI.size;
+
+        // ── FASE 6: CLIENTES, LTV E INACTIVOS ──
+        const clientAgg = new Map();
+        const ensureClientAgg = (id) => {
+            const k = String(id || '');
+            if (!k) return null;
+            if (!clientAgg.has(k)) clientAgg.set(k, { id: k, name: clientNameBI[k] || 'Cliente', spent: 0, purchases: 0, repairs: 0, lastActivity: 0, invoices: 0 });
+            return clientAgg.get(k);
+        };
+        validInvoices.forEach(f => {
+            const cid = f.cliente_id ?? f.clienteId ?? '';
+            const agg = ensureClientAgg(cid);
+            if (!agg) return;
+            const total = n(f.total ?? f.base_imponible ?? f.base);
+            agg.spent += total; agg.purchases++; agg.invoices++;
+            agg.lastActivity = Math.max(agg.lastActivity, toMs(f.fecha ?? f.fecha_creacion ?? f.fechaCreacion));
+        });
+        reparaciones.forEach(r => {
+            const cid = r.cliente_id ?? r.clienteId ?? '';
+            const agg = ensureClientAgg(cid);
+            if (!agg) return;
+            agg.repairs++;
+            agg.lastActivity = Math.max(agg.lastActivity, toMs(r.fecha_creacion ?? r.fechaEntrada ?? r.ultima_modificacion));
+        });
+        const allClientsList = clientes.filter(c => c && !c.deleted);
+        const newClients30BI = allClientsList.filter(c => { const t = toMs(c.fecha_creacion ?? c.created_at); return t && nowBI - t <= 30 * 86400000; }).length;
+        const clientAggList = [...clientAgg.values()];
+        const recurringClientsBI = clientAggList.filter(c => (c.purchases + c.repairs) >= 2).length;
+        const spendingClients = clientAggList.filter(c => c.spent > 0);
+        const ltvAvgBI = spendingClients.length ? spendingClients.reduce((s, c) => s + c.spent, 0) / spendingClients.length : 0;
+        const inactiveClientsBI = clientAggList.filter(c => c.lastActivity > 0 && nowBI - c.lastActivity > 180 * 86400000).sort((a, b) => b.spent - a.spent);
+        const topClientsBI = clientAggList.slice().sort((a, b) => b.spent - a.spent).slice(0, 5);
+
+        // ── FASE 8: METAS DEL MES ──
+        let goals = { sales: 0, repairs: 0, profit: 0 };
+        try {
+            const rawGoals = await db.getConfig('stats_monthly_goals');
+            if (rawGoals) goals = { ...goals, ...(typeof rawGoals === 'string' ? JSON.parse(rawGoals) : rawGoals) };
+        } catch (_) {}
+        const monthStart = new Date(nowBI ? new Date(nowBI) : new Date()).setDate(1);
+        const mNow = new Date(nowBI || Date.now());
+        const mStart = new Date(mNow.getFullYear(), mNow.getMonth(), 1).getTime();
+        const mEnd = new Date(mNow.getFullYear(), mNow.getMonth() + 1, 1).getTime();
+        const monthSalesBI = validInvoices.filter(f => { const ms = toMs(f.fecha ?? f.fecha_creacion ?? f.fechaCreacion); return ms >= mStart && ms < mEnd; }).reduce((sum, f) => sum + invoiceRevBase(f), 0);
+        const monthExpensesBI = gastos.filter(g => !g.excluido_fiscal && !g.excluidoFiscal && !g.excluded_from_accounting).filter(g => { const ms = toMs(g.fecha ?? g.fecha_creacion ?? g.fechaCreacion); return ms >= mStart && ms < mEnd; }).reduce((sum, g) => sum + n(g.base ?? g.base_imponible ?? g.total), 0);
+        const monthProfitBI = monthSalesBI - monthExpensesBI;
+        const monthRepairsBI = reparaciones.filter(r => { const ms = toMs(r.fecha_creacion ?? r.fechaEntrada); return ms >= mStart && ms < mEnd; }).length;
+
+        // ── FASE 9: COMPARATIVA POR SUCURSAL ──
+        const sucMap = new Map();
+        (rawSucursales || []).filter(x => x && !x.deleted).forEach(su => sucMap.set(String(su.id), su.nombre || su.name || 'Sucursal'));
+        const branchAgg = new Map();
+        const ensureBranch = (sid, fallbackName) => {
+            const id = String(sid || 'default');
+            if (!branchAgg.has(id)) branchAgg.set(id, { id, name: sucMap.get(id) || fallbackName || (id === 'default' ? 'Principal' : id), revenue: 0, repairs: 0, expenses: 0, invoices: 0 });
+            return branchAgg.get(id);
+        };
+        validInvoices.forEach(f => {
+            const b = ensureBranch(f.sucursal_id ?? f.sucursalId ?? 'default');
+            b.revenue += invoiceRevBase(f); b.invoices++;
+        });
+        reparaciones.forEach(r => { const b = ensureBranch(r.sucursal_id ?? r.sucursalId ?? 'default'); b.repairs++; });
+        gastos.filter(g => !g.excluido_fiscal && !g.excluidoFiscal && !g.excluded_from_accounting).forEach(g => { const b = ensureBranch(g.sucursal_id ?? g.sucursalId ?? 'default'); b.expenses += n(g.base ?? g.base_imponible ?? g.total); });
+        const branchRowsBI = [...branchAgg.values()].sort((a, b) => b.revenue - a.revenue);
+        const showBranchesBI = branchRowsBI.length > 1;
+
+        // ── FASE 10: CAJA, DESCUADRES Y RECTIFICATIVAS ──
+        const closedSessionsBI = (rawCajaSessions || []).filter(cs => cs && (String(cs.estado || '').toUpperCase() === 'CERRADA' || cs.diferencia !== null && cs.diferencia !== undefined));
+        const cashDiffTotalBI = closedSessionsBI.reduce((sum, cs) => sum + n(cs.diferencia), 0);
+        const cashDiffCountBI = closedSessionsBI.filter(cs => Math.abs(n(cs.diferencia)) > 0.01).length;
+        const rectificativasBI = (rawFacturas || []).filter(f => !f.deleted && (['FR','RECTIFICATIVA','RECTIFICACION','R'].includes(String(f.tipo_documento || f.tipoDocumento || f.tipo || '').toUpperCase()) || f.rectificada === true || f.rectificada === 1));
+
         const deviceTabs = [
             ['all', 'Todos'], ['movil', 'Móviles'], ['tablet', 'Tablets'],
             ['ordenador', 'Ordenadores'], ['consola', 'Consolas'], ['otro', 'Otros']
@@ -786,6 +912,86 @@ class StatsUI {
                 </div>
             </div>`;
         const warrantyModelsHtml = topWarrantyModelsBI.length ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color);"><div style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Reincidencia por modelo</div>' + topWarrantyModelsBI.map(m => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(m.name) + '</span><b style="color:#ff4757;">' + m.warranty + ' garantía(s) · ' + m.rate.toFixed(0) + '%</b></div>').join('') + '</div>' : '';
+
+        const inventarioHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">📦 INVENTARIO Y STOCK</div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;">
+                    <div style="background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">VALOR DEL STOCK</div><div style="font-size:1.2rem;font-weight:800;">${this.formatCurrency(stockValueBI)}</div></div>
+                    <div style="background:rgba(255,0,85,.06);border:1px solid rgba(255,0,85,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">STOCK MUERTO (90D)</div><div style="font-size:1.2rem;font-weight:800;color:${deadStockListBI.length ? '#ff4757' : '#39ff14'};">${this.formatCurrency(deadStockValueBI)} · ${productRowsBI.filter(x => x.dead && x.stock > 0).length} refs</div></div>
+                    <div style="background:rgba(255,184,0,.06);border:1px solid rgba(255,184,0,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">REFERENCIAS ACTIVAS</div><div style="font-size:1.2rem;font-weight:800;">${productRowsBI.length} · ${lowStockCountBI} bajo mínimo</div></div>
+                    <div style="background:rgba(57,255,20,.06);border:1px solid rgba(57,255,20,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">ROTACIÓN 30D</div><div style="font-size:1.2rem;font-weight:800;">${rotation30BI.toFixed(2)}x</div></div>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-secondary);margin-bottom:4px;">Productos con más margen (30 días)</div>
+                ${topMarginProductsBI.length === 0 ? '<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">Sin ventas en los últimos 30 días</div>' : topMarginProductsBI.map(p => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(p.name) + ' · ' + p.sales.qty30 + ' uds</span><b style="color:#39ff14;white-space:nowrap;">' + this.formatCurrency(p.marginTotal30) + '</b></div>').join('')}
+                ${deadStockListBI.length ? '<div style="font-size:0.76rem;color:var(--text-secondary);margin:10px 0 4px;">Stock muerto sin ventas en 90 días</div>' + deadStockListBI.map(p => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(p.name) + ' · ' + p.stock + ' uds</span><b style="color:#ff4757;white-space:nowrap;">' + this.formatCurrency(p.value) + '</b></div>').join('') : ''}
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:10px;">Proveedores: ${providerCountBI}${topProvidersBI.length ? ' · Mayor stock: ' + this._esc(topProvidersBI[0].name) + ' (' + this.formatCurrency(topProvidersBI[0].value) + ')' : ''}</div>
+            </div>`;
+        const clientesHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">👥 CLIENTES Y FIDELIZACIÓN</div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;">
+                    <div style="background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">CLIENTES TOTALES</div><div style="font-size:1.2rem;font-weight:800;">${allClientsList.length}</div><div style="font-size:0.66rem;color:var(--text-muted);">+${newClients30BI} nuevos (30d)</div></div>
+                    <div style="background:rgba(57,255,20,.06);border:1px solid rgba(57,255,20,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">LTV MEDIO</div><div style="font-size:1.2rem;font-weight:800;">${this.formatCurrency(ltvAvgBI)}</div></div>
+                    <div style="background:rgba(157,0,255,.06);border:1px solid rgba(157,0,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">RECURRENTES</div><div style="font-size:1.2rem;font-weight:800;">${recurringClientsBI}</div></div>
+                    <div style="background:rgba(255,184,0,.06);border:1px solid rgba(255,184,0,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">INACTIVOS &gt; 180D</div><div style="font-size:1.2rem;font-weight:800;color:${inactiveClientsBI.length ? '#ffb300' : '#39ff14'};">${inactiveClientsBI.length}</div></div>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-secondary);margin-bottom:4px;">Top clientes por gasto</div>
+                ${topClientsBI.length === 0 ? '<div style="font-size:0.78rem;color:var(--text-muted);">Sin actividad de clientes</div>' : topClientsBI.map(c => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(c.name) + '</span><b style="color:#39ff14;white-space:nowrap;">' + this.formatCurrency(c.spent) + '</b></div>').join('')}
+            </div>`;
+        const goalPct = (val, goal) => goal > 0 ? Math.min(100, Math.max(0, val / goal * 100)) : 0;
+        const objsBar = (label, val, goal, color) => {
+            const pct = goalPct(val, goal);
+            return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span>' + label + '</span><b style="color:' + color + ';">' + (goal > 0 ? pct.toFixed(0) + '%' : 'Sin meta') + '</b></div><div style="height:7px;background:rgba(148,163,184,.15);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:4px;"></div></div><div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">Actual: ' + val + ' · Meta: ' + goal + '</div></div>';
+        };
+        const objetivosHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">🎯 OBJETIVOS DEL MES</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px;">
+                    <div>
+                        ${objsBar('Ventas del mes', this.formatCurrency(monthSalesBI), this.formatCurrency(goals.sales || 0), '#00f0ff')}
+                        <label style="font-size:0.74rem;color:var(--text-muted);">Meta ventas (€)</label>
+                        <input type="number" id="goal-sales-input" class="form-input" value="${Number(goals.sales) || 0}" min="0" step="10" style="width:100%;margin-top:4px;">
+                    </div>
+                    <div>
+                        ${objsBar('Reparaciones del mes', monthRepairsBI, goals.repairs || 0, '#ffb300')}
+                        <label style="font-size:0.74rem;color:var(--text-muted);">Meta reparaciones</label>
+                        <input type="number" id="goal-repairs-input" class="form-input" value="${Number(goals.repairs) || 0}" min="0" step="1" style="width:100%;margin-top:4px;">
+                    </div>
+                    <div>
+                        ${objsBar('Beneficio del mes', this.formatCurrency(monthProfitBI), this.formatCurrency(goals.profit || 0), '#39ff14')}
+                        <label style="font-size:0.74rem;color:var(--text-muted);">Meta beneficio (€)</label>
+                        <input type="number" id="goal-profit-input" class="form-input" value="${Number(goals.profit) || 0}" min="0" step="10" style="width:100%;margin-top:4px;">
+                    </div>
+                </div>
+                <div style="text-align:right;margin-top:12px;">
+                    <button type="button" id="btn-stats-save-goals" class="btn btn-primary" style="padding:8px 16px;">Guardar metas</button>
+                </div>
+            </div>`;
+        const sucursalesHtml = showBranchesBI ? `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">🏢 COMPARATIVA POR SUCURSAL</div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+                        <thead><tr style="border-bottom:1px solid var(--border-color); color:var(--text-secondary);">
+                            <th style="padding:8px; text-align:left;">Sucursal</th><th style="padding:8px; text-align:center;">Reparaciones</th><th style="padding:8px; text-align:right;">Ingresos</th><th style="padding:8px; text-align:right;">Gastos</th><th style="padding:8px; text-align:right;">Beneficio</th><th style="padding:8px; text-align:right;">Ticket medio</th>
+                        </tr></thead>
+                        <tbody>
+                            ${branchRowsBI.map(b => '<tr style="border-bottom:1px solid rgba(255,255,255,.05);"><td style="padding:8px;font-weight:700;">' + this._esc(b.name) + '</td><td style="padding:8px;text-align:center;">' + b.repairs + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(b.revenue) + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(b.expenses) + '</td><td style="padding:8px;text-align:right;font-weight:700;color:' + ((b.revenue - b.expenses) >= 0 ? '#39ff14' : '#ff4757') + ';">' + this.formatCurrency(b.revenue - b.expenses) + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(b.invoices ? b.revenue / b.invoices : 0) + '</td></tr>').join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>` : '';
+        const cajaHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">💰 CAJA Y TPV</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px;">
+                    <div style="background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">SESIONES CERRADAS</div><div style="font-size:1.2rem;font-weight:800;">${closedSessionsBI.length}</div></div>
+                    <div style="background:rgba(255,184,0,.06);border:1px solid rgba(255,184,0,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">DESCUADRE TOTAL</div><div style="font-size:1.2rem;font-weight:800;color:${Math.abs(cashDiffTotalBI) > 0.01 ? '#ffb300' : '#39ff14'};">${this.formatCurrency(cashDiffTotalBI)}</div></div>
+                    <div style="background:rgba(255,71,87,.06);border:1px solid rgba(255,71,87,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">ARQUEOS CON DIFERENCIA</div><div style="font-size:1.2rem;font-weight:800;color:${cashDiffCountBI ? '#ff4757' : '#39ff14'};">${cashDiffCountBI}</div></div>
+                    <div style="background:rgba(157,0,255,.06);border:1px solid rgba(157,0,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">RECTIFICATIVAS / DEVOLUCIONES</div><div style="font-size:1.2rem;font-weight:800;">${rectificativasBI.length}</div></div>
+                </div>
+            </div>`;
 
         const reassignTechOptionsHtml = users.map(u => `<option value="${this._esc(String(u.id || ''))}">${this._esc(u.nombre || u.name || 'Técnico')}</option>`).join('') || '<option value="">Sin técnicos disponibles</option>';
 
@@ -1012,6 +1218,13 @@ class StatsUI {
                         <p style="color:var(--text-muted); font-size:0.85rem;">${products.length} productos en inventario. ${products.filter(p => p.type !== 'service' && (parseInt(p.stock ?? p.cantidad)||0) <= (parseInt(p.minStock ?? p.stock_minimo)||2)).length} bajo mínimos.</p>
                     </div>
                 </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:20px; margin-bottom:20px;">
+                    ${inventarioHtml}
+                    ${clientesHtml}
+                </div>
+                ${objetivosHtml}
+                ${sucursalesHtml}
+                ${cajaHtml}
                 </div><!-- /stats-tab-panel-stats -->
 
                 <!-- Modal reasignar reparación -->
@@ -1117,6 +1330,20 @@ class StatsUI {
             const repairId = document.getElementById('stats-reassign-repair-id')?.value || '';
             const techId = document.getElementById('stats-reassign-tech')?.value || '';
             await this._reassignStatsRepair(repairId, techId);
+        });
+
+        // Guardar metas mensuales
+        document.getElementById('btn-stats-save-goals')?.addEventListener('click', async () => {
+            try {
+                const goals = {
+                    sales: Math.max(0, Number(document.getElementById('goal-sales-input')?.value) || 0),
+                    repairs: Math.max(0, Number(document.getElementById('goal-repairs-input')?.value) || 0),
+                    profit: Math.max(0, Number(document.getElementById('goal-profit-input')?.value) || 0)
+                };
+                await db.saveConfig('stats_monthly_goals', JSON.stringify(goals));
+                if (window.app?.showToast) app.showToast('Objetivos guardados', 'success');
+                await this.renderFullPage();
+            } catch (e) { if (window.app?.showToast) app.showToast('Error guardando objetivos: ' + (e.message || e), 'error'); }
         });
 
         // Render charts
@@ -1390,17 +1617,35 @@ class StatsUI {
         }
         container.innerHTML = '<div style="padding:10px; color:var(--text-muted); font-size:0.85rem;">Calculando informe...</div>';
         try {
+            const duration = Math.max(1, range.end - range.start);
+            const prevEnd = range.start - 1;
+            const prevStart = prevEnd - duration;
+            let prevSummary = null;
+            try {
+                prevSummary = await window.ReportExporter.computeSummary({ start: prevStart, end: prevEnd });
+            } catch (_) { prevSummary = null; }
             const summary = await window.ReportExporter.computeSummary({ start: range.start, end: range.end });
             this.reportSummary = summary;
-            container.innerHTML = this._buildReportSummaryHtml(summary, range.label);
+            this._prevReportSummary = prevSummary;
+            container.innerHTML = this._buildReportSummaryHtml(summary, range.label, prevSummary);
         } catch (e) {
             console.error('Error computing report:', e);
             container.innerHTML = `<div style="padding:10px; color:var(--danger); font-size:0.85rem;">Error al calcular el informe: ${this._esc(e.message || e)}</div>`;
         }
     }
 
-    _buildReportSummaryHtml(summary, label) {
+    _buildReportSummaryHtml(summary, label, prevSummary = null) {
         const money = (n) => this.formatCurrency(n);
+        const deltaHtml = (cur, prev) => {
+            if (!prevSummary) return '';
+            const c = Number(cur) || 0, p = Number(prev) || 0;
+            if (p === 0 && c === 0) return '<div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Sin cambios vs periodo anterior</div>';
+            if (p === 0) return '<div style="font-size:0.68rem;color:#39ff14;margin-top:2px;font-weight:700;">▲ Nuevo vs periodo anterior</div>';
+            const d = (c - p) / Math.abs(p) * 100;
+            const color = d >= 0 ? '#39ff14' : '#ff4757';
+            const arrow = d >= 0 ? '▲' : '▼';
+            return '<div style="font-size:0.68rem;color:' + color + ';margin-top:2px;font-weight:700;">' + arrow + ' ' + Math.abs(d).toFixed(1) + '% vs periodo anterior</div>';
+        };
         const pct = (part, total) => total > 0 ? Math.max(0, Math.min(1, part / total)) : 0;
         const bar = (ratio, color) => `<div style="height:6px; background:rgba(148,163,184,0.15); border-radius:3px; overflow:hidden; margin-top:4px;"><div style="height:100%; width:${Math.round(ratio * 100)}%; background:${color}; border-radius:3px;"></div></div>`;
         const section = (title, icon, body) => `
@@ -1466,16 +1711,19 @@ class StatsUI {
                     <div style="font-size:0.75rem; color:var(--text-secondary);">INGRESOS (${this._esc(label)})</div>
                     <div style="font-size:1.35rem; font-weight:800; margin-top:2px;">${money(summary.ingresosTotales)}</div>
                     <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Facturas ${money(summary.ingresosFacturas)} · Varios ${money(summary.ingresosVarios)}</div>
+                    ${deltaHtml(summary.ingresosTotales, prevSummary?.ingresosTotales)}
                 </div>
                 <div style="background:linear-gradient(135deg, rgba(255,0,85,0.18), rgba(128,0,40,0.12)); border:1px solid rgba(255,0,85,0.35); border-radius:8px; padding:12px;">
                     <div style="font-size:0.75rem; color:var(--text-secondary);">GASTOS</div>
                     <div style="font-size:1.35rem; font-weight:800; margin-top:2px;">${money(summary.gastos)}</div>
                     <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">${summary.counts?.gastos ?? 0} registros</div>
+                    ${deltaHtml(summary.gastos, prevSummary?.gastos)}
                 </div>
                 <div style="background:linear-gradient(135deg, rgba(157,0,255,0.18), rgba(78,0,128,0.12)); border:1px solid rgba(157,0,255,0.35); border-radius:8px; padding:12px;">
                     <div style="font-size:0.75rem; color:var(--text-secondary);">BENEFICIO NETO</div>
                     <div style="font-size:1.35rem; font-weight:800; margin-top:2px; color:${summary.beneficioNeto >= 0 ? 'var(--electric-cyan)' : 'var(--danger)'};">${money(summary.beneficioNeto)}</div>
                     <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">Ingresos - Gastos</div>
+                    ${deltaHtml(summary.beneficioNeto, prevSummary?.beneficioNeto)}
                 </div>
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
