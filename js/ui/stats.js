@@ -328,6 +328,7 @@ class StatsUI {
         const rawClientes = await db.getAllClientes ? await db.getAllClientes() : [];
         const rawRepItems = await db.getAllReparacionItems ? await db.getAllReparacionItems() : [];
         const rawUsers = await db.getAllUsers ? await db.getAllUsers() : [];
+        const rawPresupuestos = await db.getAllPresupuestos ? await db.getAllPresupuestos() : [];
         const inBranch = (arr) => (window.sucursalesUI ? window.sucursalesUI.filterByBranch(arr) : arr).filter(x => x && !x.deleted);
         const normDev = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
         const matchDeviceFilter = (r) => {
@@ -351,6 +352,7 @@ class StatsUI {
         const repItems = inBranch(rawRepItems);
         const users = rawUsers.filter(u => u && !u.deleted);
         this._fullPageUsers = users;
+        const presupuestos = inBranch(rawPresupuestos || []);
         const reparaciones = this._fullPageReparaciones;
         const facturas = this._fullPageFacturas;
 
@@ -436,7 +438,7 @@ class StatsUI {
         const techBI = {};
         reparaciones.forEach(r => {
             const k = techKeyOf(r);
-            if (!techBI[k]) techBI[k] = { name: k, total: 0, completed: 0, active: 0, billed: 0, benefit: 0, labor: 0, daysSum: 0, daysCount: 0 };
+            if (!techBI[k]) techBI[k] = { name: k, total: 0, completed: 0, active: 0, billed: 0, benefit: 0, labor: 0, daysSum: 0, daysCount: 0, warranty: 0 };
             const t = techBI[k]; t.total++;
             const est = low(r.estado);
             if (est === 'listo' || est === 'entregado') {
@@ -448,6 +450,7 @@ class StatsUI {
                 const en = n(r.fecha_entrega ?? r.fechaEntrega ?? r.fecha_finalizacion ?? r.fechaFinalizacion);
                 if (st && en && en >= st) { t.daysSum += (en - st) / 86400000; t.daysCount++; }
             }
+            if (est === 'garantia') t.warranty++;
             if (est !== 'entregado' && est !== 'cancelado') t.active++;
         });
         const techRowsBI = Object.values(techBI).sort((a, b) => b.total - a.total).map(t => ({ ...t, avgDays: t.daysCount ? t.daysSum / t.daysCount : 0 }));
@@ -491,6 +494,139 @@ class StatsUI {
         ).join('');
 
         const filterStyle = 'font-size:0.8rem; padding:3px 4px; height:30px; border:none; border-bottom:1px solid rgba(255,255,255,0.12); background:transparent; color:#e0e0e0;';
+
+        // ── FASE 1: RENTABILIDAD REAL (facturas y reparaciones) ──
+        const toMs = (v) => { if (v === null || v === undefined || v === '') return 0; if (typeof v === 'number') return v; const t = new Date(v).getTime(); return Number.isFinite(t) ? t : (Number(v) || 0); };
+        const productCostByName = new Map();
+        products.forEach(p => {
+            const nm = String(p.nombre || p.name || '').trim().toLowerCase();
+            const c = n(p.precioCompra ?? p.precio_compra ?? p.cost);
+            if (nm && c > 0) productCostByName.set(nm, c);
+        });
+        const partsCostByRep = {};
+        (repItems || []).forEach(it => {
+            const rid = String(it.reparacionId ?? it.reparacion_id ?? '');
+            if (!rid) return;
+            const qty = n(it.cantidad ?? it.qty) || 1;
+            let unit = n(it.costeUnitario ?? it.coste_unitario ?? it.coste ?? it.costo);
+            if (!unit) {
+                const nm = String(it.concepto || it.descripcion || it.nombre || '').trim().toLowerCase();
+                unit = productCostByName.get(nm) || 0;
+            }
+            partsCostByRep[rid] = (partsCostByRep[rid] || 0) + unit * qty;
+        });
+        const invoiceRevBase = (f) => n(f.base_imponible ?? f.baseImponible ?? f.subtotal ?? f.base) || (n(f.total) / 1.21);
+        const invoiceCostOf = (f) => {
+            if (f.costeTotalRepuestos !== undefined && f.costeTotalRepuestos !== null) return n(f.costeTotalRepuestos);
+            let sum = 0;
+            const lines = Array.isArray(f.lineas) ? f.lineas : (Array.isArray(f.items) ? f.items : []);
+            lines.forEach(l => {
+                const qty = n(l.cantidad ?? l.quantity) || 1;
+                let unit = n(l.costeUnitario ?? l.coste_unitario ?? l.coste);
+                if (!unit) unit = productCostByName.get(String(l.concepto || l.descripcion || l.nombre || '').trim().toLowerCase()) || 0;
+                sum += unit * qty;
+            });
+            return sum;
+        };
+        const invoicesByRep = new Map();
+        let totalInvRev = 0, totalInvCost = 0, lossInvoiceCount = 0, marginedInvoiceCount = 0;
+        validInvoices.forEach(f => {
+            const rev = invoiceRevBase(f);
+            const cost = invoiceCostOf(f);
+            const margin = (f.margenNeto !== undefined && f.margenNeto !== null) ? n(f.margenNeto) : (rev - cost);
+            totalInvRev += rev; totalInvCost += cost; marginedInvoiceCount++;
+            if (margin < 0) lossInvoiceCount++;
+            const rid = String(f.reparacion_id ?? f.reparacionId ?? '');
+            if (rid) {
+                if (!invoicesByRep.has(rid)) invoicesByRep.set(rid, { rev: 0, cost: 0 });
+                const agg = invoicesByRep.get(rid); agg.rev += rev; agg.cost += cost;
+            }
+        });
+        const totalInvMargin = totalInvRev - totalInvCost;
+        const invMarginPct = totalInvRev > 0 ? (totalInvMargin / totalInvRev * 100) : 0;
+        const repairMargins = [];
+        reparaciones.forEach(r => {
+            const rid = String(r.id || '');
+            const linked = invoicesByRep.get(rid);
+            let rev = 0, cost = 0, source = 'Factura';
+            if (linked) { rev = linked.rev; cost = linked.cost; }
+            else {
+                rev = n(r.precio_final ?? r.precioFinal ?? r.precio ?? r.mano_obra ?? r.manoObra);
+                cost = partsCostByRep[rid] || 0;
+                source = 'Estimado';
+            }
+            const margin = rev - cost;
+            if (rev > 0 || cost > 0) repairMargins.push({ id: rid, name: ((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || 'Reparación', client: clientNameBI[String(r.cliente_id ?? r.clienteId)] || 'Cliente', rev, cost, margin, source });
+        });
+        const lossRepairs = repairMargins.filter(x => x.margin < 0).sort((a, b) => a.margin - b.margin);
+        const topProfitRepairs = repairMargins.slice().sort((a, b) => b.margin - a.margin).slice(0, 5);
+        const avgRepairMargin = repairMargins.length ? repairMargins.reduce((sum, x) => sum + x.margin, 0) / repairMargins.length : 0;
+
+        // ── FASE 2: PRESUPUESTOS Y CONVERSIÓN ──
+        const bCounts = { total: presupuestos.length, pendiente: 0, aprobado: 0, convertido: 0, rechazado: 0 };
+        let bTotalValue = 0, bApprovedValue = 0, bRejectedValue = 0, bPendingValue = 0;
+        const bDecisionDays = [];
+        presupuestos.forEach(p => {
+            const est = String(p.estado || 'pendiente').toLowerCase();
+            if (est in bCounts) bCounts[est]++;
+            const val = n(p.total) || (Array.isArray(p.lineas) ? p.lineas.reduce((sum, l) => sum + (n(l.cantidad) || 1) * n(l.precio), 0) : 0);
+            bTotalValue += val;
+            if (est === 'aprobado' || est === 'convertido') bApprovedValue += val;
+            else if (est === 'rechazado') bRejectedValue += val;
+            else if (est === 'pendiente') bPendingValue += val;
+            if (est === 'aprobado' || est === 'convertido' || est === 'rechazado') {
+                const f0 = toMs(p.fecha ?? p.fecha_creacion), f1 = toMs(p.ultima_modificacion);
+                if (f0 && f1 && f1 >= f0) bDecisionDays.push((f1 - f0) / 86400000);
+            }
+        });
+        const bAccepted = bCounts.aprobado + bCounts.convertido;
+        const bResolved = bAccepted + bCounts.rechazado;
+        const bConversion = bResolved > 0 ? (bAccepted / bResolved * 100) : 0;
+        const bAvgTicket = bCounts.total > 0 ? (bTotalValue / bCounts.total) : 0;
+        const bAvgDecision = bDecisionDays.length ? (bDecisionDays.reduce((a, b) => a + b, 0) / bDecisionDays.length) : 0;
+
+        // ── FASE 3: TIEMPOS Y CUELLOS DE BOTELLA ──
+        const activeRepairsBI = reparaciones.filter(r => !['entregado', 'entregada', 'cancelado', 'cancelada'].includes(low(r.estado)));
+        const stateStatsBI = {};
+        activeRepairsBI.forEach(r => {
+            const st = low(r.estado) || 'recibido';
+            const ref = toMs(r.ultima_modificacion ?? r.ultimaModificacion ?? r.fecha_creacion ?? r.fechaEntrada);
+            const age = ref ? Math.max(0, (nowBI - ref) / 86400000) : 0;
+            if (!stateStatsBI[st]) stateStatsBI[st] = { count: 0, sumAge: 0 };
+            stateStatsBI[st].count++; stateStatsBI[st].sumAge += age;
+        });
+        const overdueRepairsBI = activeRepairsBI.filter(r => {
+            const due = toMs(r.fecha_estimada ?? r.fechaEstimada ?? r.fecha_entrega ?? r.fechaEntrega);
+            return due > 100000000000 && due < nowBI;
+        });
+        const stuckRepairsBI = activeRepairsBI.filter(r => {
+            const ref = toMs(r.ultima_modificacion ?? r.fecha_creacion ?? r.fechaEntrada);
+            return ref && (nowBI - ref) > 7 * 86400000;
+        });
+        const oldestActiveBI = activeRepairsBI.map(r => {
+            const ref = toMs(r.ultima_modificacion ?? r.fecha_creacion ?? r.fechaEntrada);
+            return { r, age: ref ? Math.max(0, (nowBI - ref) / 86400000) : 0 };
+        }).sort((a, b) => b.age - a.age).slice(0, 6);
+        const avgActiveAgeBI = activeRepairsBI.length ? activeRepairsBI.reduce((sum, r) => { const ref = toMs(r.ultima_modificacion ?? r.fecha_creacion ?? r.fechaEntrada); return sum + (ref ? Math.max(0, (nowBI - ref) / 86400000) : 0); }, 0) / activeRepairsBI.length : 0;
+
+        // ── FASE 4: GARANTÍAS: COSTE Y REINCIDENCIA POR MODELO ──
+        let warrantyCostBI = 0;
+        const warrantyRepairsList = reparaciones.filter(r => low(r.estado) === 'garantia');
+        warrantyRepairsList.forEach(r => {
+            const rid = String(r.id || '');
+            warrantyCostBI += (partsCostByRep[rid] || 0);
+            // coste estimado de la reparación original si consta (pérdida de margen)
+            warrantyCostBI += Math.max(0, n(r.costo_garantia ?? r.costoGarantia ?? 0));
+        });
+        const modelRepStats = {};
+        reparaciones.forEach(r => {
+            const name = ((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || 'Sin modelo';
+            if (!modelRepStats[name]) modelRepStats[name] = { total: 0, warranty: 0 };
+            modelRepStats[name].total++;
+            if (low(r.estado) === 'garantia') modelRepStats[name].warranty++;
+        });
+        const topWarrantyModelsBI = Object.entries(modelRepStats).filter(([, x]) => x.warranty > 0).map(([name, x]) => ({ name, total: x.total, warranty: x.warranty, rate: x.total ? x.warranty / x.total * 100 : 0 })).sort((a, b) => b.warranty - a.warranty || b.rate - a.rate).slice(0, 5);
+        const techWarrantyTotal = Object.values(techBI).reduce((sum, t) => sum + (t.warranty || 0), 0);
 
         const deviceTabs = [
             ['all', 'Todos'], ['movil', 'Móviles'], ['tablet', 'Tablets'],
@@ -564,11 +700,93 @@ class StatsUI {
                         <span>Facturado: <b style="color:var(--text-primary);">${this.formatCurrency(t.billed)}</b></span>
                         <span>Mano de obra: <b style="color:var(--text-primary);">${this.formatCurrency(t.labor)}</b></span>
                         <span>Tiempo medio: <b style="color:var(--text-primary);">${t.avgDays.toFixed(1)} días</b></span>
+                        <span>Éxito: <b style="color:#39ff14;">${t.total ? Math.round(t.completed / t.total * 100) : 0}%</b></span>
+                        <span>Garantías: <b style="color:${t.warranty > 0 ? '#ff4757' : '#39ff14'};">${t.warranty || 0}</b></span>
                     </div>
                     ${activeHtml}
                 </div>
             </div>`;
         }).join('');
+        // ── HTML Rentabilidad / Presupuestos / Cuellos de botella ──
+        const rentabilidadHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">💶 RENTABILIDAD REAL</div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;">
+                    <div style="background:rgba(0,240,255,.06); border:1px solid rgba(0,240,255,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">INGRESOS BASE</div>
+                        <div style="font-size:1.2rem; font-weight:800;">${this.formatCurrency(totalInvRev)}</div>
+                    </div>
+                    <div style="background:rgba(255,0,85,.06); border:1px solid rgba(255,0,85,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">COSTE REPUESTOS</div>
+                        <div style="font-size:1.2rem; font-weight:800; color:#ff4757;">${this.formatCurrency(totalInvCost)}</div>
+                    </div>
+                    <div style="background:rgba(57,255,20,.06); border:1px solid rgba(57,255,20,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">MARGEN BRUTO</div>
+                        <div style="font-size:1.2rem; font-weight:800; color:${totalInvMargin >= 0 ? '#39ff14' : '#ff4757'};">${this.formatCurrency(totalInvMargin)}</div>
+                    </div>
+                    <div style="background:rgba(157,0,255,.06); border:1px solid rgba(157,0,255,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">MARGEN MEDIO / %</div>
+                        <div style="font-size:1.2rem; font-weight:800;">${this.formatCurrency(avgRepairMargin)} · ${invMarginPct.toFixed(1)}%</div>
+                    </div>
+                </div>
+                <div style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:8px;">Facturas con pérdidas: <b style="color:${lossInvoiceCount ? '#ff4757' : '#39ff14'};">${lossInvoiceCount}</b> · Reparaciones en pérdidas: <b style="color:${lossRepairs.length ? '#ff4757' : '#39ff14'};">${lossRepairs.length}</b></div>
+                ${lossRepairs.length ? '<div style="font-size:0.72rem;color:var(--text-muted);margin:6px 0 4px;">Reparaciones con margen negativo (coste piezas > ingreso):</div>' + lossRepairs.slice(0, 5).map(x => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(x.name) + ' · ' + this._esc(x.client) + '</span><b style="color:#ff4757;white-space:nowrap;">' + this.formatCurrency(x.margin) + '</b></div>').join('') : '<div style="font-size:0.78rem;color:#39ff14;">✅ Ninguna reparación en pérdidas</div>'}
+                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:8px;">Coste de repuestos calculado desde facturas/almacén; no incluye coste de mano de obra.</div>
+            </div>`;
+        const presupuestosHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">📋 PRESUPUESTOS Y CONVERSIÓN</div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;">
+                    <div style="background:rgba(0,240,255,.06); border:1px solid rgba(0,240,255,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">CONVERSIÓN</div>
+                        <div style="font-size:1.2rem; font-weight:800; color:#00f0ff;">${bConversion.toFixed(1)}%</div>
+                    </div>
+                    <div style="background:rgba(255,184,0,.06); border:1px solid rgba(255,184,0,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">IMPORTE APROBADO</div>
+                        <div style="font-size:1.2rem; font-weight:800; color:#ffb300;">${this.formatCurrency(bApprovedValue)}</div>
+                    </div>
+                    <div style="background:rgba(57,255,20,.06); border:1px solid rgba(57,255,20,.25); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">PRESUPUESTO MEDIO</div>
+                        <div style="font-size:1.2rem; font-weight:800;">${this.formatCurrency(bAvgTicket)}</div>
+                    </div>
+                    <div style="background:rgba(148,163,184,.08); border:1px solid var(--border-color); border-radius:8px; padding:10px;">
+                        <div style="font-size:0.68rem; color:var(--text-muted);">TIEMPO DECISIÓN</div>
+                        <div style="font-size:1.2rem; font-weight:800;">${bAvgDecision.toFixed(1)} días</div>
+                    </div>
+                </div>
+                ${[['pendiente','Pendientes','#ffb300',bCounts.pendiente],['aprobado','Aprobados','#39ff14',bCounts.aprobado],['convertido','Convertidos','#00f0ff',bCounts.convertido],['rechazado','Rechazados','#ff4757',bCounts.rechazado]].map(([key,label,color,count]) => {
+                    const pct = bCounts.total ? Math.round(count / bCounts.total * 100) : 0;
+                    return '<div style="margin-bottom:7px;"><div style="display:flex;justify-content:space-between;font-size:0.78rem;"><span>' + label + '</span><b style="color:' + color + ';">' + count + ' (' + pct + '%)</b></div><div style="height:5px;background:rgba(148,163,184,.15);border-radius:3px;margin-top:3px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:3px;"></div></div></div>';
+                }).join('')}
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:8px;">Total presupuestos: ${bCounts.total} · Valor total: ${this.formatCurrency(bTotalValue)} · Rechazado: ${this.formatCurrency(bRejectedValue)}</div>
+            </div>`;
+        const stateLabelMap = { recibido: 'Recibido', pendiente: 'Pendiente', diagnostico: 'Diagnóstico', en_proceso: 'En proceso', en_reparacion: 'Reparando', reparando: 'Reparando', listo: 'Listo', garantia: 'Garantía' };
+        const cuellosHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">⏱️ TIEMPOS Y CUELLOS DE BOTELLA</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px;">
+                    <div style="background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">REPARACIONES ACTIVAS</div><div style="font-size:1.3rem;font-weight:800;">${activeRepairsBI.length}</div></div>
+                    <div style="background:rgba(255,184,0,.06);border:1px solid rgba(255,184,0,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">TIEMPO MEDIO EN ESTADO</div><div style="font-size:1.3rem;font-weight:800;color:#ffb300;">${avgActiveAgeBI.toFixed(1)} días</div></div>
+                    <div style="background:rgba(255,71,87,.06);border:1px solid rgba(255,71,87,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">FUERA DE PLAZO</div><div style="font-size:1.3rem;font-weight:800;color:${overdueRepairsBI.length ? '#ff4757' : '#39ff14'};">${overdueRepairsBI.length}</div></div>
+                    <div style="background:rgba(157,0,255,.06);border:1px solid rgba(157,0,255,.25);border-radius:8px;padding:10px;"><div style="font-size:0.68rem;color:var(--text-muted);">PARADAS &gt; 7 DÍAS</div><div style="font-size:1.3rem;font-weight:800;color:${stuckRepairsBI.length ? '#ff4757' : '#39ff14'};">${stuckRepairsBI.length}</div></div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1.3fr; gap:16px;" class="stats-bottleneck-grid">
+                    <div>
+                        <div style="font-size:0.76rem;color:var(--text-secondary);margin-bottom:6px;">Reparaciones por estado actual</div>
+                        ${Object.keys(stateStatsBI).length === 0 ? '<div style="font-size:0.8rem;color:var(--text-muted);">Sin reparaciones activas</div>' : Object.entries(stateStatsBI).sort((a,b)=>b[1].count-a[1].count).map(([st,x]) => '<div style="display:flex;justify-content:space-between;font-size:0.8rem;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + (stateLabelMap[st] || st) + '</span><span><b>' + x.count + '</b> · ' + (x.count ? (x.sumAge / x.count).toFixed(1) : '0') + ' días</span></div>').join('')}
+                    </div>
+                    <div>
+                        <div style="font-size:0.76rem;color:var(--text-secondary);margin-bottom:6px;">Reparaciones activas más antiguas</div>
+                        ${oldestActiveBI.length === 0 ? '<div style="font-size:0.8rem;color:var(--text-muted);">Sin reparaciones activas</div>' : oldestActiveBI.map(({r,age}) => {
+                            const dev = ((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || 'Reparación';
+                            const client = clientNameBI[String(r.cliente_id ?? r.clienteId)] || 'Cliente';
+                            return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:0.78rem;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(dev) + ' · ' + this._esc(client) + ' · <span style="color:var(--text-muted);">' + this._esc(r.estado || '') + '</span></span><b style="color:' + (age > 7 ? '#ff4757' : '#ffb300') + ';white-space:nowrap;">' + age.toFixed(1) + ' d</b></div>';
+                        }).join('')}
+                    </div>
+                </div>
+            </div>`;
+        const warrantyModelsHtml = topWarrantyModelsBI.length ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color);"><div style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Reincidencia por modelo</div>' + topWarrantyModelsBI.map(m => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(m.name) + '</span><b style="color:#ff4757;">' + m.warranty + ' garantía(s) · ' + m.rate.toFixed(0) + '%</b></div>').join('') + '</div>' : '';
+
         const reassignTechOptionsHtml = users.map(u => `<option value="${this._esc(String(u.id || ''))}">${this._esc(u.nombre || u.name || 'Técnico')}</option>`).join('') || '<option value="">Sin técnicos disponibles</option>';
 
         container.innerHTML = `
@@ -683,6 +901,14 @@ class StatsUI {
                     </div>
                 </div>
 
+                <!-- RENTABILIDAD REAL + PRESUPUESTOS -->
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:20px; margin-bottom:20px;">
+                    ${rentabilidadHtml}
+                    ${presupuestosHtml}
+                </div>
+
+                ${cuellosHtml}
+
                 <!-- TRAZABILIDAD Y CALIDAD (paridad Android) -->
                 <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:15px; margin-bottom:20px;">
                     <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary); margin-bottom:12px;">🛡️ TRAZABILIDAD Y CALIDAD</div>
@@ -693,7 +919,9 @@ class StatsUI {
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">PIEZAS POR REPARACIÓN</div><div style="font-size:1.15rem; font-weight:800;">${avgPartsPerRepairBI.toFixed(1)} uds</div></div>
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">VENTA CRUZADA</div><div style="font-size:1.15rem; font-weight:800;">${(crossSalesRatioBI * 100).toFixed(0)}% clientes</div></div>
                         <div style="background:rgba(255,255,255,.03); border:1px solid var(--border-color); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">TICKET MEDIO</div><div style="font-size:1.15rem; font-weight:800;">${this.formatCurrency(avgTicketBI)}</div></div>
+                        <div style="background:rgba(255,0,85,.06); border:1px solid rgba(255,0,85,.25); border-radius:8px; padding:10px;"><div style="font-size:0.72rem; color:var(--text-muted);">COSTE GARANTÍAS</div><div style="font-size:1.15rem; font-weight:800; color:${warrantyCostBI > 0 ? '#ff4757' : '#39ff14'};">${this.formatCurrency(warrantyCostBI)}</div></div>
                     </div>
+                    ${warrantyModelsHtml}
                 </div>
 
                 <!-- ANÁLISIS ESTRATÉGICO (paridad Android) -->
