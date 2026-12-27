@@ -8,6 +8,7 @@ class StatsUI {
         this._statsIncomeRange = 'week';
         this._statsShowIncomeDetails = false;
         this._statsTechFilter = '';
+        this._statsModelSort = 'count';
         this._statsExpandedTechs = new Set();
         this._fullPageExtraIncome = [];
         this._fullPageUsers = [];
@@ -754,6 +755,126 @@ class StatsUI {
         const cashDiffCountBI = closedSessionsBI.filter(cs => Math.abs(n(cs.diferencia)) > 0.01).length;
         const rectificativasBI = (rawFacturas || []).filter(f => !f.deleted && (['FR','RECTIFICATIVA','RECTIFICACION','R'].includes(String(f.tipo_documento || f.tipoDocumento || f.tipo || '').toUpperCase()) || f.rectificada === true || f.rectificada === 1));
 
+        // ── PUNTO 5: MARCA / MODELO / AVERÍAS / TIPO DE DISPOSITIVO ──
+        const marginById = new Map();
+        repairMargins.forEach(x => marginById.set(String(x.id), x));
+        const faultLabels = { pantalla: 'Pantalla', bateria: 'Batería', carga: 'Puerto de carga', software: 'Software', placa: 'Placa base', joystick: 'Joystick / Mando', teclado: 'Teclado', audio: 'Audio / Altavoz', camara: 'Cámara', wifi: 'WiFi / Antena', botones: 'Botones', conectores: 'Conectores / HDMI', diagnostico: 'Diagnóstico / Limpieza', otros: 'Otros' };
+        const faultColors = { pantalla: '#e74c3c', bateria: '#f1c40f', carga: '#8e44ad', software: '#3498db', placa: '#2980b9', joystick: '#1abc9c', teclado: '#e67e22', audio: '#e91e63', camara: '#00bcd4', wifi: '#2c3e50', botones: '#d4ac0d', conectores: '#95a5a6', diagnostico: '#795548', otros: '#64748b' };
+        const getFaultCategory = (r) => {
+            const txt = [r.problema, r.descripcion, r.solucion, r.notas].filter(Boolean).join(' ');
+            return this.categorizeConcepto(txt) || 'otros';
+        };
+        const getDeviceFamily = (r) => {
+            const d = normDev(r.dispositivo ?? r.tipoDispositivo ?? r.tipo_dispositivo ?? '');
+            if (['movil','mobile','telefono','phone','smartphone'].includes(d)) return 'Móvil';
+            if (['tablet','tableta'].includes(d)) return 'Tablet';
+            if (['ordenador','pc','portatil','computer','laptop'].includes(d)) return 'Ordenador';
+            if (['consola','console','videoconsola'].includes(d)) return 'Consola';
+            return 'Otro';
+        };
+        const modelAgg = {};
+        const faultAgg = {};
+        const deviceFamilyAgg = {};
+        reparaciones.forEach(r => {
+            const modelName = ((String(r.marca || '') + ' ' + String(r.modelo || '')).trim()) || r.dispositivo || 'Sin modelo';
+            const m = marginById.get(String(r.id)) || { rev: 0, cost: partsCostByRep[String(r.id || '')] || 0, margin: 0 - (partsCostByRep[String(r.id || '')] || 0) };
+            const cat = getFaultCategory(r);
+            const fam = getDeviceFamily(r);
+            const est = low(r.estado);
+            const completed = est === 'listo' || est === 'entregado' || est === 'entregada';
+            const warranty = est === 'garantia';
+            const stMs = toMs(r.fechaEntrada ?? r.fecha_entrada ?? r.fecha_creacion ?? r.fechaCreacion);
+            const enMs = toMs(r.fecha_entrega ?? r.fechaEntrega ?? r.fecha_finalizacion ?? r.fechaFinalizacion);
+            const days = (completed && stMs && enMs && enMs >= stMs) ? (enMs - stMs) / 86400000 : 0;
+            if (!modelAgg[modelName]) modelAgg[modelName] = { model: modelName, total: 0, completed: 0, warranty: 0, revenue: 0, cost: 0, margin: 0, daysSum: 0, daysCount: 0, faults: {} };
+            const mx = modelAgg[modelName];
+            mx.total++; if (completed) mx.completed++; if (warranty) mx.warranty++;
+            mx.revenue += m.rev || 0; mx.cost += m.cost || 0; mx.margin += m.margin || 0;
+            if (days > 0) { mx.daysSum += days; mx.daysCount++; }
+            mx.faults[cat] = (mx.faults[cat] || 0) + 1;
+
+            if (!faultAgg[cat]) faultAgg[cat] = { cat, count: 0, revenue: 0 };
+            faultAgg[cat].count++; faultAgg[cat].revenue += m.rev || 0;
+
+            if (!deviceFamilyAgg[fam]) deviceFamilyAgg[fam] = { family: fam, total: 0, revenue: 0, cost: 0, margin: 0, warranty: 0, daysSum: 0, daysCount: 0 };
+            const df = deviceFamilyAgg[fam];
+            df.total++; df.revenue += m.rev || 0; df.cost += m.cost || 0; df.margin += m.margin || 0;
+            if (warranty) df.warranty++;
+            if (days > 0) { df.daysSum += days; df.daysCount++; }
+        });
+        const modelRowsAllBI = Object.values(modelAgg).map(x => {
+            const entries = Object.entries(x.faults).sort((a, b) => b[1] - a[1]);
+            const topFault = entries.length ? faultLabels[entries[0][0]] || entries[0][0] : '-';
+            const totalRev = x.revenue;
+            return { ...x, avgDays: x.daysCount ? x.daysSum / x.daysCount : 0, warrantyRate: x.total ? (x.warranty / x.total * 100) : 0, marginPct: totalRev > 0 ? x.margin / totalRev * 100 : 0, topFault };
+        });
+        const modelSort = this._statsModelSort || 'count';
+        const modelRowsBI = modelRowsAllBI.slice().sort((a, b) => {
+            if (modelSort === 'margin') return b.margin - a.margin;
+            if (modelSort === 'revenue') return b.revenue - a.revenue;
+            if (modelSort === 'warranty') return b.warrantyRate - a.warrantyRate || b.warranty - a.warranty;
+            if (modelSort === 'profitability') return b.marginPct - a.marginPct;
+            return b.total - a.total;
+        }).slice(0, 15);
+        const faultRowsBI = Object.values(faultAgg).sort((a, b) => b.count - a.count).slice(0, 10);
+        const faultTotalBI = Object.values(faultAgg).reduce((sum, x) => sum + x.count, 0);
+        const deviceFamilyRowsBI = Object.values(deviceFamilyAgg).map(x => ({ ...x, avgDays: x.daysCount ? x.daysSum / x.daysCount : 0, warrantyRate: x.total ? x.warranty / x.total * 100 : 0, avgTicket: x.total ? x.revenue / x.total : 0 })).sort((a, b) => b.total - a.total);
+        const problemModelsBI = modelRowsAllBI.filter(x => (x.warranty >= 1 && x.warrantyRate >= 10) || (x.margin < 0)).sort((a, b) => b.warrantyRate - a.warrantyRate || a.margin - b.margin).slice(0, 6);
+        const modelSortOptionsHtml = [['count', 'Más reparaciones'], ['revenue', 'Mayor ingreso'], ['margin', 'Mayor margen'], ['profitability', 'Mejor % margen'], ['warranty', 'Más reincidencia']].map(([val, label]) => `<option value="${val}" ${modelSort === val ? 'selected' : ''}>${label}</option>`).join('');
+
+        const modelosHtml = `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px;">🔎 RENTABILIDAD POR MARCA / MODELO</div>
+                    <select id="stats-model-sort" class="form-input" style="width:auto;min-width:190px;padding:6px 10px;font-size:0.8rem;">${modelSortOptionsHtml}</select>
+                </div>
+                ${modelRowsBI.length === 0 ? '<div style="font-size:0.85rem;color:var(--text-muted);">Sin reparaciones con este filtro</div>' : `
+                <div style="overflow-x:auto;">
+                    <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+                        <thead><tr style="border-bottom:1px solid var(--border-color);color:var(--text-secondary);">
+                            <th style="padding:8px;text-align:left;">Modelo</th>
+                            <th style="padding:8px;text-align:center;">Rep.</th>
+                            <th style="padding:8px;text-align:right;">Ingresos</th>
+                            <th style="padding:8px;text-align:right;">Coste</th>
+                            <th style="padding:8px;text-align:right;">Margen</th>
+                            <th style="padding:8px;text-align:center;">Tiempo</th>
+                            <th style="padding:8px;text-align:center;">Garantías</th>
+                            <th style="padding:8px;text-align:left;">Avería común</th>
+                        </tr></thead>
+                        <tbody>
+                        ${modelRowsBI.map(m => '<tr style="border-bottom:1px solid rgba(255,255,255,.05);"><td style="padding:8px;font-weight:700;">' + this._esc(m.model) + '</td><td style="padding:8px;text-align:center;">' + m.total + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(m.revenue) + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(m.cost) + '</td><td style="padding:8px;text-align:right;font-weight:700;color:' + (m.margin >= 0 ? '#39ff14' : '#ff4757') + ';">' + this.formatCurrency(m.margin) + '<div style="font-size:0.68rem;color:var(--text-muted);font-weight:400;">' + m.marginPct.toFixed(0) + '%</div></td><td style="padding:8px;text-align:center;">' + m.avgDays.toFixed(1) + ' d</td><td style="padding:8px;text-align:center;color:' + (m.warrantyRate >= 10 ? '#ff4757' : m.warranty > 0 ? '#ffb300' : 'var(--text-muted)') + ';">' + m.warranty + ' (' + m.warrantyRate.toFixed(0) + '%)</td><td style="padding:8px;">' + this._esc(m.topFault) + '</td></tr>').join('')}
+                        </tbody>
+                    </table>
+                </div>`}
+            </div>`;
+
+        const averiasHtml = `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-bottom:20px;">
+                <div style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:10px;padding:16px;">
+                    <div style="font-size:0.8rem;font-weight:800;color:var(--text-secondary);letter-spacing:.5px;margin-bottom:12px;">🛠️ AVERÍAS MÁS COMUNES</div>
+                    ${faultRowsBI.length === 0 ? '<div style="font-size:0.85rem;color:var(--text-muted);">Sin datos de averías</div>' : faultRowsBI.map(f => { const pct = faultTotalBI ? Math.round(f.count / faultTotalBI * 100) : 0; const color = faultColors[f.cat] || '#00f0ff'; return '<div style="margin-bottom:9px;"><div style="display:flex;justify-content:space-between;font-size:0.8rem;"><span>' + this._esc(faultLabels[f.cat] || f.cat) + '</span><b>' + f.count + ' (' + pct + '%)</b></div><div style="height:6px;background:rgba(148,163,184,.15);border-radius:3px;margin-top:3px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:3px;"></div></div></div>'; }).join('')}
+                </div>
+                <div style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:10px;padding:16px;">
+                    <div style="font-size:0.8rem;font-weight:800;color:var(--text-secondary);letter-spacing:.5px;margin-bottom:12px;">⚠️ MODELOS A VIGILAR</div>
+                    ${problemModelsBI.length === 0 ? '<div style="font-size:0.82rem;color:#39ff14;">✅ Ningún modelo con reincidencia alta ni márgenes negativos</div>' : problemModelsBI.map(m => '<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);"><div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;"><span>' + this._esc(m.model) + '</span><span style="color:#ff4757;">' + (m.warrantyRate >= 10 ? 'Reincidencia ' + m.warrantyRate.toFixed(0) + '%' : 'Margen ' + this.formatCurrency(m.margin)) + '</span></div><div style="font-size:0.72rem;color:var(--text-muted);">' + m.total + ' reparaciones · ' + (m.warranty ? m.warranty + ' garantía(s)' : 'sin garantías') + ' · margen ' + this.formatCurrency(m.margin) + '</div></div>').join('')}
+                </div>
+            </div>`;
+
+        const tiposHtml = `
+            <div style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:10px;padding:16px;margin-bottom:20px;">
+                <div style="font-size:0.8rem;font-weight:800;color:var(--text-secondary);letter-spacing:.5px;margin-bottom:12px;">📱 RENTABILIDAD POR TIPO DE DISPOSITIVO</div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%;border-collapse:collapse;font-size:0.84rem;">
+                        <thead><tr style="border-bottom:1px solid var(--border-color);color:var(--text-secondary);">
+                            <th style="padding:8px;text-align:left;">Tipo</th><th style="padding:8px;text-align:center;">Reparaciones</th><th style="padding:8px;text-align:right;">Ingresos</th><th style="padding:8px;text-align:right;">Margen</th><th style="padding:8px;text-align:right;">Ticket medio</th><th style="padding:8px;text-align:center;">Tiempo medio</th><th style="padding:8px;text-align:center;">Garantías</th>
+                        </tr></thead>
+                        <tbody>
+                            ${deviceFamilyRowsBI.length === 0 ? '<tr><td colspan="7" style="padding:12px;text-align:center;color:var(--text-muted);">Sin datos</td></tr>' : deviceFamilyRowsBI.map(d => '<tr style="border-bottom:1px solid rgba(255,255,255,.05);"><td style="padding:8px;font-weight:700;">' + this._esc(d.family) + '</td><td style="padding:8px;text-align:center;">' + d.total + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(d.revenue) + '</td><td style="padding:8px;text-align:right;font-weight:700;color:' + (d.margin >= 0 ? '#39ff14' : '#ff4757') + ';">' + this.formatCurrency(d.margin) + '</td><td style="padding:8px;text-align:right;">' + this.formatCurrency(d.avgTicket) + '</td><td style="padding:8px;text-align:center;">' + d.avgDays.toFixed(1) + ' d</td><td style="padding:8px;text-align:center;color:' + (d.warrantyRate >= 10 ? '#ff4757' : 'var(--text-muted)') + ';">' + d.warranty + ' (' + d.warrantyRate.toFixed(0) + '%)</td></tr>').join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>`;
+
         const deviceTabs = [
             ['all', 'Todos'], ['movil', 'Móviles'], ['tablet', 'Tablets'],
             ['ordenador', 'Ordenadores'], ['consola', 'Consolas'], ['otro', 'Otros']
@@ -1184,6 +1305,10 @@ class StatsUI {
                     ${techCardsHtml}
                 </div>
 
+                ${modelosHtml}
+                ${averiasHtml}
+                ${tiposHtml}
+
                 <!-- Device distribution -->
                 <div style="background:var(--card-bg); border-radius:8px; padding:15px; margin-bottom:20px;">
                     <h3 style="margin:0 0 10px; font-size:0.95rem;">Distribución por tipo de dispositivo</h3>
@@ -1332,6 +1457,11 @@ class StatsUI {
             await this._reassignStatsRepair(repairId, techId);
         });
 
+        // Ordenar tabla de modelos
+        document.getElementById('stats-model-sort')?.addEventListener('change', (e) => {
+            this._statsModelSort = e.target.value || 'count';
+            this.renderFullPage();
+        });
         // Guardar metas mensuales
         document.getElementById('btn-stats-save-goals')?.addEventListener('click', async () => {
             try {
