@@ -752,10 +752,10 @@ class StatsUI {
         const showBranchesBI = branchRowsBI.length > 1;
 
         // ── FASE 10: CAJA, DESCUADRES Y RECTIFICATIVAS ──
-        const closedSessionsBI = (rawCajaSessions || []).filter(cs => cs && (String(cs.estado || '').toUpperCase() === 'CERRADA' || cs.diferencia !== null && cs.diferencia !== undefined));
+        const closedSessionsBI = inBranch(rawCajaSessions || []).filter(cs => cs && (String(cs.estado || '').toUpperCase() === 'CERRADA' || (cs.diferencia !== null && cs.diferencia !== undefined)));
         const cashDiffTotalBI = closedSessionsBI.reduce((sum, cs) => sum + n(cs.diferencia), 0);
         const cashDiffCountBI = closedSessionsBI.filter(cs => Math.abs(n(cs.diferencia)) > 0.01).length;
-        const rectificativasBI = (rawFacturas || []).filter(f => !f.deleted && (['FR','RECTIFICATIVA','RECTIFICACION','R'].includes(String(f.tipo_documento || f.tipoDocumento || f.tipo || '').toUpperCase()) || f.rectificada === true || f.rectificada === 1));
+        const rectificativasBI = facturas.filter(f => ['FR','RECTIFICATIVA','RECTIFICACION','R'].includes(String(f.tipo_documento || f.tipoDocumento || f.tipo || '').toUpperCase()) || f.rectificada === true || f.rectificada === 1);
 
         // ── PUNTO 5: MARCA / MODELO / AVERÍAS / TIPO DE DISPOSITIVO ──
         const marginById = new Map();
@@ -1065,9 +1065,10 @@ class StatsUI {
         const goalPct = (val, goal) => goal > 0 ? Math.min(100, Math.max(0, val / goal * 100)) : 0;
         const objsBar = (label, val, goal, color, money = false) => {
             const numVal = Number(val) || 0, numGoal = Number(goal) || 0;
-            const pct = goalPct(numVal, numGoal);
+            const rawPct = numGoal > 0 ? (numVal / numGoal * 100) : 0;
+            const barPct = Math.min(100, Math.max(0, rawPct));
             const fmt = (x) => money ? this.formatCurrency(x) : String(x);
-            return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span>' + label + '</span><b style="color:' + color + ';">' + (numGoal > 0 ? pct.toFixed(0) + '%' : 'Sin meta') + '</b></div><div style="height:7px;background:rgba(148,163,184,.15);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:4px;"></div></div><div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">Actual: ' + fmt(numVal) + ' · Meta: ' + fmt(numGoal) + '</div></div>';
+            return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span>' + label + '</span><b style="color:' + color + ';">' + (numGoal > 0 ? rawPct.toFixed(0) + '%' : 'Sin meta') + '</b></div><div style="height:7px;background:rgba(148,163,184,.15);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + barPct + '%;background:' + color + ';border-radius:4px;"></div></div><div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">Actual: ' + fmt(numVal) + ' · Meta: ' + fmt(numGoal) + '</div></div>';
         };
         const objetivosHtml = `
             <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
@@ -1751,12 +1752,10 @@ class StatsUI {
         }
         container.innerHTML = '<div style="padding:10px; color:var(--text-muted); font-size:0.85rem;">Calculando informe...</div>';
         try {
-            const duration = Math.max(1, range.end - range.start);
-            const prevEnd = range.start - 1;
-            const prevStart = prevEnd - duration;
+            const prevRange = this._getPreviousReportRange(range);
             let prevSummary = null;
             try {
-                prevSummary = await window.ReportExporter.computeSummary({ start: prevStart, end: prevEnd });
+                prevSummary = await window.ReportExporter.computeSummary({ start: prevRange.start, end: prevRange.end });
             } catch (_) { prevSummary = null; }
             const summary = await window.ReportExporter.computeSummary({ start: range.start, end: range.end });
             this.reportSummary = summary;
@@ -1766,6 +1765,35 @@ class StatsUI {
             console.error('Error computing report:', e);
             container.innerHTML = `<div style="padding:10px; color:var(--danger); font-size:0.85rem;">Error al calcular el informe: ${this._esc(e.message || e)}</div>`;
         }
+    }
+
+    _getPreviousReportRange(range) {
+        const sel = String(document.getElementById('report-range-select')?.value || 'MONTH').toUpperCase();
+        const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+        const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+        if (sel === 'DAY') {
+            const d = new Date(range.start); d.setDate(d.getDate() - 1);
+            return { start: startOfDay(d), end: endOfDay(d) };
+        }
+        if (sel === 'WEEK') {
+            const s = new Date(range.start); s.setDate(s.getDate() - 7);
+            const e = new Date(range.end); e.setDate(e.getDate() - 7);
+            return { start: startOfDay(s), end: endOfDay(e) };
+        }
+        if (sel === 'YEAR') {
+            const y = new Date(range.start).getFullYear() - 1;
+            return { start: new Date(y, 0, 1, 0, 0, 0, 0).getTime(), end: new Date(y, 11, 31, 23, 59, 59, 999).getTime() };
+        }
+        if (sel === 'CUSTOM') {
+            const duration = Math.max(86400000, range.end - range.start);
+            const prevEnd = range.start - 1;
+            return { start: prevEnd - duration + 1, end: prevEnd };
+        }
+        // MONTH (por defecto): mes natural anterior
+        const s = new Date(range.start);
+        const prevStart = new Date(s.getFullYear(), s.getMonth() - 1, 1, 0, 0, 0, 0);
+        const prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth() + 1, 0, 23, 59, 59, 999);
+        return { start: prevStart.getTime(), end: prevEnd.getTime() };
     }
 
     _buildReportSummaryHtml(summary, label, prevSummary = null) {

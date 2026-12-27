@@ -228,7 +228,7 @@ class POSUI {
         const currentVal = select.value;
         select.innerHTML = `<option value="">${i18n.t('pos_filter_all')}</option>`;
         this.categories.forEach(cat => {
-            select.innerHTML += `<option value="${cat}">${cat}</option>`;
+            select.innerHTML += `<option value="${this._esc(cat)}">${this._esc(cat)}</option>`;
         });
         select.value = currentVal;
     }
@@ -298,9 +298,9 @@ class POSUI {
         const isLow = p.type !== 'service' && stock < 3;
         return `
             <div class="pos-product-card ${isOOS ? 'oos' : ''}" 
-                 onclick="window.posUI.addToCartById('${p.id}')"
+                 onclick="window.posUI.addToCartById(decodeURIComponent('${encodeURIComponent(String(p.id ?? '')).replace(/'/g, '%27')}'))"
                  style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px; cursor: pointer; transition: transform 0.1s; opacity: ${isOOS ? 0.6 : 1}; display: flex; flex-direction: column; justify-content: space-between; height: 120px;">
-                <div style="font-weight: 600; font-size: 0.95rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${p.name}</div>
+                <div style="font-weight: 600; font-size: 0.95rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${this._esc(p.name || p.nombre || '')}</div>
                 <div>
                      <div style="font-size: 0.8rem; color: ${isOOS ? 'var(--danger)' : (isLow ? 'var(--status-pending)' : 'var(--text-secondary)')}; margin-bottom: 5px;">
                         ${p.type === 'service' ? i18n.t('pos_type_service') : (isOOS ? i18n.t('pos_type_oos') : `Stock: ${stock}`)}
@@ -314,10 +314,10 @@ class POSUI {
     renderFolderCard(category, count) {
         let icon = this.getCategoryIcon(category);
         return `
-            <div class="inventory-folder-card pos-folder-card" data-category="${category}" 
+            <div class="inventory-folder-card pos-folder-card" data-category="${this._esc(category)}" 
                  style="height: 120px; padding: 15px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
                 <div class="folder-icon" style="font-size: 2rem; margin-bottom: 5px;">${icon}</div>
-                <div class="folder-name" style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary); text-align: center;">${category}</div>
+                <div class="folder-name" style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary); text-align: center;">${this._esc(category)}</div>
                 <div class="folder-count" style="font-size: 0.75rem; color: var(--text-secondary);">${count} items</div>
             </div>
         `;
@@ -435,7 +435,7 @@ class POSUI {
             div.style.cssText = `display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); padding: 10px; margin-bottom: 8px; border-radius: 8px;`;
             div.innerHTML = `
                 <div style="flex: 1; min-width: 0; padding-right: 10px;">
-                    <div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.product.name}</div>
+                    <div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this._esc(item.product.name || item.product.nombre || '')}</div>
                     <div style="font-size: 0.85rem; color: var(--text-secondary);">${app.formatPrice(item.price)} x ${item.qty}</div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
