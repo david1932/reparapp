@@ -21,7 +21,7 @@ const es = {
     // === DASHBOARD ===
     'dash_title': 'Dashboard',
     'dash_stat_clients': 'Clientes',
-    'dash_stat_repairs': 'Reparaciones',
+    'dash_stat_repairs': 'Taller',
     'dash_stat_completed': 'Listas',
     'dash_stat_citas_hoy': 'Citas Hoy',
     'dash_charts_title': 'Rendimiento del Taller',
