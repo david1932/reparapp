@@ -600,6 +600,7 @@ class StatsUI {
             stateStatsBI[st].count++; stateStatsBI[st].sumAge += age;
         });
         const overdueRepairsBI = activeRepairsBI.filter(r => {
+            if (low(r.estado) === 'listo') return false;
             const due = toMs(r.fecha_estimada ?? r.fechaEstimada ?? r.fecha_entrega ?? r.fechaEntrega);
             return due > 100000000000 && due < nowBI;
         });
@@ -674,7 +675,8 @@ class StatsUI {
         });
         const deadStockListBI = productRowsBI.filter(x => x.dead && x.stock > 0).sort((a, b) => b.value - a.value).slice(0, 5);
         const topMarginProductsBI = productRowsBI.filter(x => x.sales.qty30 > 0 || x.sales.qtyAll > 0).sort((a, b) => b.marginTotal30 - a.marginTotal30).slice(0, 5);
-        const rotation30BI = totalStockUnitsBI > 0 ? (Object.values(salesByProduct).reduce((sum, x) => sum + x.qty30, 0) / totalStockUnitsBI) : 0;
+        const soldUnits30BI = productRowsBI.reduce((sum, p) => sum + (p.sales.qty30 || 0), 0);
+        const rotation30BI = totalStockUnitsBI > 0 ? (soldUnits30BI / totalStockUnitsBI) : 0;
         const provMapBI = new Map();
         (rawProveedores || []).filter(p => p && !p.deleted).forEach(p => provMapBI.set(String(p.id), { name: p.nombre || p.name || 'Proveedor', value: 0, products: 0 }));
         productRowsBI.forEach(p => {
@@ -1061,16 +1063,18 @@ class StatsUI {
                 ${topClientsBI.length === 0 ? '<div style="font-size:0.78rem;color:var(--text-muted);">Sin actividad de clientes</div>' : topClientsBI.map(c => '<div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);"><span>' + this._esc(c.name) + '</span><b style="color:#39ff14;white-space:nowrap;">' + this.formatCurrency(c.spent) + '</b></div>').join('')}
             </div>`;
         const goalPct = (val, goal) => goal > 0 ? Math.min(100, Math.max(0, val / goal * 100)) : 0;
-        const objsBar = (label, val, goal, color) => {
-            const pct = goalPct(val, goal);
-            return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span>' + label + '</span><b style="color:' + color + ';">' + (goal > 0 ? pct.toFixed(0) + '%' : 'Sin meta') + '</b></div><div style="height:7px;background:rgba(148,163,184,.15);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:4px;"></div></div><div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">Actual: ' + val + ' · Meta: ' + goal + '</div></div>';
+        const objsBar = (label, val, goal, color, money = false) => {
+            const numVal = Number(val) || 0, numGoal = Number(goal) || 0;
+            const pct = goalPct(numVal, numGoal);
+            const fmt = (x) => money ? this.formatCurrency(x) : String(x);
+            return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.82rem;"><span>' + label + '</span><b style="color:' + color + ';">' + (numGoal > 0 ? pct.toFixed(0) + '%' : 'Sin meta') + '</b></div><div style="height:7px;background:rgba(148,163,184,.15);border-radius:4px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:4px;"></div></div><div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">Actual: ' + fmt(numVal) + ' · Meta: ' + fmt(numGoal) + '</div></div>';
         };
         const objetivosHtml = `
             <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:20px;">
                 <div style="font-size:0.8rem; font-weight:800; color:var(--text-secondary); letter-spacing:.5px; margin-bottom:12px;">🎯 OBJETIVOS DEL MES</div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px;">
                     <div>
-                        ${objsBar('Ventas del mes', this.formatCurrency(monthSalesBI), this.formatCurrency(goals.sales || 0), '#00f0ff')}
+                        ${objsBar('Ventas del mes', monthSalesBI, goals.sales || 0, '#00f0ff', true)}
                         <label style="font-size:0.74rem;color:var(--text-muted);">Meta ventas (€)</label>
                         <input type="number" id="goal-sales-input" class="form-input" value="${Number(goals.sales) || 0}" min="0" step="10" style="width:100%;margin-top:4px;">
                     </div>
@@ -1080,7 +1084,7 @@ class StatsUI {
                         <input type="number" id="goal-repairs-input" class="form-input" value="${Number(goals.repairs) || 0}" min="0" step="1" style="width:100%;margin-top:4px;">
                     </div>
                     <div>
-                        ${objsBar('Beneficio del mes', this.formatCurrency(monthProfitBI), this.formatCurrency(goals.profit || 0), '#39ff14')}
+                        ${objsBar('Beneficio del mes', monthProfitBI, goals.profit || 0, '#39ff14', true)}
                         <label style="font-size:0.74rem;color:var(--text-muted);">Meta beneficio (€)</label>
                         <input type="number" id="goal-profit-input" class="form-input" value="${Number(goals.profit) || 0}" min="0" step="10" style="width:100%;margin-top:4px;">
                     </div>
@@ -1982,6 +1986,7 @@ class StatsUI {
         if (/teclado|keyboard/i.test(c)) return 'teclado';
         if (/altavoz|speaker|micr[oó]fono|auricular|audio|bocin/i.test(c)) return 'audio';
         if (/c[aá]mara|camera|lente|flash/i.test(c)) return 'camara';
+        if (/\bhdmi\b/i.test(c)) return 'conectores';
         if (/wifi|bluetooth|antena|señal/i.test(c)) return 'wifi';
         if (/bot[oó]n|button|power|volume|home|tecla/i.test(c)) return 'botones';
         if (/conector|jack|usb|hdmi|flex|pin(?!\s*carga)/i.test(c)) return 'conectores';
